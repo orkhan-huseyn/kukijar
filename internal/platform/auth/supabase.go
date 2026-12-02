@@ -40,6 +40,9 @@ func (c *Client) AuthorizeURL(provider, redirectTo, challenge string) string {
 		"code_challenge":        {challenge},
 		"code_challenge_method": {"s256"},
 	}
+	if provider == "google" {
+		q.Set("scopes", "openid email profile") // basic scopes need no Google app verification
+	}
 	return c.baseURL + "/auth/v1/authorize?" + q.Encode()
 }
 

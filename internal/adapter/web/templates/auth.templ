@@ -9,8 +9,9 @@ type LoginState struct {
 	Enabled   bool
 	MagicLink bool
 	Next      string
-	Email     string
-	Error     string
+	Email      string
+	Error      string // shown above the buttons
+	EmailError string // shown under the email field
 }
 
 templ Login(p Page, st LoginState) {
@@ -35,7 +36,7 @@ templ Login(p Page, st LoginState) {
 
 // signInOptions is the GitHub and Google buttons plus, when enabled, the magic-link form. Shared by login and invites.
 templ signInOptions(p Page, st LoginState, emailLabel string) {
-	if st.Error != "" && !st.MagicLink {
+	if st.Error != "" {
 		<p class="form-error" role="alert">{ st.Error }</p>
 	}
 	<div class="oauth">
@@ -63,12 +64,12 @@ templ signInOptions(p Page, st LoginState, emailLabel string) {
 				placeholder="you@example.com"
 				value={ st.Email }
 				aria-describedby="email-help"
-				if st.Error != "" {
+				if st.EmailError != "" {
 					aria-invalid="true"
 				}
 			/>
-			if st.Error != "" {
-				<span id="email-help" class="form-error" role="alert">{ st.Error }</span>
+			if st.EmailError != "" {
+				<span id="email-help" class="form-error" role="alert">{ st.EmailError }</span>
 			} else {
 				<span id="email-help" class="hint">No password. We email you a link that signs you in.</span>
 			}

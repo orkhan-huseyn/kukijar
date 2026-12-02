@@ -66,6 +66,10 @@ func TestGitHubPKCEFlow(t *testing.T) {
 	if res := do(httptest.NewRequest("GET", "/auth/google", nil), nil); res.StatusCode != 303 {
 		t.Fatalf("google: %d", res.StatusCode)
 	}
+	res = do(httptest.NewRequest("GET", "/auth/callback?error=access_denied", nil), flow)
+	if res.StatusCode != 303 || res.Header.Get("Location") != "/login?cancelled=1&next=%2Fwrite" {
+		t.Fatalf("cancelled sign-in: %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
 	if res := do(httptest.NewRequest("GET", "/auth/twitter", nil), nil); res.StatusCode != 404 {
 		t.Fatalf("unknown provider: %d", res.StatusCode)
 	}
@@ -105,5 +109,18 @@ func TestGitHubPKCEFlow(t *testing.T) {
 	bad.Header.Set("Authorization", "Bearer "+strings.Repeat("x", 20))
 	if res := do(bad, nil); res.StatusCode != 401 {
 		t.Fatalf("bad bearer: %d", res.StatusCode)
+	}
+}
+
+func TestSuggestHandle(t *testing.T) {
+	cases := map[auth.Actor]string{
+		{Username: "Orkan-H"}:                        "orkanh",
+		{Email: "Amira.Haddad+kuki@gmail.com"}:       "amirahaddadkuki",
+		{Email: "a.very.long.local.part.name@x.com"}: "averylonglocalpartna",
+	}
+	for a, want := range cases {
+		if got := suggestHandle(&a); got != want {
+			t.Errorf("suggestHandle(%+v) = %q, want %q", a, got, want)
+		}
 	}
 }

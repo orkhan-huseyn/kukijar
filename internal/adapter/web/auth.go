@@ -30,7 +30,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, next, http.StatusSeeOther)
 		return
 	}
-	s.renderLogin(w, r, http.StatusOK, templates.LoginState{Next: next})
+	st := templates.LoginState{Next: next}
+	if r.URL.Query().Get("cancelled") == "1" {
+		st.Error = "Sign-in was cancelled. Try again."
+	}
+	s.renderLogin(w, r, http.StatusOK, st)
 }
 
 func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int, st templates.LoginState) {
@@ -65,14 +69,14 @@ func (s *Server) authMagic(w http.ResponseWriter, r *http.Request) {
 	}
 	st := templates.LoginState{Next: safeNext(r.PostFormValue("next")), Email: strings.TrimSpace(r.PostFormValue("email"))}
 	if addr, err := mail.ParseAddress(st.Email); err != nil || addr.Address != st.Email {
-		st.Error = "Enter a full email address, like name@example.com"
+		st.EmailError = "Enter a full email address, like name@example.com"
 		s.renderLogin(w, r, http.StatusUnprocessableEntity, st)
 		return
 	}
 	challenge := s.startPKCE(w, st.Next)
 	if err := s.auth.SendMagicLink(r.Context(), st.Email, s.cfg.AppURL+"/auth/callback", challenge); err != nil {
 		logErr(r, "send magic link", err)
-		st.Error = "We couldn't send the email. Please try again in a minute."
+		st.EmailError = "We couldn't send the email. Please try again in a minute."
 		s.renderLogin(w, r, http.StatusBadGateway, st)
 		return
 	}
@@ -81,6 +85,14 @@ func (s *Server) authMagic(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) authCallback(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("error") != "" { // cancelled on GitHub's or Google's screen
+		next := "/"
+		if c, err := r.Cookie(cookieNext); err == nil {
+			next = safeNext(c.Value)
+		}
+		http.Redirect(w, r, "/login?cancelled=1&next="+url.QueryEscape(next), http.StatusSeeOther)
+		return
+	}
 	code := r.URL.Query().Get("code")
 	verifier, err := r.Cookie(cookiePKCE)
 	if s.auth == nil || code == "" || err != nil {

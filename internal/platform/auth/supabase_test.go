@@ -26,6 +26,13 @@ func TestAuthorizeURL(t *testing.T) {
 		q.Get("code_challenge_method") != "s256" || q.Get("redirect_to") != "http://app/auth/callback" {
 		t.Fatalf("bad url %s", u)
 	}
+	if q.Get("scopes") != "" {
+		t.Fatal("github must not request extra scopes")
+	}
+	g, _ := url.Parse(NewClient("https://x.supabase.co", "k").AuthorizeURL("google", "http://app/auth/callback", "ch"))
+	if g.Query().Get("provider") != "google" || g.Query().Get("scopes") != "openid email profile" {
+		t.Fatalf("bad google url %s", g)
+	}
 }
 
 func TestExchangeCode(t *testing.T) {

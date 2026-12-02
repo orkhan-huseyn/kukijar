@@ -29,17 +29,7 @@ func (s *Server) onboardingForm(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, next, http.StatusSeeOther)
 		return
 	}
-	handle := a.Username // GitHub login; Google and email have none, so suggest the email's local part
-	if handle == "" {
-		handle, _, _ = strings.Cut(a.Email, "@")
-		handle = strings.Map(func(r rune) rune {
-			if r == '.' || r == '-' {
-				return '_'
-			}
-			return r
-		}, handle)
-	}
-	f := templates.OnboardingForm{Next: next, Provider: a.Provider, Handle: strings.ToLower(handle), DisplayName: a.Name,
+	f := templates.OnboardingForm{Next: next, Provider: a.Provider, Handle: suggestHandle(a), DisplayName: a.Name,
 		Colors: users.Colors, Color: users.Colors[rand.IntN(len(users.Colors))]}
 	f.HandleErr = s.handleErr(r, f.Handle)
 	s.renderWelcome(w, r, http.StatusOK, f)
@@ -96,4 +86,22 @@ func (s *Server) handleErr(r *http.Request, handle string) string {
 
 func (s *Server) renderWelcome(w http.ResponseWriter, r *http.Request, status int, f templates.OnboardingForm) {
 	s.render(w, r, status, templates.Welcome(s.page(r, "Welcome · kukilog", ""), f))
+}
+
+// suggestHandle uses GitHub's username, or for Google and email users the part of the email before @.
+func suggestHandle(a *auth.Actor) string {
+	h := a.Username
+	if h == "" {
+		h, _, _ = strings.Cut(a.Email, "@")
+	}
+	h = strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_' {
+			return r
+		}
+		return -1
+	}, strings.ToLower(h))
+	if len(h) > 20 {
+		h = h[:20]
+	}
+	return h
 }
