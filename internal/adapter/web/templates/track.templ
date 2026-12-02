@@ -6,40 +6,67 @@ type TrackPage struct {
 	Track       tracks.GetTrackBySlugRow
 	OwnerName   string
 	OwnerHandle string
+	OwnerColor  string
+	OwnerPhoto  *string
 	IsOwner     bool
 	Following   bool
+	Saved       bool // the owner just changed the status
 	Cards       []Card
 	Next        string // cursor for older posts
+}
+
+var statusHelp = map[string]string{
+	"active":    "Still learning and posting",
+	"paused":    "Taking a break, back later",
+	"completed": "Finished; stays readable",
 }
 
 templ Track(p Page, tp TrackPage) {
 	@Layout(p) {
 		<div class="track-page">
 			<section class="card track-head" aria-labelledby="track-h">
-				<a class="muted" href={ templ.SafeURL("/@" + tp.OwnerHandle) }>{ tp.OwnerName }</a>
+				<div class="track-top">
+					<a class="track-owner" href={ templ.SafeURL("/@" + tp.OwnerHandle) }>
+						<span class={ "avatar", "c-" + tp.OwnerColor } aria-hidden="true">
+							@face(tp.OwnerName, tp.OwnerPhoto)
+						</span>
+						{ tp.OwnerName }
+					</a>
+					if tp.Track.Topics != "" {
+						<span class="sep" aria-hidden="true">·</span>
+						@TopicChips(tp.Track.Topics)
+					}
+					<span class="track-top-gap"></span>
+					if tp.Saved {
+						<span class="saved-note" role="status">
+							<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"></path></svg>
+							Saved
+						</span>
+					}
+					if tp.IsOwner {
+						@statusMenu(p, tp)
+					} else {
+						<span class="status-now">
+							@statusIcon(tp.Track.Status)
+							{ statusLabel(tp.Track.Status) }
+						</span>
+					}
+					<a class="icon-ghost rss" href={ templ.SafeURL(p.RSS) } aria-label="RSS feed for this track" title="RSS feed">
+						<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"></path><circle cx="6" cy="18" r="1.4" fill="currentColor" stroke="none"></circle></svg>
+					</a>
+				</div>
 				<h1 id="track-h">{ tp.Track.Title }</h1>
 				if tp.Track.Description != "" {
-					<p class="muted">{ tp.Track.Description }</p>
+					<p class="track-desc">{ tp.Track.Description }</p>
 				}
-				<div class="chips">
-					<span class="status">{ statusLabel(tp.Track.Status) }</span>
-					@TopicChips(tp.Track.Topics)
-				</div>
-				@TrackActions(p, tp.Track.ID, tp.Following, !tp.IsOwner, "/@"+tp.OwnerHandle+"/"+tp.Track.Slug)
 				if tp.IsOwner {
-					<div class="owner-actions">
-						<a class="btn btn-primary" href={ templ.SafeURL("/write?track=" + tp.Track.ID) }>Write in this track</a>
-						<form class="status-form" method="post" action={ templ.SafeURL("/tracks/" + tp.Track.ID + "/status") }>
-							<input type="hidden" name="csrf" value={ p.CSRF }/>
-							<input type="hidden" name="next" value={ "/@" + tp.OwnerHandle + "/" + tp.Track.Slug }/>
-							<label for="status">Status</label>
-							<select id="status" name="status">
-								for _, st := range tracks.Statuses {
-									<option value={ st } selected?={ st == tp.Track.Status }>{ statusLabel(st) }</option>
-								}
-							</select>
-							<button class="btn" type="submit">Save</button>
-						</form>
+					<a class="new-post" href={ templ.SafeURL("/write?track=" + tp.Track.ID) }>
+						<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"></path><path d="m14 8 3 3"></path></svg>
+						New post
+					</a>
+				} else {
+					<div class="track-follow">
+						@FollowTrack(p, tp.Track.ID, tp.Following, "/@"+tp.OwnerHandle+"/"+tp.Track.Slug)
 					</div>
 				}
 			</section>
@@ -99,4 +126,54 @@ templ textField(name, label, value, errMsg, placeholder string) {
 			<span class="form-error" id={ name + "-err" }>{ errMsg }</span>
 		}
 	</div>
+}
+
+// statusMenu lets the owner change the track's status: a dropdown on desktop, a bottom sheet on phones.
+templ statusMenu(p Page, tp TrackPage) {
+	<details class="status-menu">
+		<summary class="status-btn" aria-label={ "Track status: " + statusLabel(tp.Track.Status) + ". Change status" }>
+			@statusIcon(tp.Track.Status)
+			<span>{ statusLabel(tp.Track.Status) }</span>
+			<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>
+		</summary>
+		<span class="sheet-backdrop" aria-hidden="true"></span>
+		<form class="status-options" method="post" action={ templ.SafeURL("/tracks/" + tp.Track.ID + "/status") } aria-label="Track status">
+			<input type="hidden" name="csrf" value={ p.CSRF }/>
+			<input type="hidden" name="next" value={ "/@" + tp.OwnerHandle + "/" + tp.Track.Slug + "?saved=1" }/>
+			<span class="sheet-grip" aria-hidden="true"></span>
+			<strong class="sheet-title">Track status</strong>
+			for _, st := range tracks.Statuses {
+				<button class="status-opt" type="submit" name="status" value={ st } aria-pressed={ boolAttr(st == tp.Track.Status) }>
+					<span class="status-opt-icon">
+						@statusIcon(st)
+					</span>
+					<span class="status-opt-text">
+						<strong>{ statusLabel(st) }</strong>
+						<span>{ statusHelp[st] }</span>
+					</span>
+					if st == tp.Track.Status {
+						<svg class="status-check" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"></path></svg>
+					}
+				</button>
+			}
+		</form>
+	</details>
+}
+
+templ statusIcon(st string) {
+	switch st {
+		case "paused":
+			<svg class="status-icon" aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"></rect><rect x="14" y="5" width="4" height="14" rx="1"></rect></svg>
+		case "completed":
+			<svg class="status-icon" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>
+		default:
+			<span class="status-dot" aria-hidden="true"></span>
+	}
+}
+
+func boolAttr(b bool) string {
+	if b {
+		return "true"
+	}
+	return "false"
 }

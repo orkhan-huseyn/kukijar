@@ -10,8 +10,8 @@ import (
 templ Post(p Page, t *posts.Thread, following bool, social Social) {
 	@Layout(p) {
 		<div class="post-layout">
+			<a class="back" href={ templ.SafeURL(trackURL(t)) }>{ "← " + t.Track.Title }</a>
 			<div class="post-main">
-				<a class="back" href={ templ.SafeURL(trackURL(t)) }>{ "← " + t.Track.Title }</a>
 				<article class="thread">
 					<header class="thread-head">
 						<div class="thread-track">

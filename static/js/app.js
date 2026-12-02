@@ -92,14 +92,15 @@ document.addEventListener("keydown", (e) => {
   e.target.closest("[data-slop-reason]").querySelector("button").click();
 });
 
-// Follow picker and share menu: click outside or Esc closes them.
+// Follow picker, share and status menus: click outside (or the sheet backdrop) or Esc closes them.
+const popovers = "details.follow-picker[open], details.share[open], details.status-menu[open]";
 document.addEventListener("click", (e) => {
-  document.querySelectorAll("details.follow-picker[open], details.share[open]").forEach((d) => {
-    if (!d.contains(e.target)) d.open = false;
+  document.querySelectorAll(popovers).forEach((d) => {
+    if (!d.contains(e.target) || e.target.closest(".sheet-backdrop")) d.open = false;
   });
 });
 document.addEventListener("keydown", (e) => {
-  const d = e.key === "Escape" && e.target.closest("details.follow-picker[open], details.share[open]");
+  const d = e.key === "Escape" && e.target.closest(popovers);
   if (!d) return;
   d.open = false;
   d.querySelector("summary").focus();

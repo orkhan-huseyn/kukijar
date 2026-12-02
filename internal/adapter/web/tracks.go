@@ -102,9 +102,11 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, handle, slug 
 		s.fail(w, r, err)
 		return
 	}
-	tp := templates.TrackPage{Track: *t, OwnerName: owner.DisplayName, OwnerHandle: owner.Handle, Next: next}
+	tp := templates.TrackPage{Track: *t, OwnerName: owner.DisplayName, OwnerHandle: owner.Handle,
+		OwnerColor: owner.Color, OwnerPhoto: owner.AvatarPath, Next: next}
 	if me := userFrom(r.Context()); me != nil && me.ID == owner.ID {
 		tp.IsOwner = true
+		tp.Saved = r.URL.Query().Get("saved") == "1"
 	}
 	st, err := s.follows.Of(r.Context(), auth.ActorFrom(r.Context()), owner.ID)
 	if err != nil {
