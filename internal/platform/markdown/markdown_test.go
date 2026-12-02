@@ -59,3 +59,12 @@ func TestSanitizesXSS(t *testing.T) {
 		}
 	}
 }
+
+func TestExcerpt(t *testing.T) {
+	if got := Excerpt("<p>KV cache &amp; <code>paged</code>\n attention</p>", 100); got != "KV cache & paged attention" {
+		t.Errorf("got %q", got)
+	}
+	if got := Excerpt("<p>abcdefghij</p>", 5); got != "abcd…" {
+		t.Errorf("got %q", got)
+	}
+}

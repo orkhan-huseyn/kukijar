@@ -3,6 +3,7 @@ package markdown
 
 import (
 	"bytes"
+	"html"
 	"regexp"
 	"strings"
 
@@ -102,4 +103,15 @@ func prefixRegexp(prefix string) *regexp.Regexp {
 		return regexp.MustCompile(`\A\z.`) // matches nothing
 	}
 	return regexp.MustCompile(`\A` + regexp.QuoteMeta(prefix))
+}
+
+var strict = bluemonday.StrictPolicy()
+
+// Excerpt is rendered HTML as plain text, cut to at most n runes with an ellipsis.
+func Excerpt(htmlSrc string, n int) string {
+	s := strings.Join(strings.Fields(html.UnescapeString(strict.Sanitize(htmlSrc))), " ")
+	if r := []rune(s); len(r) > n {
+		return strings.TrimSpace(string(r[:n-1])) + "…"
+	}
+	return s
 }
