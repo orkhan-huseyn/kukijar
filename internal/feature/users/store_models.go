@@ -6,8 +6,6 @@ package users
 
 import (
 	"time"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Chunk struct {
@@ -15,6 +13,21 @@ type Chunk struct {
 	Position int32
 	BodyMd   string
 	BodyHtml string
+}
+
+type Follow struct {
+	ID         string
+	FollowerID string
+	AuthorID   string
+	TrackID    *string
+	CreatedAt  time.Time
+}
+
+type FollowPrompt struct {
+	FollowerID  string
+	TrackID     string
+	CreatedAt   time.Time
+	DismissedAt *time.Time
 }
 
 type Invite struct {
@@ -38,7 +51,7 @@ type Post struct {
 
 type PostImage struct {
 	ID          string
-	PostID      pgtype.Text
+	PostID      *string
 	OwnerID     string
 	StoragePath string
 	Width       int32

@@ -38,3 +38,12 @@ SELECT * FROM tracks WHERE id = $1;
 
 -- name: SetStatus :execrows
 UPDATE tracks SET status = $3 WHERE id = $1 AND owner_id = $2;
+
+-- name: PromptFollowers :exec
+-- People who follow only selected tracks of the owner get asked about the new track.
+INSERT INTO follow_prompts (follower_id, track_id)
+SELECT DISTINCT f.follower_id, sqlc.arg(track_id)::text FROM follows f
+WHERE f.author_id = sqlc.arg(owner_id) AND f.track_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM follows a WHERE a.follower_id = f.follower_id
+                  AND a.author_id = f.author_id AND a.track_id IS NULL)
+ON CONFLICT DO NOTHING;

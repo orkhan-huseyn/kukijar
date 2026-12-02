@@ -1,0 +1,136 @@
+// Package follows records who follows which tracks. A follow with no track means all of an
+// author's tracks, including future ones; following selected tracks is the main option.
+package follows
+
+import (
+	"context"
+	"errors"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/oklog/ulid/v2"
+
+	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
+)
+
+type Service struct {
+	pool *pgxpool.Pool
+	q    *Queries
+}
+
+func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool, q: New(pool)} }
+
+// State is what the actor follows of one author.
+type State struct {
+	All    bool
+	Tracks []string // selected track IDs when not All
+}
+
+func (st State) Follows(trackID string) bool { return st.All || slices.Contains(st.Tracks, trackID) }
+func (st State) Any() bool                   { return st.All || len(st.Tracks) > 0 }
+
+func (s *Service) Of(ctx context.Context, actor *auth.Actor, authorID string) (State, error) {
+	var st State
+	if actor == nil {
+		return st, nil
+	}
+	rows, err := s.q.ListFollowsOfAuthor(ctx, ListFollowsOfAuthorParams{FollowerID: actor.UserID, AuthorID: authorID})
+	for _, t := range rows {
+		if t == nil {
+			st.All = true
+		} else {
+			st.Tracks = append(st.Tracks, *t)
+		}
+	}
+	return st, err
+}
+
+// Set replaces what the actor follows of an author: all tracks, the given ones, or nothing.
+func (s *Service) Set(ctx context.Context, actor *auth.Actor, authorID string, st State) error {
+	if actor == nil {
+		return apperr.ErrForbidden
+	}
+	if actor.UserID == authorID {
+		return apperr.Invalid("author", "You can’t follow yourself")
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		owned, err := q.TrackIDsOfOwner(ctx, authorID)
+		if err != nil {
+			return err
+		}
+		if err := q.DeleteFollowsOfAuthor(ctx, DeleteFollowsOfAuthorParams{FollowerID: actor.UserID, AuthorID: authorID}); err != nil {
+			return err
+		}
+		if st.All {
+			return q.InsertFollow(ctx, InsertFollowParams{ID: ulid.Make().String(), FollowerID: actor.UserID, AuthorID: authorID})
+		}
+		for _, t := range st.Tracks {
+			if !slices.Contains(owned, t) {
+				return apperr.Invalid("tracks", "Pick tracks from this person")
+			}
+			if err := q.InsertFollow(ctx, InsertFollowParams{ID: ulid.Make().String(), FollowerID: actor.UserID, AuthorID: authorID, TrackID: &t}); err != nil {
+				return err
+			}
+			if err := q.DismissPrompt(ctx, DismissPromptParams{FollowerID: actor.UserID, TrackID: t}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// Toggle follows or unfollows one track. Unfollowing a track of an all-tracks follow keeps the others.
+func (s *Service) Toggle(ctx context.Context, actor *auth.Actor, trackID string, follow bool) error {
+	if actor == nil {
+		return apperr.ErrForbidden
+	}
+	owner, err := s.q.TrackOwner(ctx, trackID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return apperr.ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	st, err := s.Of(ctx, actor, owner)
+	if err != nil || st.Follows(trackID) == follow {
+		return err
+	}
+	if st.All { // only reachable when unfollowing: keep every other track
+		owned, err := s.q.TrackIDsOfOwner(ctx, owner)
+		if err != nil {
+			return err
+		}
+		st = State{Tracks: owned}
+	}
+	if follow {
+		st.Tracks = append(st.Tracks, trackID)
+	} else {
+		st.Tracks = slices.DeleteFunc(st.Tracks, func(t string) bool { return t == trackID })
+	}
+	return s.Set(ctx, actor, owner, st)
+}
+
+// Followed lists every track in the actor's feed.
+func (s *Service) Followed(ctx context.Context, actor *auth.Actor) ([]FollowedTracksRow, error) {
+	return s.q.FollowedTracks(ctx, actor.UserID)
+}
+
+// Prompts are new tracks from authors the actor follows selectively, not yet answered.
+func (s *Service) Prompts(ctx context.Context, actor *auth.Actor) ([]PendingPromptsRow, error) {
+	return s.q.PendingPrompts(ctx, actor.UserID)
+}
+
+// AnswerPrompt adds the track ("Add track") or just hides the prompt ("Not now").
+func (s *Service) AnswerPrompt(ctx context.Context, actor *auth.Actor, trackID string, add bool) error {
+	if actor == nil {
+		return apperr.ErrForbidden
+	}
+	if add {
+		if err := s.Toggle(ctx, actor, trackID, true); err != nil {
+			return err
+		}
+	}
+	return s.q.DismissPrompt(ctx, DismissPromptParams{FollowerID: actor.UserID, TrackID: trackID})
+}

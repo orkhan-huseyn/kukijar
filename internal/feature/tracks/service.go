@@ -74,6 +74,9 @@ func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput)
 		if err != nil {
 			return err
 		}
+		if err := q.PromptFollowers(ctx, PromptFollowersParams{TrackID: tr.ID, OwnerID: actor.UserID}); err != nil {
+			return err
+		}
 		for _, t := range topics {
 			id, err := q.UpsertTopic(ctx, UpsertTopicParams{Slug: Slugify(t), Name: t})
 			if err != nil {

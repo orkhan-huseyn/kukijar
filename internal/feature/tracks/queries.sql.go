@@ -173,6 +173,26 @@ func (q *Queries) ListTracksByOwner(ctx context.Context, ownerID string) ([]List
 	return items, nil
 }
 
+const promptFollowers = `-- name: PromptFollowers :exec
+INSERT INTO follow_prompts (follower_id, track_id)
+SELECT DISTINCT f.follower_id, $1::text FROM follows f
+WHERE f.author_id = $2 AND f.track_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM follows a WHERE a.follower_id = f.follower_id
+                  AND a.author_id = f.author_id AND a.track_id IS NULL)
+ON CONFLICT DO NOTHING
+`
+
+type PromptFollowersParams struct {
+	TrackID string
+	OwnerID string
+}
+
+// People who follow only selected tracks of the owner get asked about the new track.
+func (q *Queries) PromptFollowers(ctx context.Context, arg PromptFollowersParams) error {
+	_, err := q.db.Exec(ctx, promptFollowers, arg.TrackID, arg.OwnerID)
+	return err
+}
+
 const setStatus = `-- name: SetStatus :execrows
 UPDATE tracks SET status = $3 WHERE id = $1 AND owner_id = $2
 `
