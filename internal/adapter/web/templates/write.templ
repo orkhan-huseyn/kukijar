@@ -68,12 +68,14 @@ templ Write(p Page, w WritePage) {
 			</div>
 			if w.PostID != "" {
 				<div class="composer-track">
+					@composerMe(p)
 					<span>Track</span>
 					<strong class="chip">{ w.TrackTitle }</strong>
 					<input type="hidden" name="track_title" value={ w.TrackTitle }/>
 				</div>
 			} else {
 				<div class="composer-track">
+					@composerMe(p)
 					<label for="track">Track</label>
 					<select id="track" name="track">
 						for _, t := range w.Tracks {
@@ -146,6 +148,15 @@ templ chunkEditor(p Page, i, n int, text string) {
 			</div>
 		</div>
 	</div>
+}
+
+// composerMe is the writer's avatar in the track row; phones show it here instead of beside each chunk.
+templ composerMe(p Page) {
+	if p.Viewer != nil {
+		<span class={ "avatar", "composer-me", "c-" + p.Viewer.Color } aria-hidden="true">
+			@face(p.Viewer.Name, p.Viewer.Photo)
+		</span>
+	}
 }
 
 templ toolBtn(op, label, glyph, class string) {

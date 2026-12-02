@@ -11,6 +11,14 @@
     form.querySelectorAll(".chunk").forEach((c) => c.classList.toggle("active", c === chunk));
   });
 
+  // Phones pin the toolbar to the bottom; lift it above the on-screen keyboard (iOS overlays it).
+  const vv = window.visualViewport;
+  if (vv) {
+    const fit = () => form.style.setProperty("--kb", `${Math.max(0, innerHeight - vv.height - vv.offsetTop)}px`);
+    vv.addEventListener("resize", fit);
+    vv.addEventListener("scroll", fit);
+  }
+
   form.addEventListener("input", (e) => {
     if (e.target.name !== "chunk") return;
     // Same rule as the server: image links don't count toward the 1,000 characters.
