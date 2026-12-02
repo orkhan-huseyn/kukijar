@@ -6,9 +6,17 @@ package users
 
 import (
 	"time"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type Invite struct {
+	Code      string
+	CreatedBy string
+	Note      string
+	UsedBy    *string
+	CreatedAt time.Time
+	ExpiresAt time.Time
+	UsedAt    *time.Time
+}
 
 type User struct {
 	ID          string
@@ -16,7 +24,7 @@ type User struct {
 	DisplayName string
 	Bio         string
 	Color       string
-	InvitedBy   pgtype.UUID
+	InvitedBy   *string
 	Trust       float32
 	CanPost     bool
 	Probation   bool

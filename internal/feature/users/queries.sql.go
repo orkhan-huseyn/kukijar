@@ -9,6 +9,31 @@ import (
 	"context"
 )
 
+const createInvite = `-- name: CreateInvite :one
+INSERT INTO invites (code, created_by, note) VALUES ($1, $2, $3) RETURNING code, created_by, note, used_by, created_at, expires_at, used_at
+`
+
+type CreateInviteParams struct {
+	Code      string
+	CreatedBy string
+	Note      string
+}
+
+func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (Invite, error) {
+	row := q.db.QueryRow(ctx, createInvite, arg.Code, arg.CreatedBy, arg.Note)
+	var i Invite
+	err := row.Scan(
+		&i.Code,
+		&i.CreatedBy,
+		&i.Note,
+		&i.UsedBy,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.UsedAt,
+	)
+	return i, err
+}
+
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (id, handle, display_name, color)
 VALUES ($1, $2, $3, $4)
@@ -43,6 +68,44 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.InvitesLeft,
 		&i.IsModerator,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getInvite = `-- name: GetInvite :one
+SELECT invites.code, invites.created_by, invites.note, invites.used_by, invites.created_at, invites.expires_at, invites.used_at, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at
+FROM invites JOIN users ON users.id = invites.created_by
+WHERE invites.code = $1
+`
+
+type GetInviteRow struct {
+	Invite Invite
+	User   User
+}
+
+func (q *Queries) GetInvite(ctx context.Context, code string) (GetInviteRow, error) {
+	row := q.db.QueryRow(ctx, getInvite, code)
+	var i GetInviteRow
+	err := row.Scan(
+		&i.Invite.Code,
+		&i.Invite.CreatedBy,
+		&i.Invite.Note,
+		&i.Invite.UsedBy,
+		&i.Invite.CreatedAt,
+		&i.Invite.ExpiresAt,
+		&i.Invite.UsedAt,
+		&i.User.ID,
+		&i.User.Handle,
+		&i.User.DisplayName,
+		&i.User.Bio,
+		&i.User.Color,
+		&i.User.InvitedBy,
+		&i.User.Trust,
+		&i.User.CanPost,
+		&i.User.Probation,
+		&i.User.InvitesLeft,
+		&i.User.IsModerator,
+		&i.User.CreatedAt,
 	)
 	return i, err
 }
@@ -93,4 +156,64 @@ func (q *Queries) GetUserByHandle(ctx context.Context, handle string) (User, err
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const lockInvite = `-- name: LockInvite :one
+SELECT code, created_by, note, used_by, created_at, expires_at, used_at FROM invites WHERE code = $1 FOR UPDATE
+`
+
+func (q *Queries) LockInvite(ctx context.Context, code string) (Invite, error) {
+	row := q.db.QueryRow(ctx, lockInvite, code)
+	var i Invite
+	err := row.Scan(
+		&i.Code,
+		&i.CreatedBy,
+		&i.Note,
+		&i.UsedBy,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.UsedAt,
+	)
+	return i, err
+}
+
+const setCanPost = `-- name: SetCanPost :exec
+UPDATE users SET can_post = true, invited_by = $2 WHERE id = $1
+`
+
+type SetCanPostParams struct {
+	ID        string
+	InvitedBy *string
+}
+
+func (q *Queries) SetCanPost(ctx context.Context, arg SetCanPostParams) error {
+	_, err := q.db.Exec(ctx, setCanPost, arg.ID, arg.InvitedBy)
+	return err
+}
+
+const spendInvite = `-- name: SpendInvite :execrows
+UPDATE users SET invites_left = invites_left - 1
+WHERE id = $1 AND invites_left > 0 AND can_post AND NOT probation
+`
+
+func (q *Queries) SpendInvite(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, spendInvite, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const useInvite = `-- name: UseInvite :exec
+UPDATE invites SET used_by = $2, used_at = now() WHERE code = $1
+`
+
+type UseInviteParams struct {
+	Code   string
+	UsedBy *string
+}
+
+func (q *Queries) UseInvite(ctx context.Context, arg UseInviteParams) error {
+	_, err := q.db.Exec(ctx, useInvite, arg.Code, arg.UsedBy)
+	return err
 }

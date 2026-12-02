@@ -25,9 +25,12 @@ var handleRe = regexp.MustCompile(`^[a-zA-Z0-9_]{3,20}$`)
 // Handles that would read as the site speaking.
 var reserved = map[string]bool{"admin": true, "kukilog": true, "moderator": true, "support": true, "help": true}
 
-type Service struct{ q *Queries }
+type Service struct {
+	pool *pgxpool.Pool
+	q    *Queries
+}
 
-func NewService(pool *pgxpool.Pool) *Service { return &Service{q: New(pool)} }
+func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool, q: New(pool)} }
 
 func (s *Service) Get(ctx context.Context, id string) (*User, error) {
 	u, err := s.q.GetUser(ctx, id)
