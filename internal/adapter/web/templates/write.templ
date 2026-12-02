@@ -113,9 +113,7 @@ templ chunkEditor(p Page, i, n int, text string) {
 			if p.Viewer != nil {
 				<span class={ "avatar", "c-" + p.Viewer.Color } aria-hidden="true">{ p.Viewer.Initials }</span>
 			}
-			if i < n-1 {
-				<span class="thread-line" aria-hidden="true"></span>
-			}
+			<span class="thread-line" aria-hidden="true" hidden?={ i == n-1 }></span>
 		</div>
 		<div class="chunk-main">
 			<label class="sr-only" for={ fmt.Sprintf("chunk-%d", i) }>{ fmt.Sprintf("Chunk %d", i+1) }</label>
@@ -138,14 +136,11 @@ templ chunkEditor(p Page, i, n int, text string) {
 					@toolBtn("image", "Image or diagram", "🖼", "")
 				</div>
 				<span class={ "count", templ.KV("over", posts.TextLength(text) > posts.MaxChunkRunes) } data-count>{ fmt.Sprintf("%d/1000", posts.TextLength(text)) }</span>
-				if n > 1 {
-					<button class="tool" type="submit" name="action" value={ fmt.Sprintf("up-%d", i) } aria-label={ fmt.Sprintf("Move chunk %d up", i+1) } disabled?={ i == 0 }>↑</button>
-					<button class="tool" type="submit" name="action" value={ fmt.Sprintf("down-%d", i) } aria-label={ fmt.Sprintf("Move chunk %d down", i+1) } disabled?={ i == n-1 }>↓</button>
-					<button class="tool" type="submit" name="action" value={ fmt.Sprintf("del-%d", i) } aria-label={ fmt.Sprintf("Delete chunk %d", i+1) }>✕</button>
-				}
-				if i == n-1 && n < 10 {
-					<button class="add-chunk" type="submit" name="action" value="add" aria-label="Add another chunk to this post">+</button>
-				}
+				// Always rendered so editor.js can add, move and delete chunks without a reload.
+				<button class="tool" type="submit" name="action" value={ fmt.Sprintf("up-%d", i) } aria-label={ fmt.Sprintf("Move chunk %d up", i+1) } disabled?={ i == 0 } hidden?={ n == 1 } data-op="up">↑</button>
+				<button class="tool" type="submit" name="action" value={ fmt.Sprintf("down-%d", i) } aria-label={ fmt.Sprintf("Move chunk %d down", i+1) } disabled?={ i == n-1 } hidden?={ n == 1 } data-op="down">↓</button>
+				<button class="tool" type="submit" name="action" value={ fmt.Sprintf("del-%d", i) } aria-label={ fmt.Sprintf("Delete chunk %d", i+1) } hidden?={ n == 1 } data-op="del">✕</button>
+				<button class="add-chunk" type="submit" name="action" value="add" aria-label="Add another chunk to this post" hidden?={ i != n-1 || n >= posts.MaxChunks } data-op="add">+</button>
 			</div>
 		</div>
 	</div>
@@ -161,7 +156,12 @@ templ PreviewChunks(chunks []string) {
 	}
 	for i, h := range chunks {
 		<section class="thread-chunk">
-			<span class="chunk-num" aria-hidden="true">{ fmt.Sprint(i + 1) }</span>
+			<span class="chunk-rail preview-rail" aria-hidden="true">
+				<span class="rail-dot"></span>
+				if i < len(chunks)-1 {
+					<span class="thread-line"></span>
+				}
+			</span>
 			<div class="prose">
 				@templ.Raw(h)
 			</div>

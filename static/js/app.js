@@ -64,11 +64,27 @@ document.addEventListener("click", (e) => {
   row.hidden = false;
   row.querySelector("input").focus();
 });
+function closeTray(tray) {
+  if (!tray.open || tray.classList.contains("closing")) return;
+  const done = () => { tray.classList.remove("closing"); tray.open = false; };
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return done();
+  tray.classList.add("closing");
+  tray.querySelector(".tray").addEventListener("animationend", done, { once: true });
+}
 document.addEventListener("keydown", (e) => {
   const tray = e.key === "Escape" && e.target.closest("details.react[open]");
   if (!tray) return;
-  tray.open = false;
+  closeTray(tray);
   tray.querySelector("summary").focus();
+});
+// Click outside a tray closes it; clicking its own button again closes it with the same animation.
+document.addEventListener("click", (e) => {
+  document.querySelectorAll("details.react[open]").forEach((tray) => {
+    const own = tray.contains(e.target);
+    if (own && !e.target.closest("summary")) return;
+    if (own) e.preventDefault();
+    closeTray(tray);
+  });
 });
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Enter" || e.target.name !== "reason") return;

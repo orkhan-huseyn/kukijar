@@ -54,14 +54,20 @@
     link: ["[", "](https://)", "link text"],
     list: ["\n- ", "\n- \n", "item"],
   };
+  // execCommand keeps Ctrl+Z working; setRangeText bypasses the undo history.
+  const insert = (ta, text, s, e) => {
+    ta.focus();
+    ta.setSelectionRange(s, e);
+    if (document.execCommand("insertText", false, text)) return; // fires input itself
+    ta.setRangeText(text, s, e, "end");
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  };
   const apply = (ta, op) => {
     const [before, after, sample] = ops[op];
     const { selectionStart: s, selectionEnd: e, value } = ta;
     const picked = value.slice(s, e) || sample;
-    ta.setRangeText(before + picked + after, s, e, "end");
+    insert(ta, before + picked + after, s, e);
     ta.setSelectionRange(s + before.length, s + before.length + picked.length);
-    ta.focus();
-    ta.dispatchEvent(new Event("input", { bubbles: true }));
   };
   // Images upload right away; the chunk gets ![description](url) with the description selected to edit.
   const picker = document.querySelector("[data-image-input]");
@@ -81,13 +87,69 @@
     }
     const alt = "Describe the image";
     const { selectionStart: s } = target;
-    target.setRangeText(`\n![${alt}](${data.URL})\n`, s, target.selectionEnd, "end");
+    insert(target, `\n![${alt}](${data.URL})\n`, s, target.selectionEnd);
     target.setSelectionRange(s + 3, s + 3 + alt.length);
-    target.focus();
-    target.dispatchEvent(new Event("input", { bubbles: true }));
   });
 
+  // Add / move / delete chunks in place, so typing, focus and undo history survive.
+  const list = form.querySelector(".composer-chunks");
+  const MAX = 10; // posts.MaxChunks
+  const renumber = () => {
+    const chunks = [...list.querySelectorAll(".chunk")];
+    const n = chunks.length;
+    chunks.forEach((c, i) => {
+      const ta = c.querySelector("textarea");
+      ta.id = `chunk-${i}`;
+      ta.placeholder = i === 0 ? "What did you learn today?" : "Keep going…";
+      const label = c.querySelector("label");
+      label.htmlFor = ta.id;
+      label.textContent = `Chunk ${i + 1}`;
+      c.querySelector(".thread-line").hidden = i === n - 1;
+      const btn = (op) => c.querySelector(`[data-op="${op}"]`);
+      ["up", "down", "del"].forEach((op) => {
+        btn(op).hidden = n === 1;
+        btn(op).value = `${op}-${i}`;
+      });
+      btn("up").disabled = i === 0;
+      btn("down").disabled = i === n - 1;
+      btn("up").setAttribute("aria-label", `Move chunk ${i + 1} up`);
+      btn("down").setAttribute("aria-label", `Move chunk ${i + 1} down`);
+      btn("del").setAttribute("aria-label", `Delete chunk ${i + 1}`);
+      btn("add").hidden = i !== n - 1 || n >= MAX;
+    });
+  };
+  const chunkOp = (btn) => {
+    const chunk = btn.closest(".chunk");
+    const op = btn.dataset.op;
+    let focus = chunk.querySelector("textarea");
+    if (op === "add") {
+      const fresh = chunk.cloneNode(true);
+      const ta = fresh.querySelector("textarea");
+      ta.value = "";
+      ta.rows = 4;
+      fresh.querySelector("[data-count]").textContent = "0/1000";
+      fresh.querySelector("[data-count]").classList.remove("over");
+      chunk.after(fresh);
+      focus = ta;
+    } else if (op === "up") chunk.previousElementSibling?.before(chunk);
+    else if (op === "down") chunk.nextElementSibling?.after(chunk);
+    else if (op === "del") {
+      const ta = focus;
+      if (ta.value.trim() && !confirm("Delete this chunk?")) return;
+      focus = (chunk.previousElementSibling || chunk.nextElementSibling).querySelector("textarea");
+      chunk.remove();
+    }
+    renumber();
+    focus.focus();
+  };
+
   form.addEventListener("click", (e) => {
+    const op = e.target.closest("[data-op]");
+    if (op) {
+      e.preventDefault();
+      chunkOp(op);
+      return;
+    }
     const btn = e.target.closest("[data-md]");
     if (!btn) return;
     const ta = btn.closest(".chunk").querySelector("textarea");
