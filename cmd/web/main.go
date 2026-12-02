@@ -1,0 +1,64 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/orkhan-huseyn/kukilog/internal/adapter/web"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/config"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/db"
+	applog "github.com/orkhan-huseyn/kukilog/internal/platform/log"
+)
+
+func main() {
+	applog.Setup()
+	if err := run(); err != nil {
+		slog.Error("fatal", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+
+	var pool *pgxpool.Pool
+	if cfg.DatabaseURL != "" {
+		if pool, err = db.Open(ctx, cfg.DatabaseURL); err != nil {
+			return err
+		}
+		defer pool.Close()
+	}
+
+	srv := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           web.NewRouter(cfg, pool),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutdownCtx)
+	}()
+
+	slog.Info("listening", "port", cfg.Port, "app_url", cfg.AppURL)
+	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	slog.Info("shut down")
+	return nil
+}
