@@ -1,0 +1,144 @@
+package templates
+
+// Viewer is the signed-in user as the chrome needs it; nil when signed out.
+type Viewer struct {
+	Handle   string
+	Initials string
+	Color    string
+}
+
+type Page struct {
+	Title       string
+	Description string
+	Canonical   string
+	Active      string // feed | explore | tracks | saved | me
+	Viewer      *Viewer
+}
+
+func current(p Page, tab string) string {
+	if p.Active == tab {
+		return "page"
+	}
+	return ""
+}
+
+templ Logo(size string) {
+	<svg width={ size } height={ size } viewBox="0 0 100 100" aria-hidden="true">
+		<defs><mask id="kukiBite"><rect width="100" height="100" fill="#fff"></rect><circle cx="90" cy="14" r="15"></circle><circle cx="70" cy="4" r="11"></circle><circle cx="97" cy="35" r="10"></circle></mask></defs>
+		<circle cx="50" cy="52" r="44" fill="#5b4bdb" mask="url(#kukiBite)"></circle>
+		<g fill="#fff"><rect x="26" y="36" width="11" height="11" rx="2"></rect><rect x="52" y="44" width="11" height="11" rx="2"></rect><rect x="34" y="64" width="11" height="11" rx="2"></rect><rect x="62" y="70" width="8" height="8" rx="2"></rect></g>
+	</svg>
+}
+
+templ Layout(p Page) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ p.Title }</title>
+			if p.Description != "" {
+				<meta name="description" content={ p.Description }/>
+			}
+			if p.Canonical != "" {
+				<link rel="canonical" href={ p.Canonical }/>
+			}
+			<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml"/>
+			<link rel="preload" href="/static/fonts/inter.woff2" as="font" type="font/woff2" crossorigin/>
+			<link rel="stylesheet" href="/static/css/app.css"/>
+			<script src="/static/js/htmx.min.js" defer></script>
+		</head>
+		<body>
+			<a class="skip" href="#main">Skip to content</a>
+			@topBar(p)
+			@mobileHeader()
+			<main id="main">
+				{ children... }
+			</main>
+			@tabBar(p)
+		</body>
+	</html>
+}
+
+templ topBar(p Page) {
+	<header class="topbar">
+		<div class="topbar-in">
+			<a class="brand" href="/" aria-label="kukilog home">
+				@Logo("32")
+				<span class="wordmark" aria-hidden="true">kuki<span>log</span></span>
+			</a>
+			<nav class="nav" aria-label="Main">
+				<a href="/" aria-current={ current(p, "feed") }>Feed</a>
+				<a href="/explore" aria-current={ current(p, "explore") }>Explore</a>
+				if p.Viewer != nil {
+					<a href={ templ.URL("/@" + p.Viewer.Handle) } aria-current={ current(p, "tracks") }>My tracks</a>
+				}
+			</nav>
+			<form class="search" action="/explore" method="get" role="search">
+				@searchIcon("16")
+				<label for="q" class="sr-only">Search</label>
+				<input id="q" name="q" type="search" placeholder="Search tracks, topics, people"/>
+			</form>
+			<a class="btn btn-primary" href="/write">
+				@plusIcon("16")
+				Write
+			</a>
+			if p.Viewer != nil {
+				<a class={ "avatar", "c-" + p.Viewer.Color } href={ templ.URL("/@" + p.Viewer.Handle) } aria-label="Your profile">{ p.Viewer.Initials }</a>
+			} else {
+				<a class="btn" href="/login">Sign in</a>
+			}
+		</div>
+	</header>
+}
+
+templ mobileHeader() {
+	<header class="m-header">
+		<a class="brand" href="/" aria-label="kukilog home">
+			@Logo("28")
+			<span class="wordmark" aria-hidden="true">kuki<span>log</span></span>
+		</a>
+		<a class="icon-btn" href="/explore" aria-label="Search">
+			@searchIcon("22")
+		</a>
+	</header>
+}
+
+templ tabBar(p Page) {
+	<nav class="tabbar" aria-label="Main">
+		<a href="/" aria-current={ current(p, "feed") }>
+			<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>
+			Feed
+		</a>
+		<a href="/explore" aria-current={ current(p, "explore") }>
+			@searchIcon("22")
+			Explore
+		</a>
+		<a class="tab-write" href="/write" aria-label="Write a post">
+			@plusIcon("22")
+		</a>
+		<a href="/saved" aria-current={ current(p, "saved") }>
+			<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"></path></svg>
+			Saved
+		</a>
+		if p.Viewer != nil {
+			<a href={ templ.URL("/@" + p.Viewer.Handle) } aria-current={ current(p, "me") }>
+				<span class={ "avatar", "c-" + p.Viewer.Color } aria-hidden="true">{ p.Viewer.Initials }</span>
+				Me
+			</a>
+		} else {
+			<a href="/login">
+				<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
+				Sign in
+			</a>
+		}
+	</nav>
+}
+
+templ searchIcon(size string) {
+	<svg aria-hidden="true" width={ size } height={ size } viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+}
+
+templ plusIcon(size string) {
+	<svg aria-hidden="true" width={ size } height={ size } viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+}

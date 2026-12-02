@@ -2,11 +2,14 @@ package web
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"time"
 
+	"github.com/a-h/templ"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/config"
 	applog "github.com/orkhan-huseyn/kukilog/internal/platform/log"
 )
@@ -20,6 +23,9 @@ func NewRouter(cfg config.Config, pool *pgxpool.Pool) http.Handler {
 	s := &Server{cfg: cfg, pool: pool}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
+	mux.Handle("GET /static/", http.StripPrefix("/static/", staticHandler()))
+	mux.HandleFunc("GET /{$}", s.home)
+	mux.HandleFunc("/", s.notFound)
 	return applog.Requests(mux, s.serverError)
 }
 
@@ -41,6 +47,28 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("ok"))
 }
 
+func (s *Server) home(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, http.StatusOK, templates.Home(s.page("kukilog", "feed")))
+}
+
+func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, http.StatusNotFound, templates.Message(s.page("Not found · kukilog", ""),
+		"We couldn't find that page.", "It may have been moved or deleted."))
+}
+
 func (s *Server) serverError(w http.ResponseWriter, r *http.Request) {
-	http.Error(w, "Something went wrong on our side. Please try again.", http.StatusInternalServerError)
+	s.render(w, r, http.StatusInternalServerError, templates.Message(s.page("Error · kukilog", ""),
+		"Something went wrong on our side.", "Please try again in a moment."))
+}
+
+func (s *Server) page(title, active string) templates.Page {
+	return templates.Page{Title: title, Active: active}
+}
+
+func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, c templ.Component) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	if err := c.Render(r.Context(), w); err != nil {
+		slog.Error("render", "err", err, "path", r.URL.Path)
+	}
 }

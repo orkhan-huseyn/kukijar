@@ -1,0 +1,19 @@
+package templates
+
+templ Home(p Page) {
+	@Layout(p) {
+		<section class="card">
+			<h1>Follow what people learn, not everything they post.</h1>
+			<p class="muted">Kukilog is a place to learn in public, one short learning at a time.</p>
+		</section>
+	}
+}
+
+templ Message(p Page, heading, body string) {
+	@Layout(p) {
+		<section class="card">
+			<h1>{ heading }</h1>
+			<p class="muted">{ body }</p>
+		</section>
+	}
+}
