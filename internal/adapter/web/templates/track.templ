@@ -25,9 +25,7 @@ templ Track(p Page, tp TrackPage) {
 					<span class="status">{ statusLabel(tp.Track.Status) }</span>
 					@TopicChips(tp.Track.Topics)
 				</div>
-				if !tp.IsOwner {
-					@FollowTrack(p, tp.Track.ID, tp.Following, "/@"+tp.OwnerHandle+"/"+tp.Track.Slug)
-				}
+				@TrackActions(p, tp.Track.ID, tp.Following, !tp.IsOwner, "/@"+tp.OwnerHandle+"/"+tp.Track.Slug)
 				if tp.IsOwner {
 					<div class="owner-actions">
 						<a class="btn btn-primary" href={ templ.SafeURL("/write?track=" + tp.Track.ID) }>Write in this track</a>

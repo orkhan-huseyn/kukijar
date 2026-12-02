@@ -75,6 +75,14 @@ func TestPosts(t *testing.T) {
 	if th.Prev == nil || th.Prev.ID != ids[0] || th.Prev.Excerpt != "Post 1" || th.Next == nil || th.Next.ID != ids[2] {
 		t.Fatalf("neighbors: %+v %+v", th.Prev, th.Next)
 	}
+	if th.Total != 3 {
+		t.Fatalf("total %d", th.Total)
+	}
+	feed, err := s.Feed(ctx, tr.ID)
+	if err != nil || len(feed) != 3 || feed[0].ID != ids[2] ||
+		feed[0].BodyHtml != "<p>Post <strong>3</strong></p>\n\n<p>second chunk</p>\n" {
+		t.Fatalf("feed: %+v %v", feed, err)
+	}
 	if _, err := s.Get(ctx, "nope"); !errors.Is(err, apperr.ErrNotFound) {
 		t.Fatalf("missing post: %v", err)
 	}

@@ -25,6 +25,7 @@ func (s *Server) postPage(w http.ResponseWriter, r *http.Request) {
 	p.Description = markdown.Excerpt(t.Chunks[0].BodyHtml, 200)
 	p.Canonical = s.cfg.AppURL + "/p/" + t.Post.ID
 	p.OGType = "article"
+	p.RSS = s.cfg.AppURL + "/@" + t.Author.Handle + "/" + t.Track.Slug + "/rss.xml"
 	p.OGImage = s.cfg.AppURL + "/og/p/" + t.Post.ID + ".png?v=" + sharecard.Version(t.Post.UpdatedAt, t.Author.ProfileUpdatedAt)
 	st, err := s.follows.Of(r.Context(), auth.ActorFrom(r.Context()), t.Post.AuthorID)
 	if err != nil {

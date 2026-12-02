@@ -80,9 +80,7 @@ templ Post(p Page, t *posts.Thread, following bool, social Social) {
 						<span class="status">{ statusLabel(t.Track.Status) }</span>
 						<span class="status">{ postsLabel(t.Total) }</span>
 					</div>
-					if p.Viewer == nil || p.Viewer.Handle != t.Author.Handle {
-						@FollowTrack(p, t.Track.ID, following, "/p/"+t.Post.ID)
-					}
+					@TrackActions(p, t.Track.ID, following, p.Viewer == nil || p.Viewer.Handle != t.Author.Handle, "/p/"+t.Post.ID)
 				</div>
 				<figure class="share-preview">
 					<figcaption class="section-label">Share card preview</figcaption>

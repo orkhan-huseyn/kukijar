@@ -352,6 +352,10 @@ label, legend { font-size: 14px; font-weight: 600; }
 /* following */
 .btn-follow { min-width: 132px; justify-content: center; }
 .btn-follow.following { background: var(--divider); }
+.track-actions { display: flex; gap: 10px; align-items: stretch; }
+.track-actions form, .track-actions > .btn-follow { flex: 1; display: flex; }
+.track-actions form .btn-follow { flex: 1; }
+.btn-rss { flex: none; width: 40px; padding: 0; justify-content: center; color: #e0662d; }
 .btn-dark { background: var(--text-strong); border-color: var(--text-strong); color: #fff; }
 .follow-picker { position: relative; }
 .follow-picker summary { list-style: none; }

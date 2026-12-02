@@ -199,6 +199,49 @@ func (q *Queries) ListChunks(ctx context.Context, postID string) ([]Chunk, error
 	return items, nil
 }
 
+const listTrackFeed = `-- name: ListTrackFeed :many
+SELECT p.id, p.created_at, p.updated_at, string_agg(c.body_html, E'\n' ORDER BY c.position)::text AS body_html
+FROM posts p
+JOIN chunks c ON c.post_id = p.id
+WHERE p.track_id = $1
+GROUP BY p.id
+ORDER BY p.created_at DESC, p.id DESC
+LIMIT 20
+`
+
+type ListTrackFeedRow struct {
+	ID        string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	BodyHtml  string
+}
+
+// A track's newest posts with every chunk's HTML joined, for RSS.
+func (q *Queries) ListTrackFeed(ctx context.Context, trackID string) ([]ListTrackFeedRow, error) {
+	rows, err := q.db.Query(ctx, listTrackFeed, trackID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTrackFeedRow
+	for rows.Next() {
+		var i ListTrackFeedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.BodyHtml,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTrackPosts = `-- name: ListTrackPosts :many
 SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, c.body_html
 FROM posts

@@ -59,3 +59,13 @@ DELETE FROM chunks WHERE post_id = $1;
 
 -- name: TouchPost :exec
 UPDATE posts SET updated_at = now() WHERE id = $1;
+
+-- name: ListTrackFeed :many
+-- A track's newest posts with every chunk's HTML joined, for RSS.
+SELECT p.id, p.created_at, p.updated_at, string_agg(c.body_html, E'\n' ORDER BY c.position)::text AS body_html
+FROM posts p
+JOIN chunks c ON c.post_id = p.id
+WHERE p.track_id = $1
+GROUP BY p.id
+ORDER BY p.created_at DESC, p.id DESC
+LIMIT 20;

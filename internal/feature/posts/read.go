@@ -108,3 +108,8 @@ func DecodeCursor(c string) (time.Time, string, error) {
 	}
 	return time.UnixMicro(n), id, nil
 }
+
+// Feed is a track's newest posts with full HTML, for its RSS feed.
+func (s *Service) Feed(ctx context.Context, trackID string) ([]ListTrackFeedRow, error) {
+	return s.q.ListTrackFeed(ctx, trackID)
+}

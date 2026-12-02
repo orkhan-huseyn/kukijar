@@ -21,6 +21,7 @@ type Page struct {
 	Query       string // search box value
 	OGImage     string // absolute URL of a 1200×630 share card; posts only
 	OGType      string // "article" for posts, else website
+	RSS         string // absolute URL of the page's track feed, if any
 }
 
 // ogTitle drops the " · kukilog" suffix: sites show the name from og:site_name.
@@ -90,6 +91,9 @@ templ document(p Page) {
 			if p.Description != "" {
 				<meta property="og:description" content={ p.Description }/>
 				<meta name="twitter:description" content={ p.Description }/>
+			}
+			if p.RSS != "" {
+				<link rel="alternate" type="application/rss+xml" title={ ogTitle(p) } href={ p.RSS }/>
 			}
 			if p.OGImage != "" {
 				<meta property="og:image" content={ p.OGImage }/>

@@ -22,6 +22,10 @@ func (s *Server) trackRoutes(mux *http.ServeMux) {
 // catch-all route sends paths here.
 func (s *Server) people(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	if len(parts) == 3 && parts[2] == "rss.xml" && r.Method == http.MethodGet && strings.HasPrefix(parts[0], "@") && s.users != nil {
+		s.trackRSS(w, r, parts[0][1:], parts[1])
+		return
+	}
 	if r.Method != http.MethodGet || !strings.HasPrefix(parts[0], "@") || len(parts) > 2 || s.users == nil {
 		s.notFound(w, r)
 		return
@@ -118,6 +122,7 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, handle, slug 
 	}
 	p := s.page(r, t.Title+" · "+owner.DisplayName+" · kukilog", "")
 	p.Content, p.Description, p.Canonical = true, t.Description, s.cfg.AppURL+url
+	p.RSS = s.cfg.AppURL + url + "/rss.xml"
 	s.render(w, r, http.StatusOK, templates.Track(p, tp))
 }
 
