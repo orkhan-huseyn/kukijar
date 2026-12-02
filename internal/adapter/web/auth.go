@@ -62,7 +62,7 @@ func (s *Server) authMagic(w http.ResponseWriter, r *http.Request) {
 	}
 	st := templates.LoginState{Next: safeNext(r.PostFormValue("next")), Email: strings.TrimSpace(r.PostFormValue("email"))}
 	if addr, err := mail.ParseAddress(st.Email); err != nil || addr.Address != st.Email {
-		st.Error = "Enter a valid email address."
+		st.Error = "Enter a full email address, like name@example.com"
 		s.renderLogin(w, r, http.StatusUnprocessableEntity, st)
 		return
 	}
@@ -73,8 +73,8 @@ func (s *Server) authMagic(w http.ResponseWriter, r *http.Request) {
 		s.renderLogin(w, r, http.StatusBadGateway, st)
 		return
 	}
-	st.Sent = true
-	s.renderLogin(w, r, http.StatusOK, st)
+	s.render(w, r, http.StatusOK, templates.CheckInbox(s.page(r, "Check your inbox · kukilog", ""),
+		st.Email, st.Next, r.PostFormValue("resend") == "1"))
 }
 
 func (s *Server) authCallback(w http.ResponseWriter, r *http.Request) {

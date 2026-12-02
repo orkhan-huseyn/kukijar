@@ -80,15 +80,39 @@ main { max-width: 1120px; margin: 0 auto; padding: 24px; }
 }
 
 /* forms */
-h1 { font-size: 26px; line-height: 1.25; letter-spacing: -0.02em; margin: 0 0 8px; }
-.narrow { max-width: 440px; margin: 24px auto; padding: 28px; }
-.stack { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
-.field { display: flex; flex-direction: column; gap: 6px; }
-label { font-size: 14px; font-weight: 600; }
-.input { height: 44px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--r-input); font: 400 16px var(--sans); color: var(--text); background: var(--card); }
-.input[aria-invalid="true"] { border-color: #b42318; }
+h1 { font-size: 26px; line-height: 1.25; letter-spacing: -0.02em; margin: 0; }
+.field { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+label, legend { font-size: 14px; font-weight: 600; }
+.input { height: 48px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 12px; font: 400 16px var(--sans); color: var(--text-strong); background: var(--card); width: 100%; }
+.input[aria-invalid="true"], .input-wrap:has([aria-invalid="true"]) { border-color: #b42318; }
 .hint { margin: 0; font-size: 13px; color: var(--text-muted); }
-.form-error { margin: 0; font-size: 14px; color: #b42318; font-weight: 500; }
-.btn-block { width: 100%; justify-content: center; height: 44px; margin-top: 8px; }
-.or { text-align: center; color: var(--text-muted); font-size: 13px; margin: 16px 0 0; }
-.link-btn { background: none; border: 0; padding: 8px 0; margin-top: 12px; color: var(--text-3); font: 500 14px var(--sans); text-decoration: underline; cursor: pointer; }
+.form-error { margin: 0; font-size: 13px; color: #b42318; font-weight: 500; }
+.success { display: block; margin-top: 10px; font-size: 13px; color: #17663a; }
+.link-btn { background: none; border: 0; padding: 8px 0; color: var(--text-3); font: 500 14px var(--sans); text-decoration: underline; cursor: pointer; }
+
+/* auth pages (sign-in, check inbox, welcome, invite) */
+.auth { min-height: 100vh; max-width: none; display: flex; flex-direction: column; align-items: center; gap: 28px; padding: 56px 24px; color: var(--text-strong); }
+.auth .wordmark { font-size: 23px; }
+.auth-card { width: 100%; max-width: 420px; background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 32px; display: flex; flex-direction: column; gap: 20px; }
+.auth-card.wide { max-width: 520px; }
+.auth-card.center { align-items: center; text-align: center; gap: 18px; }
+.auth-card .full { width: 100%; }
+.auth-head { display: flex; flex-direction: column; gap: 6px; }
+.auth-head p, .auth-card.center > p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--text-3); }
+.auth-card a:not(.btn-auth) { font-size: 14px; font-weight: 600; text-underline-offset: 2px; }
+.btn-auth { height: 48px; width: 100%; border: 0; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 10px;
+  font: 600 15px var(--sans); text-decoration: none; cursor: pointer; }
+.btn-github { background: var(--text-strong); color: #fff; }
+.btn-auth.btn-primary { background: var(--violet); color: #fff; margin-top: 4px; }
+.btn-secondary { background: var(--card); color: var(--text-strong); border: 1px solid #c9c2b5; }
+.btn-auth:disabled { background: var(--bg); color: var(--text-3); border: 1px solid var(--border); cursor: default; }
+.or { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--text-muted); }
+.or span { flex: 1; height: 1px; background: var(--border); }
+.note-box { width: 100%; max-width: 420px; padding: 16px 20px; border: 1px dashed var(--border-strong); border-radius: 14px; display: flex; gap: 12px; align-items: flex-start; }
+.note-box span { font-size: 20px; line-height: 1.2; }
+.note-box p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-2); }
+.icon-circle { width: 64px; height: 64px; border-radius: 50%; background: #efecfb; color: var(--violet); display: flex; align-items: center; justify-content: center; }
+.auth-help { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--text-3); }
+.auth-help p { margin: 0; }
+.auth-help strong { color: var(--text-2); font-weight: 600; }
+@media (max-width: 760px) { .auth { padding: 32px 16px; } .auth-card { padding: 24px; } }

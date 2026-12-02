@@ -37,7 +37,7 @@ templ Logo(size string) {
 	</svg>
 }
 
-templ Layout(p Page) {
+templ document(p Page) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
@@ -54,17 +54,37 @@ templ Layout(p Page) {
 			<link rel="preload" href="/static/fonts/inter.woff2" as="font" type="font/woff2" crossorigin/>
 			<link rel="stylesheet" href={ asset("/static/css/app.css") }/>
 			<script src={ asset("/static/js/htmx.min.js") } defer></script>
+			<script src={ asset("/static/js/app.js") } defer></script>
 		</head>
 		<body hx-headers={ `{"X-CSRF-Token":"` + p.CSRF + `"}` }>
-			<a class="skip" href="#main">Skip to content</a>
-			@topBar(p)
-			@mobileHeader()
-			<main id="main">
-				{ children... }
-			</main>
-			@tabBar(p)
+			{ children... }
 		</body>
 	</html>
+}
+
+templ Layout(p Page) {
+	@document(p) {
+		<a class="skip" href="#main">Skip to content</a>
+		@topBar(p)
+		@mobileHeader()
+		<main id="main">
+			{ children... }
+		</main>
+		@tabBar(p)
+	}
+}
+
+// AuthLayout is the chrome-free centered page used by sign-in, welcome and invites.
+templ AuthLayout(p Page) {
+	@document(p) {
+		<main id="main" class="auth">
+			<a class="brand" href="/" aria-label="kukilog home">
+				@Logo("30")
+				<span class="wordmark" aria-hidden="true">kuki<span>log</span></span>
+			</a>
+			{ children... }
+		</main>
+	}
 }
 
 templ topBar(p Page) {
