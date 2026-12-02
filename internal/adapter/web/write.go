@@ -18,6 +18,8 @@ func (s *Server) writeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /write", s.writeForm)
 	mux.HandleFunc("POST /write", s.writeSubmit)
 	mux.HandleFunc("POST /write/preview", s.writePreview)
+	mux.HandleFunc("GET /p/{id}/edit", s.editForm)
+	mux.HandleFunc("POST /p/{id}/edit", s.editSubmit)
 }
 
 func (s *Server) writeForm(w http.ResponseWriter, r *http.Request) {
@@ -33,35 +35,44 @@ func (s *Server) writeSubmit(w http.ResponseWriter, r *http.Request) {
 	if !s.requireUser(w, r) {
 		return
 	}
-	r.ParseForm()
-	wp := templates.WritePage{TrackID: r.PostFormValue("track"), Chunks: r.PostForm["chunk"]}
+	wp := composerForm(r)
 	if wp.TrackID == "new" {
 		http.Redirect(w, r, "/tracks/new?next=/write", http.StatusSeeOther)
 		return
 	}
+	if r.PostFormValue("action") == "post" {
+		id, err := s.posts.Create(r.Context(), auth.ActorFrom(r.Context()), posts.CreateInput{TrackID: wp.TrackID, Chunks: wp.Chunks})
+		if err == nil {
+			http.Redirect(w, r, "/p/"+id, http.StatusSeeOther)
+			return
+		}
+		if wp.Error = composerError(err); wp.Error == "" {
+			s.fail(w, r, err)
+			return
+		}
+	} else if err := s.composerAction(r, &wp); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.renderWrite(w, r, http.StatusOK, wp)
+}
+
+func composerForm(r *http.Request) templates.WritePage {
+	r.ParseForm()
+	wp := templates.WritePage{TrackID: r.PostFormValue("track"), Chunks: r.PostForm["chunk"]}
 	if len(wp.Chunks) == 0 {
 		wp.Chunks = []string{""}
 	}
+	return wp
+}
+
+// composerAction applies the non-publishing buttons: add, del-N, up-N, down-N, preview.
+func (s *Server) composerAction(r *http.Request, wp *templates.WritePage) error {
 	action := r.PostFormValue("action")
 	op, idx, _ := strings.Cut(action, "-")
 	i, _ := strconv.Atoi(idx)
 	inRange := i >= 0 && i < len(wp.Chunks)
 	switch {
-	case action == "post":
-		id, err := s.posts.Create(r.Context(), auth.ActorFrom(r.Context()), posts.CreateInput{TrackID: wp.TrackID, Chunks: wp.Chunks})
-		var ve *apperr.ValidationError
-		switch {
-		case err == nil:
-			http.Redirect(w, r, "/p/"+id, http.StatusSeeOther)
-			return
-		case errors.As(err, &ve):
-			wp.Error = ve.Msg
-		case errors.Is(err, apperr.ErrRateLimited):
-			wp.Error = "You’ve used today’s posts. Your draft is still here; post it tomorrow."
-		default:
-			s.fail(w, r, err)
-			return
-		}
 	case action == "add" && len(wp.Chunks) < posts.MaxChunks:
 		wp.Chunks = append(wp.Chunks, "")
 	case op == "del" && inRange && len(wp.Chunks) > 1:
@@ -73,12 +84,23 @@ func (s *Server) writeSubmit(w http.ResponseWriter, r *http.Request) {
 	case action == "preview":
 		html, err := s.posts.Preview(wp.Chunks)
 		if err != nil {
-			s.fail(w, r, err)
-			return
+			return err
 		}
 		wp.Preview = append([]string{}, html...)
 	}
-	s.renderWrite(w, r, http.StatusOK, wp)
+	return nil
+}
+
+// composerError turns a publishing error into a message shown above the draft, or "" if it isn't one.
+func composerError(err error) string {
+	var ve *apperr.ValidationError
+	switch {
+	case errors.As(err, &ve):
+		return ve.Msg
+	case errors.Is(err, apperr.ErrRateLimited):
+		return "You’ve used today’s posts. Your draft is still here; post it tomorrow."
+	}
+	return ""
 }
 
 // writePreview is the htmx partial for the Preview tab; it uses the post page's renderer.
@@ -97,6 +119,12 @@ func (s *Server) renderWrite(w http.ResponseWriter, r *http.Request, status int,
 	var err error
 	if !userFrom(r.Context()).CanPost {
 		s.fail(w, r, apperr.ErrForbidden)
+		return
+	}
+	if wp.PostID != "" { // editing: the track is fixed and edits don't use the daily allowance
+		p := s.page(r, "Edit post · kukilog", "")
+		p.Content = true
+		s.render(w, r, status, templates.Write(p, wp))
 		return
 	}
 	if wp.Tracks, err = s.tracks.ByOwner(r.Context(), actor.UserID); err != nil {
@@ -120,3 +148,46 @@ func (s *Server) renderWrite(w http.ResponseWriter, r *http.Request, status int,
 }
 
 type trackRow = tracks.ListTracksByOwnerRow
+
+func (s *Server) editForm(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	t, err := s.posts.Get(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if t.Post.AuthorID != userFrom(r.Context()).ID {
+		s.fail(w, r, apperr.ErrForbidden)
+		return
+	}
+	wp := templates.WritePage{PostID: t.Post.ID, TrackTitle: t.Track.Title}
+	for _, c := range t.Chunks {
+		wp.Chunks = append(wp.Chunks, c.BodyMd)
+	}
+	s.renderWrite(w, r, http.StatusOK, wp)
+}
+
+func (s *Server) editSubmit(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	wp := composerForm(r)
+	wp.PostID, wp.TrackTitle = r.PathValue("id"), r.PostFormValue("track_title")
+	if r.PostFormValue("action") == "post" {
+		err := s.posts.Update(r.Context(), auth.ActorFrom(r.Context()), wp.PostID, wp.Chunks)
+		if err == nil {
+			http.Redirect(w, r, "/p/"+wp.PostID, http.StatusSeeOther)
+			return
+		}
+		if wp.Error = composerError(err); wp.Error == "" {
+			s.fail(w, r, err)
+			return
+		}
+	} else if err := s.composerAction(r, &wp); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.renderWrite(w, r, http.StatusOK, wp)
+}

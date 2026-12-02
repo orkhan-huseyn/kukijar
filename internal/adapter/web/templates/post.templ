@@ -16,7 +16,12 @@ templ Post(p Page, t *posts.Thread) {
 					<header class="thread-head">
 						<div class="thread-track">
 							<a href={ templ.SafeURL(trackURL(t)) }>{ t.Track.Title }</a>
-							<span class="muted small">{ fmt.Sprintf("post %d of this track", t.Number) }</span>
+							<span class="muted small">
+								{ fmt.Sprintf("post %d of this track", t.Number) }
+								if p.Viewer != nil && p.Viewer.Handle == t.Author.Handle {
+									· <a class="edit-link" href={ templ.SafeURL("/p/" + t.Post.ID + "/edit") }>Edit</a>
+								}
+							</span>
 						</div>
 						<div class="thread-author">
 							<span class={ "avatar", "avatar-md", "c-" + t.Author.Color } aria-hidden="true">{ Initials(t.Author.DisplayName) }</span>

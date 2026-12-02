@@ -304,3 +304,4 @@ label, legend { font-size: 14px; font-weight: 600; }
 .track-side h2 a { color: var(--text); text-decoration: none; }
 .track-side p { margin: 0; font-size: 14px; }
 @media (max-width: 760px) { .thread-head, .thread-body { padding-left: 18px; padding-right: 18px; } .post-aside { max-width: none; } }
+.thread-track .edit-link { font-size: 12px; font-weight: 600; color: var(--violet-link); text-decoration: underline; }

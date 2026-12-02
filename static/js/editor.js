@@ -18,7 +18,7 @@
   });
 
   const track = form.querySelector("#track");
-  track.addEventListener("change", () => {
+  track?.addEventListener("change", () => {
     if (track.value === "new") {
       location.href = "/tracks/new?next=/write";
       return;

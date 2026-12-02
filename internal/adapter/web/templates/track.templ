@@ -3,12 +3,12 @@ package templates
 import "github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
 
 type TrackPage struct {
-	Track      tracks.GetTrackBySlugRow
-	OwnerName  string
+	Track       tracks.GetTrackBySlugRow
+	OwnerName   string
 	OwnerHandle string
-	IsOwner    bool
-	Cards      []Card
-	Next       string // cursor for older posts
+	IsOwner     bool
+	Cards       []Card
+	Next        string // cursor for older posts
 }
 
 templ Track(p Page, tp TrackPage) {
