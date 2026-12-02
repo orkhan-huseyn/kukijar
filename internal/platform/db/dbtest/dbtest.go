@@ -29,6 +29,13 @@ func Pool(t *testing.T) *pgxpool.Pool {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Extensions must live in public: created inside a test schema they'd vanish with it.
+	// The advisory lock stops parallel test packages racing to create them.
+	if _, err := admin.Exec(ctx, `SELECT pg_advisory_lock(4242);
+		CREATE EXTENSION IF NOT EXISTS citext SCHEMA public;
+		SELECT pg_advisory_unlock(4242)`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
 		t.Fatal(err)
 	}
