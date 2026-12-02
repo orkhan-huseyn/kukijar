@@ -1,0 +1,52 @@
+// Package feed builds a reader's home feed: newest first, only from tracks they follow.
+package feed
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/orkhan-huseyn/kukilog/internal/feature/posts"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
+)
+
+const pageSize = 20
+
+type Service struct{ q *Queries }
+
+func NewService(pool *pgxpool.Pool) *Service { return &Service{q: New(pool)} }
+
+type Item struct {
+	Post       Post
+	Author     User
+	TrackTitle string
+	TrackSlug  string
+	FirstHTML  string
+}
+
+// Page returns one page of the actor's feed, optionally only one track. next is "" on the last page.
+func (s *Service) Page(ctx context.Context, actor *auth.Actor, trackID, cursor string) (items []Item, next string, err error) {
+	if actor == nil {
+		return nil, "", apperr.ErrForbidden
+	}
+	at, id := time.Now().Add(time.Hour), "~"
+	if cursor != "" {
+		if at, id, err = posts.DecodeCursor(cursor); err != nil {
+			return nil, "", apperr.Invalid("cursor", "Bad page link")
+		}
+	}
+	rows, err := s.q.Feed(ctx, FeedParams{FollowerID: actor.UserID, TrackID: trackID, BeforeAt: at, BeforeID: id, Lim: pageSize})
+	if err != nil {
+		return nil, "", err
+	}
+	for _, r := range rows {
+		items = append(items, Item{Post: r.Post, Author: r.User, TrackTitle: r.TrackTitle, TrackSlug: r.TrackSlug, FirstHTML: r.BodyHtml})
+	}
+	if len(rows) == pageSize {
+		last := rows[len(rows)-1].Post
+		next = posts.EncodeCursor(last.CreatedAt, last.ID)
+	}
+	return items, next, nil
+}

@@ -70,7 +70,7 @@ const pageSize = 20
 func (s *Service) ByTrack(ctx context.Context, trackID, cursor string) (cards []Card, next string, err error) {
 	at, id := time.Now().Add(time.Hour), "~"
 	if cursor != "" {
-		if at, id, err = decodeCursor(cursor); err != nil {
+		if at, id, err = DecodeCursor(cursor); err != nil {
 			return nil, "", apperr.Invalid("cursor", "Bad page link")
 		}
 	}
@@ -83,16 +83,16 @@ func (s *Service) ByTrack(ctx context.Context, trackID, cursor string) (cards []
 	}
 	if len(rows) == pageSize {
 		last := rows[len(rows)-1].Post
-		next = encodeCursor(last.CreatedAt, last.ID)
+		next = EncodeCursor(last.CreatedAt, last.ID)
 	}
 	return cards, next, nil
 }
 
-func encodeCursor(at time.Time, id string) string {
+func EncodeCursor(at time.Time, id string) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatInt(at.UnixMicro(), 10) + "." + id))
 }
 
-func decodeCursor(c string) (time.Time, string, error) {
+func DecodeCursor(c string) (time.Time, string, error) {
 	b, err := base64.RawURLEncoding.DecodeString(c)
 	if err != nil {
 		return time.Time{}, "", err
