@@ -1,0 +1,21 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: migrations
+    queries: internal/feature/users/queries.sql
+    gen:
+      go:
+        package: users
+        out: internal/feature/users
+        output_db_file_name: store_db.go
+        output_models_file_name: store_models.go
+        output_querier_file_name: store_querier.go
+        sql_package: pgx/v5
+        emit_methods_with_db_argument: false
+        overrides:
+          - db_type: citext
+            go_type: string
+          - db_type: uuid
+            go_type: string
+          - db_type: timestamptz
+            go_type: time.Time
