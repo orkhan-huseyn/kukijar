@@ -88,6 +88,10 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {
+	if userFrom(r.Context()) != nil && s.feed != nil {
+		s.feedPage(w, r)
+		return
+	}
 	s.render(w, r, http.StatusOK, templates.Home(s.page(r, "kukilog", "feed")))
 }
 

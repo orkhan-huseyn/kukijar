@@ -8,6 +8,7 @@ import (
 )
 
 func (s *Server) followRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /following", s.followingPage)
 	mux.HandleFunc("POST /follows", s.setFollows)
 	mux.HandleFunc("POST /follows/track", s.toggleTrack)
 	mux.HandleFunc("POST /follow-prompts/{track}/{answer}", s.answerPrompt)

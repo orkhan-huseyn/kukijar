@@ -1,0 +1,195 @@
+package templates
+
+import (
+	"fmt"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/follows"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
+)
+
+type FeedPage struct {
+	Followed  []follows.FollowedTracksRow
+	Prompts   []follows.PendingPromptsRow
+	Active    string // track filter, "" = all
+	Cards     []Card
+	Next      string
+	MyTracks  []tracks.ListTracksByOwnerRow // for the quick composer; empty if the viewer can't post
+	Suggested []tracks.RecentTracksRow
+}
+
+func (f FeedPage) people() int {
+	seen := map[string]bool{}
+	for _, t := range f.Followed {
+		seen[t.Handle] = true
+	}
+	return len(seen)
+}
+
+func filterURL(id string) string {
+	if id == "" {
+		return "/"
+	}
+	return "/?track=" + id
+}
+
+func ariaCurrent(on bool) string {
+	if on {
+		return "page"
+	}
+	return ""
+}
+
+templ Feed(p Page, f FeedPage) {
+	@Layout(p) {
+		<nav class="chips-row" aria-label="Filter by track">
+			@chip(f.Active == "", "/", "All", "")
+			for _, t := range f.Followed {
+				@chip(f.Active == t.ID, filterURL(t.ID), t.Title, t.Color)
+			}
+		</nav>
+		<div class="feed-layout">
+			<aside class="feed-side" aria-label="Tracks you follow">
+				<h2 class="section-label">Tracks you follow</h2>
+				<a class="side-track" href="/" aria-current={ ariaCurrent(f.Active == "") }>
+					<span class="dot dot-all" aria-hidden="true"></span>
+					<span><strong>All followed tracks</strong><span class="muted small">{ fmt.Sprintf("%d people · %d tracks", f.people(), len(f.Followed)) }</span></span>
+				</a>
+				for _, t := range f.Followed {
+					<a class="side-track" href={ templ.SafeURL(filterURL(t.ID)) } aria-current={ ariaCurrent(f.Active == t.ID) }>
+						<span class={ "dot", "c-" + t.Color } aria-hidden="true"></span>
+						<span><strong>{ t.Title }</strong><span class="muted small">{ t.DisplayName + " · " + statusLower(t.Status) }</span></span>
+					</a>
+				}
+				<a class="manage" href="/following">Manage what you follow →</a>
+				for _, pr := range f.Prompts {
+					@prompt(p, pr, false)
+				}
+			</aside>
+			<main id="feed" class="feed-main">
+				for _, pr := range f.Prompts {
+					@prompt(p, pr, true)
+				}
+				if len(f.MyTracks) > 0 {
+					@quickComposer(p, f.MyTracks, f.Active)
+				}
+				if len(f.Cards) == 0 {
+					@emptyFeed(f)
+				}
+				for _, c := range f.Cards {
+					@PostCard(c)
+				}
+				if f.Next != "" {
+					<a class="btn older" href={ templ.SafeURL(filterURL(f.Active) + sep(f.Active) + "cursor=" + f.Next) }>Older posts</a>
+				}
+				if len(f.Cards) > 0 {
+					<p class="feed-note">Newest first, only from tracks you follow.</p>
+				}
+			</main>
+		</div>
+	}
+}
+
+func sep(active string) string {
+	if active == "" {
+		return "?"
+	}
+	return "&"
+}
+
+func statusLower(s string) string {
+	if s == "" {
+		return "active"
+	}
+	return s
+}
+
+templ chip(on bool, href, label, color string) {
+	<a class="feed-chip" href={ templ.SafeURL(href) } aria-current={ ariaCurrent(on) }>
+		if color != "" {
+			<span class={ "dot", "c-" + color } aria-hidden="true"></span>
+		}
+		{ label }
+	</a>
+}
+
+templ prompt(p Page, pr follows.PendingPromptsRow, compact bool) {
+	<div class={ "prompt", templ.KV("prompt-compact", compact) }>
+		if !compact {
+			<span class="section-label">New track</span>
+		}
+		<p><strong>{ pr.DisplayName }</strong> started <a href={ templ.SafeURL("/@" + pr.Handle + "/" + pr.Slug) }><strong>{ pr.Title }</strong></a>{ ". Add it to your feed?" }</p>
+		<div class="prompt-actions">
+			<form method="post" action={ templ.SafeURL("/follow-prompts/" + pr.ID + "/accept") }>
+				<input type="hidden" name="csrf" value={ p.CSRF }/>
+				<button class="btn btn-dark btn-sm" type="submit">Add track</button>
+			</form>
+			<form method="post" action={ templ.SafeURL("/follow-prompts/" + pr.ID + "/dismiss") }>
+				<input type="hidden" name="csrf" value={ p.CSRF }/>
+				<button class="link-btn" type="submit">Not now</button>
+			</form>
+		</div>
+	</div>
+}
+
+templ quickComposer(p Page, mine []tracks.ListTracksByOwnerRow, active string) {
+	<form class="quick" method="post" action="/write" aria-label="Write a post">
+		<input type="hidden" name="csrf" value={ p.CSRF }/>
+		<div class="quick-top">
+			<label for="quick-track">Posting to</label>
+			<select id="quick-track" name="track">
+				for _, t := range mine {
+					<option value={ t.ID }>{ t.Title }</option>
+				}
+			</select>
+		</div>
+		<label class="sr-only" for="quick-text">What did you learn?</label>
+		<textarea id="quick-text" name="chunk" rows="3" maxlength="1000" placeholder="What did you learn today?"></textarea>
+		<div class="quick-foot">
+			<button class="link-btn" type="submit" name="action" value="add">+ chunk</button>
+			<button class="btn btn-dark btn-sm" type="submit" name="action" value="post">Post</button>
+		</div>
+	</form>
+}
+
+templ emptyFeed(f FeedPage) {
+	<div class="empty">
+		if len(f.Followed) == 0 {
+			<p><strong>Your feed is empty.</strong> Follow a few tracks and their new posts show up here.</p>
+		} else {
+			<p>No posts here yet.</p>
+		}
+		if len(f.Suggested) > 0 {
+			<ul class="suggest">
+				for _, t := range f.Suggested {
+					<li>
+						<span class={ "avatar", "avatar-sm", "c-" + t.Color } aria-hidden="true">{ Initials(t.DisplayName) }</span>
+						<span><a href={ templ.SafeURL("/@" + t.Handle + "/" + t.Slug) }>{ t.Title }</a><span class="muted small">{ t.DisplayName }</span></span>
+					</li>
+				}
+			</ul>
+		}
+	</div>
+}
+
+templ Following(p Page, list []follows.FollowedTracksRow) {
+	@Layout(p) {
+		<div class="track-page">
+			<h1>What you follow</h1>
+			<p class="muted">Unfollow a track here, or open a person’s profile to follow all their tracks.</p>
+			if len(list) == 0 {
+				<p class="empty">You don’t follow any tracks yet.</p>
+			}
+			<ul class="following-list">
+				for _, t := range list {
+					<li class="card">
+						<span class={ "dot", "c-" + t.Color } aria-hidden="true"></span>
+						<span class="following-what">
+							<a href={ templ.SafeURL("/@" + t.Handle + "/" + t.Slug) }><strong>{ t.Title }</strong></a>
+							<a class="muted small" href={ templ.SafeURL("/@" + t.Handle) }>{ t.DisplayName }</a>
+						</span>
+						@FollowTrack(p, t.ID, true, "/following")
+					</li>
+				}
+			</ul>
+		</div>
+	}
+}

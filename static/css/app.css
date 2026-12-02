@@ -331,3 +331,52 @@ label, legend { font-size: 14px; font-weight: 600; }
 .picker-actions .btn-dark { flex: 1; justify-content: center; }
 @media (max-width: 760px) { .picker { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-width: none; border-radius: 18px 18px 0 0; padding-bottom: 32px; z-index: 20; } }
 .track-card-foot { padding: 0 18px 16px; }
+
+/* feed */
+.feed-layout { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+.feed-side { flex: 1 1 240px; max-width: 280px; display: flex; flex-direction: column; gap: 6px; }
+.feed-side h2 { margin: 0 0 6px; }
+.side-track { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid transparent; text-decoration: none; color: var(--text); }
+.side-track > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.side-track strong { font-size: 14px; font-weight: 600; }
+.side-track:hover { background: var(--card); }
+.side-track[aria-current="page"] { background: var(--card); border-color: var(--border); }
+.dot { width: 10px; height: 10px; border-radius: 3px; flex: none; background: var(--a-solid); }
+.dot-all { background: var(--text); }
+.manage { margin-top: 4px; padding: 8px 12px; font-size: 13px; font-weight: 500; color: var(--text); text-underline-offset: 2px; }
+.prompt { margin-top: 16px; padding: 16px; border-radius: 14px; background: var(--card); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.prompt p { margin: 0; font-size: 14px; line-height: 1.5; }
+.prompt a { color: var(--text); }
+.prompt-actions { display: flex; gap: 8px; align-items: center; }
+.btn-sm { height: 34px; padding: 0 14px; border-radius: var(--r-btn); font-size: 13px; }
+.prompt-compact { display: none; }
+.feed-main { flex: 999 1 560px; min-width: 0; max-width: 700px; display: flex; flex-direction: column; gap: 16px; }
+.feed-note { margin: 8px 0 0; text-align: center; font-size: 13px; color: var(--text-muted); }
+.older { align-self: center; }
+.quick { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card); display: flex; flex-direction: column; }
+.quick-top { display: flex; align-items: center; gap: 8px; padding: 12px 14px 0; }
+.quick-top label { font-size: 12px; font-weight: 400; color: var(--text-muted); }
+.quick-top select { height: 30px; border: 0; border-radius: var(--r-chip); padding: 0 8px; font: 600 13px var(--sans); background: var(--divider); color: var(--text); max-width: 100%; }
+.quick textarea { border: 0; resize: vertical; padding: 10px 16px 6px; font: 400 16px/1.5 var(--sans); color: var(--text); background: transparent; min-height: 80px; }
+.quick textarea:focus { outline: none; }
+.quick:focus-within { outline: 2px solid var(--violet); outline-offset: 2px; }
+.quick-foot { display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 6px 10px; border-top: 1px solid var(--divider); }
+.suggest { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; text-align: left; }
+.suggest li { display: flex; gap: 10px; align-items: center; }
+.suggest li > span:last-child { display: flex; flex-direction: column; }
+.suggest a { font-weight: 600; color: var(--text); }
+.chips-row { display: none; }
+@media (max-width: 760px) {
+  .feed-side { display: none; }
+  .prompt-compact { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; margin: 0; padding: 12px 14px; }
+  .prompt-compact p { flex: 1 1 180px; font-size: 13px; }
+  .chips-row { display: flex; gap: 8px; padding: 4px 0 12px; margin: -8px -16px 12px; padding-left: 16px; padding-right: 16px; overflow-x: auto; border-bottom: 1px solid var(--border); background: var(--bg-header); }
+  .feed-chip { flex: none; min-height: 44px; padding: 0 12px; border-radius: 999px; display: inline-flex; align-items: center; gap: 7px; font: 600 13px var(--sans); border: 1px solid var(--border); background: var(--card); color: var(--text); text-decoration: none; }
+  .feed-chip[aria-current="page"] { border-color: var(--text); }
+  .feed-chip .dot { width: 8px; height: 8px; }
+}
+.me-actions { display: flex; gap: 12px; align-items: center; }
+.following-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.following-list li { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+.following-what { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.following-what a { color: var(--text); text-decoration: none; }

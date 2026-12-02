@@ -193,6 +193,57 @@ func (q *Queries) PromptFollowers(ctx context.Context, arg PromptFollowersParams
 	return err
 }
 
+const recentTracks = `-- name: RecentTracks :many
+SELECT t.id, t.slug, t.title, u.handle, u.display_name, u.color
+FROM tracks t JOIN users u ON u.id = t.owner_id
+WHERE t.owner_id <> $1 AND t.status = 'active'
+  AND EXISTS (SELECT 1 FROM posts p WHERE p.track_id = t.id)
+ORDER BY (SELECT max(p.created_at) FROM posts p WHERE p.track_id = t.id) DESC
+LIMIT $2
+`
+
+type RecentTracksParams struct {
+	ExcludeOwner string
+	Lim          int32
+}
+
+type RecentTracksRow struct {
+	ID          string
+	Slug        string
+	Title       string
+	Handle      string
+	DisplayName string
+	Color       string
+}
+
+// Recently active tracks from other people, to suggest when a feed is empty.
+func (q *Queries) RecentTracks(ctx context.Context, arg RecentTracksParams) ([]RecentTracksRow, error) {
+	rows, err := q.db.Query(ctx, recentTracks, arg.ExcludeOwner, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RecentTracksRow
+	for rows.Next() {
+		var i RecentTracksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Title,
+			&i.Handle,
+			&i.DisplayName,
+			&i.Color,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setStatus = `-- name: SetStatus :execrows
 UPDATE tracks SET status = $3 WHERE id = $1 AND owner_id = $2
 `

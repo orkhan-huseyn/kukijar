@@ -47,3 +47,12 @@ WHERE f.author_id = sqlc.arg(owner_id) AND f.track_id IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM follows a WHERE a.follower_id = f.follower_id
                   AND a.author_id = f.author_id AND a.track_id IS NULL)
 ON CONFLICT DO NOTHING;
+
+-- name: RecentTracks :many
+-- Recently active tracks from other people, to suggest when a feed is empty.
+SELECT t.id, t.slug, t.title, u.handle, u.display_name, u.color
+FROM tracks t JOIN users u ON u.id = t.owner_id
+WHERE t.owner_id <> sqlc.arg(exclude_owner) AND t.status = 'active'
+  AND EXISTS (SELECT 1 FROM posts p WHERE p.track_id = t.id)
+ORDER BY (SELECT max(p.created_at) FROM posts p WHERE p.track_id = t.id) DESC
+LIMIT sqlc.arg(lim);
