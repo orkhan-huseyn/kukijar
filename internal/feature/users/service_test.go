@@ -20,7 +20,7 @@ func TestOnboard(t *testing.T) {
 	if _, err := s.Get(ctx, a.UserID); !errors.Is(err, apperr.ErrNotFound) {
 		t.Fatalf("want not found, got %v", err)
 	}
-	u, err := s.Onboard(ctx, a, OnboardInput{Handle: "@orkan", DisplayName: " Orkan "})
+	u, err := s.Onboard(ctx, a, OnboardInput{Handle: "@Orkan", DisplayName: " Orkan "})
 	if err != nil || u.Handle != "orkan" || u.DisplayName != "Orkan" || !slices.Contains(Colors, u.Color) {
 		t.Fatalf("onboard: %+v %v", u, err)
 	}
@@ -40,12 +40,22 @@ func TestOnboard(t *testing.T) {
 		{"handle", OnboardInput{Handle: "a b", DisplayName: "B"}},
 		{"handle", OnboardInput{Handle: "admin", DisplayName: "B"}},
 		{"display_name", OnboardInput{Handle: "bee", DisplayName: "  "}},
+		{"color", OnboardInput{Handle: "bee", DisplayName: "B", Color: "red"}},
 	}
 	for _, c := range cases {
 		var ve *apperr.ValidationError
 		if _, err := s.Onboard(ctx, b, c.in); !errors.As(err, &ve) || ve.Field != c.field {
 			t.Errorf("%+v: want %s error, got %v", c.in, c.field, err)
 		}
+	}
+	if err := s.CheckHandle(ctx, "ORKAN"); err == nil {
+		t.Error("CheckHandle: taken handle reported free")
+	}
+	if err := s.CheckHandle(ctx, "bee"); err != nil {
+		t.Errorf("CheckHandle: free handle: %v", err)
+	}
+	if u, err := s.Onboard(ctx, b, OnboardInput{Handle: "bee", DisplayName: "B", Color: "green"}); err != nil || u.Color != "green" {
+		t.Errorf("picked color: %+v %v", u, err)
 	}
 	if _, err := s.Onboard(ctx, nil, OnboardInput{}); !errors.Is(err, apperr.ErrForbidden) {
 		t.Errorf("nil actor: %v", err)

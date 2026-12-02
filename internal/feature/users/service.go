@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math/rand/v2"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -17,7 +18,7 @@ import (
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
 )
 
-var Colors = []string{"violet", "teal", "orange", "blue"}
+var Colors = []string{"violet", "teal", "orange", "blue", "pink", "green"}
 
 var handleRe = regexp.MustCompile(`^[a-zA-Z0-9_]{3,20}$`)
 
@@ -39,6 +40,31 @@ func (s *Service) Get(ctx context.Context, id string) (*User, error) {
 type OnboardInput struct {
 	Handle      string
 	DisplayName string
+	Color       string // empty picks one at random
+}
+
+func normalizeHandle(h string) string {
+	return strings.ToLower(strings.TrimPrefix(strings.TrimSpace(h), "@"))
+}
+
+// CheckHandle returns nil when the handle is valid and free, else a ValidationError saying why.
+func (s *Service) CheckHandle(ctx context.Context, handle string) error {
+	h := normalizeHandle(handle)
+	if !handleRe.MatchString(h) {
+		return apperr.Invalid("handle", "Use 3–20 characters: lowercase letters, numbers or underscores")
+	}
+	_, err := s.q.GetUserByHandle(ctx, h)
+	if reserved[h] || err == nil {
+		return taken(h)
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	return nil
+}
+
+func taken(h string) error {
+	return apperr.Invalid("handle", "@"+h+" is taken. Try @"+h+"_reads or @"+h+"_learns")
 }
 
 // Onboard creates the profile for a newly signed-in actor. Calling it again returns the existing profile.
@@ -52,23 +78,26 @@ func (s *Service) Onboard(ctx context.Context, actor *auth.Actor, in OnboardInpu
 		return nil, err
 	}
 
-	handle := strings.TrimPrefix(strings.TrimSpace(in.Handle), "@")
+	handle := normalizeHandle(in.Handle)
 	name := strings.TrimSpace(in.DisplayName)
+	color := in.Color
+	if color == "" {
+		color = Colors[rand.IntN(len(Colors))]
+	}
 	switch {
-	case !handleRe.MatchString(handle):
-		return nil, apperr.Invalid("handle", "Use 3 to 20 letters, numbers or underscores.")
-	case reserved[strings.ToLower(handle)]:
-		return nil, apperr.Invalid("handle", "That handle is taken.")
 	case name == "" || utf8.RuneCountInString(name) > 50:
-		return nil, apperr.Invalid("display_name", "Enter a name up to 50 characters.")
+		return nil, apperr.Invalid("display_name", "Enter a name up to 50 characters")
+	case !slices.Contains(Colors, color):
+		return nil, apperr.Invalid("color", "Pick one of the colors")
+	}
+	if err := s.CheckHandle(ctx, handle); err != nil {
+		return nil, err
 	}
 
-	u, err := s.q.CreateUser(ctx, CreateUserParams{
-		ID: actor.UserID, Handle: handle, DisplayName: name, Color: Colors[rand.IntN(len(Colors))],
-	})
+	u, err := s.q.CreateUser(ctx, CreateUserParams{ID: actor.UserID, Handle: handle, DisplayName: name, Color: color})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "users_handle_key" {
-		return nil, apperr.Invalid("handle", "That handle is taken.")
+		return nil, taken(handle) // lost a race with another signup
 	}
 	return &u, err
 }

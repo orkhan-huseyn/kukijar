@@ -10,13 +10,18 @@ import (
 
 // Actor is whoever makes the request; services take it instead of http.Request.
 type Actor struct {
-	UserID string
-	Email  string
+	UserID   string
+	Email    string
+	Name     string // from the identity provider, used to prefill onboarding
+	Username string
+	Provider string // "github" or "email"
 }
 
 type actorKey struct{}
 
-func WithActor(ctx context.Context, a *Actor) context.Context { return context.WithValue(ctx, actorKey{}, a) }
+func WithActor(ctx context.Context, a *Actor) context.Context {
+	return context.WithValue(ctx, actorKey{}, a)
+}
 
 // ActorFrom returns the signed-in actor or nil.
 func ActorFrom(ctx context.Context) *Actor {
@@ -41,7 +46,15 @@ func NewVerifier(ctx context.Context, supabaseURL string) (*Verifier, error) {
 }
 
 type claims struct {
-	Email string `json:"email"`
+	Email        string `json:"email"`
+	UserMetadata struct {
+		UserName string `json:"user_name"`
+		FullName string `json:"full_name"`
+		Name     string `json:"name"`
+	} `json:"user_metadata"`
+	AppMetadata struct {
+		Provider string `json:"provider"`
+	} `json:"app_metadata"`
 	jwt.RegisteredClaims
 }
 
@@ -63,7 +76,12 @@ func (v *Verifier) Verify(token string) (*Actor, error) {
 	if c.Subject == "" {
 		return nil, errors.New("token has no subject")
 	}
-	return &Actor{UserID: c.Subject, Email: c.Email}, nil
+	name := c.UserMetadata.FullName
+	if name == "" {
+		name = c.UserMetadata.Name
+	}
+	return &Actor{UserID: c.Subject, Email: c.Email, Name: name,
+		Username: c.UserMetadata.UserName, Provider: c.AppMetadata.Provider}, nil
 }
 
 // NewStaticVerifier verifies with one known public key; used by tests.

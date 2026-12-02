@@ -19,14 +19,16 @@ func TestVerify(t *testing.T) {
 
 	sign := func(k *ecdsa.PrivateKey, mod func(jwt.MapClaims)) string {
 		c := jwt.MapClaims{"sub": "u1", "email": "a@b.c", "aud": "authenticated",
-			"iss": "https://x.supabase.co/auth/v1", "exp": time.Now().Add(time.Hour).Unix()}
+			"iss": "https://x.supabase.co/auth/v1", "exp": time.Now().Add(time.Hour).Unix(),
+			"user_metadata": map[string]string{"user_name": "orkan", "full_name": "Orkan H"},
+			"app_metadata":  map[string]string{"provider": "github"}}
 		mod(c)
 		s, _ := jwt.NewWithClaims(jwt.SigningMethodES256, c).SignedString(k)
 		return s
 	}
 	keep := func(jwt.MapClaims) {}
 
-	if a, err := v.Verify(sign(key, keep)); err != nil || a.UserID != "u1" || a.Email != "a@b.c" {
+	if a, err := v.Verify(sign(key, keep)); err != nil || a.UserID != "u1" || a.Email != "a@b.c" || a.Name != "Orkan H" || a.Username != "orkan" || a.Provider != "github" {
 		t.Fatalf("valid token: %+v %v", a, err)
 	}
 	if _, err := v.Verify(sign(key, func(c jwt.MapClaims) { c["exp"] = time.Now().Add(-time.Minute).Unix() })); !errors.Is(err, ErrExpired) {

@@ -116,3 +116,5 @@ label, legend { font-size: 14px; font-weight: 600; }
 .auth-help p { margin: 0; }
 .auth-help strong { color: var(--text-2); font-weight: 600; }
 @media (max-width: 760px) { .auth { padding: 32px 16px; } .auth-card { padding: 24px; } }
+.c-pink   { --a-solid: #c2417a; --a-bg: #fbe7f0; --a-fg: #8f2457; }
+.c-green  { --a-solid: #3f7d20; --a-bg: #e6f2df; --a-fg: #2f5e17; }
