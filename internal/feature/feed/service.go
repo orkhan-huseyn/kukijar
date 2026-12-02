@@ -72,3 +72,28 @@ func (s *Service) Page(ctx context.Context, actor *auth.Actor, trackID, cursor s
 	}
 	return items, next, nil
 }
+
+// Saved lists the actor's bookmarks, most recently saved first.
+func (s *Service) Saved(ctx context.Context, actor *auth.Actor, cursor string) (items []Item, next string, err error) {
+	if actor == nil {
+		return nil, "", apperr.ErrForbidden
+	}
+	at, id := time.Now().Add(time.Hour), "~"
+	if cursor != "" {
+		if at, id, err = posts.DecodeCursor(cursor); err != nil {
+			return nil, "", apperr.Invalid("cursor", "Bad page link")
+		}
+	}
+	rows, err := s.q.Saved(ctx, SavedParams{UserID: actor.UserID, BeforeAt: at, BeforeID: id, Lim: pageSize})
+	if err != nil {
+		return nil, "", err
+	}
+	for _, r := range rows {
+		items = append(items, Item{Post: r.Post, Author: r.User, TrackTitle: r.TrackTitle, TrackSlug: r.TrackSlug, FirstHTML: r.BodyHtml})
+	}
+	if len(rows) == pageSize {
+		last := rows[len(rows)-1]
+		next = posts.EncodeCursor(last.SavedAt, last.Post.ID)
+	}
+	return items, next, nil
+}

@@ -64,6 +64,11 @@ func TestFeed(t *testing.T) {
 		t.Fatalf("latest should skip probation authors: %+v", items)
 	}
 
+	pool.Exec(ctx, "INSERT INTO saves (user_id, post_id) VALUES ($1, $2)", reader.UserID, inf)
+	if items, _, _ := s.Saved(ctx, reader, ""); len(items) != 1 || items[0].Post.ID != inf {
+		t.Fatalf("saved: %+v", items)
+	}
+
 	// An all-tracks follow includes tracks started later.
 	bNew, _ := ts.Create(ctx, b, tracks.CreateInput{Title: "Topology"})
 	post(b, bNew.ID, "open sets")

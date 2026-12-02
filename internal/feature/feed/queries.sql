@@ -23,3 +23,16 @@ WHERE NOT users.probation
   AND (posts.created_at, posts.id) < (sqlc.arg(before_at)::timestamptz, sqlc.arg(before_id)::text)
 ORDER BY posts.created_at DESC, posts.id DESC
 LIMIT sqlc.arg(lim);
+
+-- name: Saved :many
+-- The actor's bookmarks, most recently saved first, keyset on (saved_at, id).
+SELECT sqlc.embed(posts), sqlc.embed(users), t.title AS track_title, t.slug AS track_slug, c.body_html, s.created_at AS saved_at
+FROM saves s
+JOIN posts ON posts.id = s.post_id
+JOIN users ON users.id = posts.author_id
+JOIN tracks t ON t.id = posts.track_id
+JOIN chunks c ON c.post_id = posts.id AND c.position = 1
+WHERE s.user_id = sqlc.arg(user_id)
+  AND (s.created_at, posts.id) < (sqlc.arg(before_at)::timestamptz, sqlc.arg(before_id)::text)
+ORDER BY s.created_at DESC, posts.id DESC
+LIMIT sqlc.arg(lim);
