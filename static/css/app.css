@@ -141,3 +141,27 @@ label, legend { font-size: 14px; font-weight: 600; }
 .swatch:has(input:checked) { border-color: var(--text-strong); }
 .swatch:has(input:focus-visible) { outline: 2px solid var(--violet); outline-offset: 2px; }
 .auth-foot { margin: 0; max-width: 460px; text-align: center; font-size: 14px; line-height: 1.5; color: var(--text-3); }
+
+/* invite */
+.avatar-xl { width: 64px; height: 64px; font-size: 22px; }
+.invite-head { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+.invite-note { margin: 0; padding: 16px 18px; border-radius: 14px; background: var(--bg); }
+.invite-note blockquote { margin: 0; font: italic 17px/1.55 var(--serif); color: var(--text-strong); }
+.invite-note figcaption { margin-top: 8px; font-size: 13px; color: var(--text-3); }
+.auth-card h2 { margin: 0; font-size: 15px; font-weight: 700; }
+.invite-perks { display: flex; flex-direction: column; gap: 12px; }
+.invite-perks ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px; }
+.invite-perks li { display: flex; gap: 12px; align-items: flex-start; }
+.perk-icon { flex: none; width: 32px; height: 32px; border-radius: 10px; background: var(--divider); display: flex; align-items: center; justify-content: center; font-size: 16px; }
+.perk-text { display: flex; flex-direction: column; gap: 2px; font-size: 14px; line-height: 1.5; color: var(--text-3); }
+.perk-text strong { font-size: 15px; font-weight: 600; color: var(--text-strong); }
+.invite-rules { border-top: 1px solid var(--divider); padding-top: 16px; }
+.invite-rules summary { font-size: 15px; font-weight: 600; cursor: pointer; }
+.invite-rules ol { margin: 12px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
+.invite-act { display: flex; flex-direction: column; gap: 16px; border-top: 1px solid var(--divider); padding-top: 20px; }
+.signed-in-as { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--text-3); }
+.signed-in-as strong { font-weight: 600; color: var(--text-strong); }
+.center-text { text-align: center; }
+.quiet-link { font-size: 14px; color: var(--text-3); text-underline-offset: 2px; }
+.icon-circle.neutral { background: var(--divider); font-size: 28px; }
+.auth-card.center .btn-auth + .btn-auth { margin-top: -8px; }

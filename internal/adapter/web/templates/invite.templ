@@ -1,0 +1,110 @@
+package templates
+
+import "strings"
+
+type InvitePage struct {
+	Code         string
+	State        string // valid | used | expired
+	InviterName  string
+	InviterColor string
+	Note         string
+	Expires      string
+	CanPost      bool // signed-in viewer already has posting rights
+	Error        string
+	Login        LoginState
+}
+
+templ Invite(p Page, inv InvitePage) {
+	@AuthLayout(p) {
+		if inv.State == "valid" {
+			<section class="auth-card wide" aria-labelledby="inv-h">
+				<div class="invite-head">
+					<span class={ "avatar", "avatar-xl", "c-" + inv.InviterColor } aria-hidden="true">{ Initials(inv.InviterName) }</span>
+					<h1 id="inv-h">{ inv.InviterName } invited you to post on kukilog</h1>
+				</div>
+				if inv.Note != "" {
+					<figure class="invite-note">
+						<blockquote>“{ inv.Note }”</blockquote>
+						<figcaption>Note from { firstName(inv.InviterName) }</figcaption>
+					</figure>
+				}
+				<div class="invite-perks">
+					<h2>What this invite gives you</h2>
+					<ul>
+						@perk("✍️", "Post your learnings", "Start tracks and share what you learn in short chunks.")
+						@perk("🤝", firstName(inv.InviterName)+" vouches for you", "Your profile shows “Invited by "+inv.InviterName+"”. How you post reflects on both of you.")
+						@perk("🎟️", "Invite others later", "You get your own invites once readers mark your posts as Real work.")
+					</ul>
+				</div>
+				<details class="invite-rules">
+					<summary>The house rules (3)</summary>
+					<ol>
+						<li>Every post belongs to one of your tracks.</li>
+						<li>Show the real work: a source, a proof, code, notes or a mistake you made.</li>
+						<li>No likes, follower counts or algorithm. Reactions sort posts, they don’t shame people.</li>
+					</ol>
+				</details>
+				<div class="invite-act">
+					if inv.Error != "" {
+						<p class="form-error" role="alert">{ inv.Error }</p>
+					}
+					if p.Viewer == nil {
+						<h2>Accept and create your account</h2>
+						@signInOptions(p, inv.Login, "Email me a link to accept")
+					} else {
+						<div class="signed-in-as">
+							<span class={ "avatar", "c-" + p.Viewer.Color } aria-hidden="true">{ p.Viewer.Initials }</span>
+							<span>Signed in as <strong>{ p.Viewer.Name }</strong> · { "@" + p.Viewer.Handle }</span>
+						</div>
+						if inv.CanPost {
+							<p class="hint">You can already post, so you don’t need this invite. Pass it on to someone else.</p>
+						} else {
+							<form method="post" action={ templ.SafeURL("/invite/" + inv.Code + "/accept") }>
+								<input type="hidden" name="csrf" value={ p.CSRF }/>
+								<button class="btn-auth btn-primary" type="submit">Accept invite and start a track</button>
+							</form>
+						}
+						<form method="post" action="/logout" class="center-text">
+							<input type="hidden" name="csrf" value={ p.CSRF }/>
+							<input type="hidden" name="next" value={ "/invite/" + inv.Code }/>
+							<button class="link-btn" type="submit">Not you? Sign in with another account</button>
+						</form>
+					}
+				</div>
+				<p class="hint center-text">{ "Single-use invite · expires on " + inv.Expires + " · accepting means you agree to the house rules" }</p>
+			</section>
+			if p.Viewer == nil {
+				<a class="quiet-link" href="/">Not now, just let me read</a>
+			}
+		} else {
+			<section class="auth-card center" aria-labelledby="dead-h">
+				<div class="icon-circle neutral" aria-hidden="true">🎟️</div>
+				if inv.State == "used" {
+					<h1 id="dead-h">This invite has already been used</h1>
+					<p>{ "Each invite works for one person. Ask " + inv.InviterName + " for a new one, or keep reading without posting." }</p>
+				} else {
+					<h1 id="dead-h">This invite has expired</h1>
+					<p>{ "Invites last 7 days. Ask " + inv.InviterName + " to send a new one, or keep reading without posting." }</p>
+				}
+				<a class="btn-auth btn-primary" href="/explore">Explore kukilog</a>
+				if p.Viewer == nil {
+					<a class="btn-auth btn-secondary" href="/login">Sign in to read and react</a>
+				}
+			</section>
+		}
+	}
+}
+
+templ perk(icon, title, text string) {
+	<li>
+		<span class="perk-icon" aria-hidden="true">{ icon }</span>
+		<span class="perk-text"><strong>{ title }</strong><span>{ text }</span></span>
+	</li>
+}
+
+func firstName(name string) string {
+	if f := strings.Fields(name); len(f) > 0 {
+		return f[0]
+	}
+	return name
+}

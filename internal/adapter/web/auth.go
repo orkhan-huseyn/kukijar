@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/mail"
+	"net/url"
 	"strings"
 	"time"
 
@@ -104,7 +105,11 @@ func (s *Server) authCallback(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	s.clearSession(w)
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	next := safeNext(r.PostFormValue("next"))
+	if next != "/" {
+		next = "/login?next=" + url.QueryEscape(next)
+	}
+	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
 // safeNext only allows same-site paths so ?next= can't become an open redirect.

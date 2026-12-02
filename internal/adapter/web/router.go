@@ -42,6 +42,7 @@ func NewRouter(d Deps) http.Handler {
 	cron.Register(mux, d.Cfg.CronSecret)
 	s.authRoutes(mux)
 	s.onboardingRoutes(mux)
+	s.inviteRoutes(mux)
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("/", s.notFound)
 	return applog.Requests(s.authenticate(s.csrf(s.loadUser(mux))), s.serverError)
