@@ -17,6 +17,8 @@ import (
 	"github.com/orkhan-huseyn/kukilog/internal/feature/follows"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/media"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/posts"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/reactions"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/saves"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
@@ -64,6 +66,8 @@ func run() error {
 		deps.Media = media.NewService(pool, store, deps.Users)
 		deps.Follows = follows.NewService(pool)
 		deps.Feed = feed.NewService(pool)
+		deps.Reactions = reactions.NewService(pool)
+		deps.Saves = saves.NewService(pool)
 	}
 	if cfg.SupabaseURL != "" {
 		deps.Auth = auth.NewClient(cfg.SupabaseURL, cfg.SupabaseAnonKey)

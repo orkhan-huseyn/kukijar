@@ -27,6 +27,10 @@ func (s *Server) feedPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.Next, f.Cards = next, feedCards(items)
+	if err := s.decorate(r, f.Cards); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	if me.CanPost {
 		if f.MyTracks, err = s.tracks.ByOwner(ctx, me.ID); err != nil {
 			s.fail(w, r, err)
@@ -61,7 +65,7 @@ func feedCards(items []feed.Item) []templates.Card {
 	for _, it := range items {
 		cards = append(cards, templates.Card{ID: it.Post.ID, AuthorName: it.Author.DisplayName, AuthorHandle: it.Author.Handle,
 			AuthorColor: it.Author.Color, TrackTitle: it.TrackTitle, TrackURL: "/@" + it.Author.Handle + "/" + it.TrackSlug,
-			At: it.Post.CreatedAt, HTML: it.FirstHTML})
+			At: it.Post.CreatedAt, HTML: it.FirstHTML, Folded: it.Post.Folded})
 	}
 	return cards
 }
@@ -73,8 +77,13 @@ func (s *Server) latestPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	cards := feedCards(items)
+	if err := s.decorate(r, cards); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	p := s.page(r, "kukilog · follow what people learn", "feed")
 	p.Content, p.Canonical = true, s.cfg.AppURL+"/"
 	p.Description = "Follow what people learn, not everything they post."
-	s.render(w, r, http.StatusOK, templates.Home(p, feedCards(items), next))
+	s.render(w, r, http.StatusOK, templates.Home(p, cards, next))
 }

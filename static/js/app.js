@@ -54,3 +54,24 @@ function enhance(root) {
 }
 document.addEventListener("DOMContentLoaded", () => enhance(document.body));
 document.addEventListener("htmx:afterSwap", (e) => enhance(e.target));
+
+// Reaction tray: Slop asks for a reason first; Esc closes the tray and returns focus.
+document.addEventListener("click", (e) => {
+  const slop = e.target.closest("[data-slop]");
+  if (!slop || slop.value === "remove") return;
+  e.preventDefault();
+  const row = slop.closest("form").querySelector("[data-slop-reason]");
+  row.hidden = false;
+  row.querySelector("input").focus();
+});
+document.addEventListener("keydown", (e) => {
+  const tray = e.key === "Escape" && e.target.closest("details.react[open]");
+  if (!tray) return;
+  tray.open = false;
+  tray.querySelector("summary").focus();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.target.name !== "reason") return;
+  e.preventDefault(); // implicit submit would pick the tray's first button
+  e.target.closest("[data-slop-reason]").querySelector("button").click();
+});

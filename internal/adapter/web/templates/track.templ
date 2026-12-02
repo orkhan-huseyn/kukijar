@@ -52,7 +52,7 @@ templ Track(p Page, tp TrackPage) {
 					<p class="empty">No posts in this track yet.</p>
 				}
 				for _, c := range tp.Cards {
-					@PostCard(c)
+					@PostCard(p, c)
 				}
 				if tp.Next != "" {
 					<a class="btn" href={ templ.SafeURL("?cursor=" + tp.Next) }>Older posts</a>

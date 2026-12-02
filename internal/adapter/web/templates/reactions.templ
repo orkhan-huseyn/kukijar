@@ -1,0 +1,154 @@
+package templates
+
+import "github.com/orkhan-huseyn/kukilog/internal/feature/reactions"
+
+// Social is the per-post state the card footer and post page need.
+type Social struct {
+	PostID    string
+	Reactions reactions.Summary
+	Saved     bool
+	Own       bool   // viewer wrote it: no reacting
+	SlopOpen  bool   // show the reason field (no-JS fallback after a missing reason)
+	Error     string // e.g. missing slop reason
+	Next      string // where to return without htmx
+}
+
+func reactAria(s Social) string {
+	if s.Reactions.Mine != nil {
+		return "Your reaction: " + s.Reactions.Mine.Label + ". Change reaction"
+	}
+	return "React"
+}
+
+templ ReactBar(p Page, s Social) {
+	<div class="react-bar" id={ "react-" + s.PostID }>
+		if p.Viewer == nil {
+			<a class="react-btn" href={ templ.SafeURL("/login?next=" + s.Next) }>
+				@smiley()
+				React
+			</a>
+		} else if !s.Own {
+			<details class="react" open?={ s.SlopOpen }>
+				<summary class={ "react-btn", templ.KV("picked", s.Reactions.Mine != nil), mineClass(s) } aria-label={ reactAria(s) }>
+					if s.Reactions.Mine != nil {
+						<span aria-hidden="true">{ s.Reactions.Mine.Emoji }</span>
+					} else {
+						@smiley()
+						React
+					}
+				</summary>
+				<form
+					class="tray"
+					method="post"
+					action={ templ.SafeURL("/p/" + s.PostID + "/react") }
+					hx-post={ "/p/" + s.PostID + "/react" }
+					hx-target={ "#react-" + s.PostID }
+					hx-swap="outerHTML"
+				>
+					<input type="hidden" name="csrf" value={ p.CSRF }/>
+					<input type="hidden" name="next" value={ s.Next }/>
+					<div class="tray-options" role="menu" aria-label="Pick a reaction">
+						for _, k := range reactions.Kinds {
+							if k.ID == "slop" {
+								<span class="tray-rule" aria-hidden="true"></span>
+								<button class={ "tray-opt", templ.KV("on", isMine(s, k.ID)) } type="submit" role="menuitem" name="kind" value={ pickValue(s, k.ID) } aria-label={ k.Label } data-slop>
+									<span aria-hidden="true">{ k.Emoji }</span><span class="tray-label">{ k.Label }</span>
+								</button>
+							} else {
+								<button class={ "tray-opt", templ.KV("on", isMine(s, k.ID)) } type="submit" role="menuitem" name="kind" value={ pickValue(s, k.ID) } aria-label={ k.Label }>
+									<span aria-hidden="true">{ k.Emoji }</span><span class="tray-label">{ k.Label }</span>
+								</button>
+							}
+						}
+					</div>
+					<div class="slop-reason" hidden?={ !s.SlopOpen } data-slop-reason>
+						<label for={ "why-" + s.PostID }>Why is this slop?</label>
+						<input id={ "why-" + s.PostID } name="reason" placeholder="Required. Only the author and moderators see it." maxlength="280"/>
+						<button class="btn btn-sm" type="submit" name="kind" value="slop">Send</button>
+					</div>
+				</form>
+			</details>
+		}
+		if len(s.Reactions.Top) > 0 {
+			<span class="stack" aria-hidden="true">
+				for _, k := range s.Reactions.Top {
+					<span>{ k.Emoji }</span>
+				}
+			</span>
+			<span class="summary">{ s.Reactions.Text }</span>
+		}
+		if s.Error != "" {
+			<span class="form-error" role="alert">{ s.Error }</span>
+		}
+	</div>
+}
+
+templ SaveButton(p Page, s Social) {
+	if p.Viewer == nil {
+		<a class="tool-btn" href={ templ.SafeURL("/login?next=" + s.Next) }>
+			@bookmark(false)
+			Save
+		</a>
+	} else {
+		<form
+			method="post"
+			action={ templ.SafeURL("/p/" + s.PostID + "/save") }
+			hx-post={ "/p/" + s.PostID + "/save" }
+			hx-swap="outerHTML"
+		>
+			<input type="hidden" name="csrf" value={ p.CSRF }/>
+			<input type="hidden" name="next" value={ s.Next }/>
+			if s.Saved {
+				<input type="hidden" name="on" value="0"/>
+				<button class="tool-btn" type="submit" aria-pressed="true">
+					@bookmark(true)
+					Saved
+				</button>
+			} else {
+				<input type="hidden" name="on" value="1"/>
+				<button class="tool-btn" type="submit" aria-pressed="false">
+					@bookmark(false)
+					Save
+				</button>
+			}
+		</form>
+	}
+}
+
+// PostActions is the footer row under a post: reactions on the left, Save on the right.
+templ PostActions(p Page, s Social) {
+	<div class="post-actions">
+		@ReactBar(p, s)
+		<span class="spacer"></span>
+		@SaveButton(p, s)
+	</div>
+}
+
+func isMine(s Social, id string) bool { return s.Reactions.Mine != nil && s.Reactions.Mine.ID == id }
+
+// pickValue is "remove" for the viewer's current reaction, so clicking it again takes it back.
+func pickValue(s Social, id string) string {
+	if isMine(s, id) {
+		return "remove"
+	}
+	return id
+}
+
+func mineClass(s Social) string {
+	if s.Reactions.Mine == nil {
+		return ""
+	}
+	return "r-" + s.Reactions.Mine.ID
+}
+
+templ smiley() {
+	<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"></path></svg>
+}
+
+templ bookmark(filled bool) {
+	if filled {
+		<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"></path></svg>
+	} else {
+		<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"></path></svg>
+	}
+}

@@ -75,7 +75,7 @@ templ Feed(p Page, f FeedPage) {
 					@emptyFeed(f)
 				}
 				for _, c := range f.Cards {
-					@PostCard(c)
+					@PostCard(p, c)
 				}
 				if f.Next != "" {
 					<a class="btn older" href={ templ.SafeURL(filterURL(f.Active) + sep(f.Active) + "cursor=" + f.Next) }>Older posts</a>

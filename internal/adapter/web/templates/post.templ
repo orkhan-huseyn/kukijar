@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-templ Post(p Page, t *posts.Thread, following bool) {
+templ Post(p Page, t *posts.Thread, following bool, social Social) {
 	@Layout(p) {
 		<div class="post-layout">
 			<div class="post-main">
@@ -35,6 +35,9 @@ templ Post(p Page, t *posts.Thread, following bool) {
 							</div>
 						</div>
 					</header>
+					if t.Post.Folded {
+						<p class="folded-note">Folded by readers. It stays readable here.</p>
+					}
 					<div class="thread-body">
 						for _, c := range t.Chunks {
 							<section class="thread-chunk" aria-label={ fmt.Sprintf("Part %d", c.Position) }>
@@ -44,6 +47,9 @@ templ Post(p Page, t *posts.Thread, following bool) {
 								</div>
 							</section>
 						}
+					</div>
+					<div class="thread-foot" id="react">
+						@PostActions(p, social)
 					</div>
 				</article>
 				<nav class="neighbors" aria-label="More in this track">

@@ -28,5 +28,14 @@ func (s *Server) postPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, templates.Post(p, t, st.Follows(t.Track.ID)))
+	me := userFrom(r.Context())
+	soc, err := s.social(r, t.Post.ID, me != nil && me.ID == t.Post.AuthorID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if r.URL.Query().Get("slop") == "1" { // no-JS fallback: Slop was picked without a reason
+		soc.SlopOpen, soc.Error = true, "Say in a few words why this is slop"
+	}
+	s.render(w, r, http.StatusOK, templates.Post(p, t, st.Follows(t.Track.ID), soc))
 }

@@ -15,9 +15,11 @@ type Card struct {
 	TrackURL     string
 	At           time.Time
 	HTML         string // sanitized by the markdown package
+	Folded       bool
+	Social       Social
 }
 
-templ PostCard(c Card) {
+templ PostCard(p Page, c Card) {
 	<article class="post-card">
 		<a class="card-link" href={ templ.SafeURL("/p/" + c.ID) } aria-label={ "Open the full post by " + c.AuthorName }></a>
 		<div class="post-card-body">
@@ -31,9 +33,21 @@ templ PostCard(c Card) {
 				</span>
 				<a class="chip above" href={ templ.SafeURL(c.TrackURL) }>{ c.TrackTitle }</a>
 			</div>
-			<div class="prose">
-				@templ.Raw(c.HTML)
-			</div>
+			if c.Folded {
+				<details class="folded">
+					<summary>Folded by readers · <span class="show">Show</span></summary>
+					<div class="prose">
+						@templ.Raw(c.HTML)
+					</div>
+				</details>
+			} else {
+				<div class="prose">
+					@templ.Raw(c.HTML)
+				</div>
+			}
+		</div>
+		<div class="card-foot above">
+			@PostActions(p, c.Social)
 		</div>
 	</article>
 }

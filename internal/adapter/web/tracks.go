@@ -97,6 +97,10 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, handle, slug 
 	for _, c := range cards {
 		tp.Cards = append(tp.Cards, cardView(c, t.Title, url))
 	}
+	if err := s.decorate(r, tp.Cards); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	p := s.page(r, t.Title+" · "+owner.DisplayName+" · kukilog", "")
 	p.Content, p.Description, p.Canonical = true, t.Description, s.cfg.AppURL+url
 	s.render(w, r, http.StatusOK, templates.Track(p, tp))
@@ -104,7 +108,7 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, handle, slug 
 
 func cardView(c posts.Card, trackTitle, trackURL string) templates.Card {
 	return templates.Card{ID: c.Post.ID, AuthorName: c.Author.DisplayName, AuthorHandle: c.Author.Handle,
-		AuthorColor: c.Author.Color, TrackTitle: trackTitle, TrackURL: trackURL, At: c.Post.CreatedAt, HTML: c.FirstHTML}
+		AuthorColor: c.Author.Color, TrackTitle: trackTitle, TrackURL: trackURL, At: c.Post.CreatedAt, HTML: c.FirstHTML, Folded: c.Post.Folded}
 }
 
 func (s *Server) newTrackForm(w http.ResponseWriter, r *http.Request) {

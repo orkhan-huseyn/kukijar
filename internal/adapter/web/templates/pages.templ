@@ -11,7 +11,7 @@ templ Home(p Page, cards []Card, next string) {
 				}
 			</section>
 			for _, c := range cards {
-				@PostCard(c)
+				@PostCard(p, c)
 			}
 			if next != "" {
 				<a class="btn older" href={ templ.SafeURL("/?cursor=" + next) }>Older posts</a>
@@ -26,5 +26,23 @@ templ Message(p Page, heading, body string) {
 			<h1>{ heading }</h1>
 			<p class="muted">{ body }</p>
 		</section>
+	}
+}
+
+templ Saved(p Page, cards []Card, next string) {
+	@Layout(p) {
+		<div class="feed-main home">
+			<h1>Saved</h1>
+			<p class="muted">Only you can see what you save.</p>
+			if len(cards) == 0 {
+				<p class="empty">Nothing saved yet. Use Save under a post to keep it here.</p>
+			}
+			for _, c := range cards {
+				@PostCard(p, c)
+			}
+			if next != "" {
+				<a class="btn older" href={ templ.SafeURL("/saved?cursor=" + next) }>Older</a>
+			}
+		</div>
 	}
 }
