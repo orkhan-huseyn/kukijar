@@ -9,10 +9,18 @@ SELECT count(*) FROM posts WHERE author_id = $1 AND created_at > $2;
 
 -- name: GetPost :one
 SELECT sqlc.embed(posts), sqlc.embed(users), sqlc.embed(tracks),
-       (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id AND p2.created_at <= posts.created_at)::int AS number
+       (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id AND p2.created_at <= posts.created_at)::int AS number,
+       (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id)::int AS total,
+       coalesce(tp.slug, '')::text AS topic_slug, coalesce(tp.name, '')::text AS topic_name,
+       -- other non-probation people with a track on the same topic, as Explore counts them
+       (SELECT count(DISTINCT t2.owner_id) FROM track_topics tt JOIN tracks t2 ON t2.id = tt.track_id
+        JOIN users u2 ON u2.id = t2.owner_id
+        WHERE tt.topic_id = tp.id AND NOT u2.probation AND t2.owner_id <> tracks.owner_id)::int AS others
 FROM posts
 JOIN users ON users.id = posts.author_id
 JOIN tracks ON tracks.id = posts.track_id
+LEFT JOIN LATERAL (SELECT tp.id, tp.slug, tp.name FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
+                   WHERE tt.track_id = tracks.id ORDER BY tp.name LIMIT 1) tp ON true
 WHERE posts.id = $1;
 
 -- name: ListChunks :many

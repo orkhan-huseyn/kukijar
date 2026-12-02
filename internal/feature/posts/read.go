@@ -19,6 +19,9 @@ type Thread struct {
 	Author User
 	Track  Track
 	Number int // this post's position in its track
+	Total  int // posts in the track
+	Topic  struct{ Slug, Name string }
+	Others int // other people learning Topic
 	Chunks []Chunk
 	Prev   *Link
 	Next   *Link
@@ -36,7 +39,8 @@ func (s *Service) Get(ctx context.Context, id string) (*Thread, error) {
 	} else if err != nil {
 		return nil, err
 	}
-	t := &Thread{Post: row.Post, Author: row.User, Track: row.Track, Number: int(row.Number)}
+	t := &Thread{Post: row.Post, Author: row.User, Track: row.Track, Number: int(row.Number), Total: int(row.Total), Others: int(row.Others)}
+	t.Topic.Slug, t.Topic.Name = row.TopicSlug, row.TopicName
 	if t.Chunks, err = s.q.ListChunks(ctx, id); err != nil {
 		return nil, err
 	}

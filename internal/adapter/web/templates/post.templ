@@ -78,14 +78,36 @@ templ Post(p Page, t *posts.Thread, following bool, social Social) {
 					}
 					<div class="chips">
 						<span class="status">{ statusLabel(t.Track.Status) }</span>
+						<span class="status">{ postsLabel(t.Total) }</span>
 					</div>
 					if p.Viewer == nil || p.Viewer.Handle != t.Author.Handle {
 						@FollowTrack(p, t.Track.ID, following, "/p/"+t.Post.ID)
 					}
 				</div>
+				<figure class="share-preview">
+					<figcaption class="section-label">Share card preview</figcaption>
+					<img src={ p.OGImage } alt="" width="1200" height="630" loading="lazy"/>
+					<p class="muted small">Shown on LinkedIn and X; links back here.</p>
+				</figure>
+				if t.Others > 0 && t.Topic.Slug != "" {
+					<p class="card others-side">
+						<strong>{ fmt.Sprintf("%d %s", t.Others, plural(t.Others, "other", "others")) }</strong>
+						{ plural(t.Others, " is", " are") } learning { t.Topic.Name }.
+						<a href={ templ.SafeURL("/t/" + t.Topic.Slug) }>See their tracks →</a>
+					</p>
+				}
 			</aside>
 		</div>
 	}
+}
+
+func postsLabel(n int) string { return fmt.Sprintf("%d %s", n, plural(n, "post", "posts")) }
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 func trackURL(t *posts.Thread) string { return "/@" + t.Author.Handle + "/" + t.Track.Slug }

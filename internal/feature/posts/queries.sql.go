@@ -61,18 +61,30 @@ func (q *Queries) DeleteChunks(ctx context.Context, postID string) error {
 
 const getPost = `-- name: GetPost :one
 SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, tracks.id, tracks.owner_id, tracks.slug, tracks.title, tracks.description, tracks.status, tracks.created_at,
-       (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id AND p2.created_at <= posts.created_at)::int AS number
+       (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id AND p2.created_at <= posts.created_at)::int AS number,
+       (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id)::int AS total,
+       coalesce(tp.slug, '')::text AS topic_slug, coalesce(tp.name, '')::text AS topic_name,
+       -- other non-probation people with a track on the same topic, as Explore counts them
+       (SELECT count(DISTINCT t2.owner_id) FROM track_topics tt JOIN tracks t2 ON t2.id = tt.track_id
+        JOIN users u2 ON u2.id = t2.owner_id
+        WHERE tt.topic_id = tp.id AND NOT u2.probation AND t2.owner_id <> tracks.owner_id)::int AS others
 FROM posts
 JOIN users ON users.id = posts.author_id
 JOIN tracks ON tracks.id = posts.track_id
+LEFT JOIN LATERAL (SELECT tp.id, tp.slug, tp.name FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
+                   WHERE tt.track_id = tracks.id ORDER BY tp.name LIMIT 1) tp ON true
 WHERE posts.id = $1
 `
 
 type GetPostRow struct {
-	Post   Post
-	User   User
-	Track  Track
-	Number int32
+	Post      Post
+	User      User
+	Track     Track
+	Number    int32
+	Total     int32
+	TopicSlug string
+	TopicName string
+	Others    int32
 }
 
 func (q *Queries) GetPost(ctx context.Context, id string) (GetPostRow, error) {
@@ -107,6 +119,10 @@ func (q *Queries) GetPost(ctx context.Context, id string) (GetPostRow, error) {
 		&i.Track.Status,
 		&i.Track.CreatedAt,
 		&i.Number,
+		&i.Total,
+		&i.TopicSlug,
+		&i.TopicName,
+		&i.Others,
 	)
 	return i, err
 }
