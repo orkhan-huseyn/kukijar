@@ -19,5 +19,5 @@ dev: db generate
 build: generate
 	CGO_ENABLED=0 go build -o bin/web ./cmd/web
 
-test: generate
-	go test ./...
+test: generate db
+	TEST_DATABASE_URL=postgres://kukilog:kukilog@localhost:5432/kukilog?sslmode=disable go test ./...
