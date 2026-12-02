@@ -29,7 +29,17 @@ func (s *Server) onboardingForm(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, next, http.StatusSeeOther)
 		return
 	}
-	f := templates.OnboardingForm{Next: next, Provider: a.Provider, Handle: strings.ToLower(a.Username), DisplayName: a.Name,
+	handle := a.Username // GitHub login; Google and email have none, so suggest the email's local part
+	if handle == "" {
+		handle, _, _ = strings.Cut(a.Email, "@")
+		handle = strings.Map(func(r rune) rune {
+			if r == '.' || r == '-' {
+				return '_'
+			}
+			return r
+		}, handle)
+	}
+	f := templates.OnboardingForm{Next: next, Provider: a.Provider, Handle: strings.ToLower(handle), DisplayName: a.Name,
 		Colors: users.Colors, Color: users.Colors[rand.IntN(len(users.Colors))]}
 	f.HandleErr = s.handleErr(r, f.Handle)
 	s.renderWelcome(w, r, http.StatusOK, f)

@@ -165,3 +165,5 @@ label, legend { font-size: 14px; font-weight: 600; }
 .quiet-link { font-size: 14px; color: var(--text-3); text-underline-offset: 2px; }
 .icon-circle.neutral { background: var(--divider); font-size: 28px; }
 .auth-card.center .btn-auth + .btn-auth { margin-top: -8px; }
+.oauth { display: flex; flex-direction: column; gap: 12px; }
+.btn-google { background: #fff; color: #1f1f1f; border: 1px solid #747775; }

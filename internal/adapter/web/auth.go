@@ -18,7 +18,7 @@ const (
 
 func (s *Server) authRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /login", s.login)
-	mux.HandleFunc("GET /auth/github", s.authGitHub)
+	mux.HandleFunc("GET /auth/{provider}", s.authOAuth)
 	mux.HandleFunc("POST /auth/magic", s.authMagic)
 	mux.HandleFunc("GET /auth/callback", s.authCallback)
 	mux.HandleFunc("POST /logout", s.logout)
@@ -47,13 +47,15 @@ func (s *Server) startPKCE(w http.ResponseWriter, next string) string {
 	return challenge
 }
 
-func (s *Server) authGitHub(w http.ResponseWriter, r *http.Request) {
-	if s.auth == nil {
+// authOAuth starts GitHub or Google sign-in; both are enabled as providers in Supabase.
+func (s *Server) authOAuth(w http.ResponseWriter, r *http.Request) {
+	provider := r.PathValue("provider")
+	if s.auth == nil || (provider != "github" && provider != "google") {
 		s.notFound(w, r)
 		return
 	}
 	challenge := s.startPKCE(w, r.URL.Query().Get("next"))
-	http.Redirect(w, r, s.auth.AuthorizeURL("github", s.cfg.AppURL+"/auth/callback", challenge), http.StatusSeeOther)
+	http.Redirect(w, r, s.auth.AuthorizeURL(provider, s.cfg.AppURL+"/auth/callback", challenge), http.StatusSeeOther)
 }
 
 func (s *Server) authMagic(w http.ResponseWriter, r *http.Request) {

@@ -63,6 +63,12 @@ func TestGitHubPKCEFlow(t *testing.T) {
 		t.Fatalf("authorize redirect: %d %s", res.StatusCode, loc)
 	}
 	flow := res.Cookies()
+	if res := do(httptest.NewRequest("GET", "/auth/google", nil), nil); res.StatusCode != 303 {
+		t.Fatalf("google: %d", res.StatusCode)
+	}
+	if res := do(httptest.NewRequest("GET", "/auth/twitter", nil), nil); res.StatusCode != 404 {
+		t.Fatalf("unknown provider: %d", res.StatusCode)
+	}
 
 	if res := do(httptest.NewRequest("GET", "/auth/callback?code=good", nil), nil); res.StatusCode != 400 {
 		t.Fatalf("callback without verifier cookie: %d", res.StatusCode)
