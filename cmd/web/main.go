@@ -41,6 +41,9 @@ func run() error {
 			return err
 		}
 		defer pool.Close()
+		if err := db.Migrate(ctx, pool); err != nil {
+			return err
+		}
 	}
 
 	srv := &http.Server{
