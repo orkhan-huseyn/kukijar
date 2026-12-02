@@ -15,6 +15,7 @@ type Page struct {
 	Active      string // feed | explore | tracks | saved | me
 	Viewer      *Viewer
 	CSRF        string
+	Content     bool // page shows post content: load KaTeX
 }
 
 // AssetVersion is appended to static URLs; set by the web package at startup.
@@ -54,6 +55,11 @@ templ document(p Page) {
 			<link rel="preload" href="/static/fonts/inter.woff2" as="font" type="font/woff2" crossorigin/>
 			<link rel="stylesheet" href={ asset("/static/css/app.css") }/>
 			<script src={ asset("/static/js/htmx.min.js") } defer></script>
+			if p.Content {
+				<link rel="stylesheet" href={ asset("/static/katex/katex.min.css") }/>
+				<script src={ asset("/static/katex/katex.min.js") } defer></script>
+				<script src={ asset("/static/katex/auto-render.min.js") } defer></script>
+			}
 			<script src={ asset("/static/js/app.js") } defer></script>
 		</head>
 		<body hx-headers={ `{"X-CSRF-Token":"` + p.CSRF + `"}` }>

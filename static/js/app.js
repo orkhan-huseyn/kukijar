@@ -27,3 +27,30 @@ document.addEventListener("input", (e) => {
   if (e.target.name === "handle") set("handle", "@" + e.target.value.replace(/^@/, "").toLowerCase());
   if (e.target.name === "color") form.querySelector('[data-preview="initials"]').className = "avatar avatar-lg c-" + e.target.value;
 });
+
+// Post content: copy buttons on code blocks and KaTeX math, on load and after htmx swaps.
+function enhance(root) {
+  root.querySelectorAll(".code:not([data-ready])").forEach((block) => {
+    block.dataset.ready = "1";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "copy";
+    btn.textContent = "copy";
+    btn.setAttribute("aria-label", "Copy code");
+    btn.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(block.querySelector("pre").innerText);
+      btn.textContent = "copied";
+      setTimeout(() => (btn.textContent = "copy"), 1500);
+    });
+    block.appendChild(btn);
+  });
+  if (window.renderMathInElement) {
+    renderMathInElement(root, {
+      delimiters: [{ left: "\\[", right: "\\]", display: true }, { left: "\\(", right: "\\)", display: false }],
+      output: "htmlAndMathml",
+      throwOnError: false,
+    });
+  }
+}
+document.addEventListener("DOMContentLoaded", () => enhance(document.body));
+document.addEventListener("htmx:afterSwap", (e) => enhance(e.target));

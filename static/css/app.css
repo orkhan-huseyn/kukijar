@@ -167,3 +167,29 @@ label, legend { font-size: 14px; font-weight: 600; }
 .auth-card.center .btn-auth + .btn-auth { margin-top: -8px; }
 .oauth { display: flex; flex-direction: column; gap: 12px; }
 .btn-google { background: #fff; color: #1f1f1f; border: 1px solid #747775; }
+
+/* post content (rendered chunks) */
+.prose { font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
+.prose > :first-child { margin-top: 0; }
+.prose > :last-child { margin-bottom: 0; }
+.prose p, .prose ul, .prose ol, .prose blockquote, .prose .code, .prose .math.display { margin: 0 0 12px; }
+.prose ul, .prose ol { padding-left: 20px; }
+.prose strong { font-weight: 650; }
+.prose a { color: var(--violet-link); text-decoration: underline; text-underline-offset: 2px; position: relative; z-index: 1; }
+.prose :not(pre) > code { font: 13.5px var(--mono); background: var(--divider); color: var(--text); border-radius: 5px; padding: 1px 6px; }
+.prose img { max-width: 100%; height: auto; border-radius: 12px; display: block; }
+.prose blockquote { border-left: 3px solid var(--border-strong); padding-left: 14px; font: italic 16px/1.6 var(--serif); color: var(--text-2); }
+.prose blockquote .source { font: 400 13px var(--sans); color: var(--text-muted); }
+.prose .math.display { display: block; padding: 14px 16px; border-radius: var(--r-code); background: var(--bg-header); border: 1px solid var(--divider);
+  font: italic 20px var(--serif); text-align: center; overflow-x: auto; }
+.prose .math.inline { font-family: var(--serif); }
+.code { position: relative; border-radius: var(--r-code); background: var(--code-bg); overflow: hidden; }
+.code::before { content: attr(data-lang); display: block; min-height: 33px; padding: 8px 14px; font: 500 12px var(--sans); color: var(--code-head); border-bottom: 1px solid var(--code-rule); }
+.code pre { margin: 0; padding: 12px 14px 14px; font: 13px/1.65 var(--mono); color: var(--code-text); overflow-x: auto; background: none !important; }
+.code .copy { position: absolute; top: 4px; right: 8px; z-index: 1; height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--code-head); font: 500 12px var(--sans); cursor: pointer; }
+.code .copy:hover { color: var(--code-text); }
+.chroma .k, .chroma .kd, .chroma .kn, .chroma .kr, .chroma .kt, .chroma .kc, .chroma .ow { color: #c9b8ff; }
+.chroma .nf, .chroma .fm, .chroma .nb, .chroma .bp, .chroma .nc { color: var(--code-fn); }
+.chroma .s, .chroma .s1, .chroma .s2, .chroma .sb, .chroma .sd, .chroma .se, .chroma .sh, .chroma .si, .chroma .sx, .chroma .sr, .chroma .sc { color: var(--code-str); }
+.chroma .m, .chroma .mi, .chroma .mf, .chroma .mh, .chroma .mo, .chroma .il { color: var(--code-num); }
+.chroma .c, .chroma .c1, .chroma .cm, .chroma .cs, .chroma .ch, .chroma .cp { color: var(--code-head); font-style: italic; }
