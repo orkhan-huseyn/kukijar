@@ -1,0 +1,4 @@
+/bin/
+/tmp/
+*_templ.go
+.env
