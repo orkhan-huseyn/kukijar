@@ -1,0 +1,110 @@
+package templates
+
+import (
+	"net/url"
+	"strings"
+)
+
+type LoginState struct {
+	Enabled   bool
+	MagicLink bool
+	Next      string
+	Email     string
+	Error     string
+	Sent      bool
+}
+
+templ Login(p Page, st LoginState) {
+	@Layout(p) {
+		<section class="card narrow">
+			<h1>Sign in to kukilog</h1>
+			<p class="muted">Anyone can sign in to read, react and save. Posting is earned.</p>
+			if st.Error != "" {
+				<p class="form-error" role="alert">{ st.Error }</p>
+			}
+			if st.Sent {
+				<p role="status"><strong>Check your inbox.</strong> We sent a sign-in link to { st.Email }.</p>
+			} else if !st.Enabled {
+				<p>Sign-in isn't set up on this server yet.</p>
+			} else {
+				<a class="btn btn-primary btn-block" href={ templ.URL("/auth/github?next=" + url.QueryEscape(st.Next)) }>
+					<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.6 18.3 5 18.3 5c.7 1.7.3 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"></path></svg>
+					Continue with GitHub
+				</a>
+				if st.MagicLink {
+					<p class="or" aria-hidden="true">or</p>
+					<form method="post" action="/auth/magic" class="stack">
+						<input type="hidden" name="csrf" value={ p.CSRF }/>
+						<input type="hidden" name="next" value={ st.Next }/>
+						<label for="email">Email</label>
+						<input class="input" id="email" name="email" type="email" autocomplete="email" required value={ st.Email }/>
+						<button class="btn btn-block" type="submit">Email me a sign-in link</button>
+					</form>
+				}
+			}
+		</section>
+	}
+}
+
+type OnboardingForm struct {
+	Next        string
+	Handle      string
+	DisplayName string
+	Errors      map[string]string
+}
+
+templ Onboarding(p Page, f OnboardingForm) {
+	@Layout(p) {
+		<section class="card narrow">
+			<h1>Welcome to kukilog</h1>
+			<p class="muted">Pick how people will find you. You can change your name later.</p>
+			<form method="post" action="/onboarding" class="stack" novalidate>
+				<input type="hidden" name="csrf" value={ p.CSRF }/>
+				<input type="hidden" name="next" value={ f.Next }/>
+				@field("handle", "Handle", f.Handle, f.Errors["handle"], "3 to 20 letters, numbers or underscores. Your page will be kukilog/@handle.")
+				@field("display_name", "Name", f.DisplayName, f.Errors["display_name"], "")
+				<button class="btn btn-primary btn-block" type="submit">Continue</button>
+			</form>
+			<form method="post" action="/logout">
+				<input type="hidden" name="csrf" value={ p.CSRF }/>
+				<button class="link-btn" type="submit">Sign out</button>
+			</form>
+		</section>
+	}
+}
+
+templ field(name, label, value, errMsg, hint string) {
+	<div class="field">
+		<label for={ name }>{ label }</label>
+		<input
+			class="input"
+			id={ name }
+			name={ name }
+			value={ value }
+			required
+			if errMsg != "" {
+				aria-invalid="true"
+			}
+			if d := describedBy(name, hint, errMsg); d != "" {
+				aria-describedby={ d }
+			}
+		/>
+		if hint != "" {
+			<p class="hint" id={ name + "-hint" }>{ hint }</p>
+		}
+		if errMsg != "" {
+			<p class="form-error" id={ name + "-err" }>{ errMsg }</p>
+		}
+	</div>
+}
+
+func describedBy(name, hint, errMsg string) string {
+	var ids []string
+	if hint != "" {
+		ids = append(ids, name+"-hint")
+	}
+	if errMsg != "" {
+		ids = append(ids, name+"-err")
+	}
+	return strings.Join(ids, " ")
+}

@@ -5,6 +5,13 @@ templ Home(p Page) {
 		<section class="card">
 			<h1>Follow what people learn, not everything they post.</h1>
 			<p class="muted">Kukilog is a place to learn in public, one short learning at a time.</p>
+			if p.Viewer != nil {
+				<form method="post" action="/logout">
+					<input type="hidden" name="csrf" value={ p.CSRF }/>
+					<span class="muted">{ "Signed in as @" + p.Viewer.Handle + "." }</span>
+					<button class="link-btn" type="submit">Sign out</button>
+				</form>
+			}
 		</section>
 	}
 }

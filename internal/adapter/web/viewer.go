@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -51,4 +52,8 @@ func onboardingExempt(path string) bool {
 func userFrom(ctx context.Context) *users.User {
 	u, _ := ctx.Value(userKey{}).(*users.User)
 	return u
+}
+
+func logErr(r *http.Request, msg string, err error) {
+	slog.Error(msg, "err", err, "path", r.URL.Path)
 }

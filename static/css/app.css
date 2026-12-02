@@ -78,3 +78,17 @@ main { max-width: 1120px; margin: 0 auto; padding: 24px; }
   .tabbar .tab-write { min-width: 48px; width: 48px; height: 48px; border-radius: 16px; background: var(--violet); color: #fff; }
   .tabbar .avatar { width: 24px; height: 24px; font-size: 9px; }
 }
+
+/* forms */
+h1 { font-size: 26px; line-height: 1.25; letter-spacing: -0.02em; margin: 0 0 8px; }
+.narrow { max-width: 440px; margin: 24px auto; padding: 28px; }
+.stack { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+label { font-size: 14px; font-weight: 600; }
+.input { height: 44px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--r-input); font: 400 16px var(--sans); color: var(--text); background: var(--card); }
+.input[aria-invalid="true"] { border-color: #b42318; }
+.hint { margin: 0; font-size: 13px; color: var(--text-muted); }
+.form-error { margin: 0; font-size: 14px; color: #b42318; font-weight: 500; }
+.btn-block { width: 100%; justify-content: center; height: 44px; margin-top: 8px; }
+.or { text-align: center; color: var(--text-muted); font-size: 13px; margin: 16px 0 0; }
+.link-btn { background: none; border: 0; padding: 8px 0; margin-top: 12px; color: var(--text-3); font: 500 14px var(--sans); text-decoration: underline; cursor: pointer; }
