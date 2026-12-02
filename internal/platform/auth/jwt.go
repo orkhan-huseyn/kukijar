@@ -65,3 +65,8 @@ func (v *Verifier) Verify(token string) (*Actor, error) {
 	}
 	return &Actor{UserID: c.Subject, Email: c.Email}, nil
 }
+
+// NewStaticVerifier verifies with one known public key; used by tests.
+func NewStaticVerifier(supabaseURL string, key any) *Verifier {
+	return &Verifier{keyfunc: func(*jwt.Token) (any, error) { return key, nil }, issuer: supabaseURL + "/auth/v1"}
+}
