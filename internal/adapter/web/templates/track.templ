@@ -7,6 +7,7 @@ type TrackPage struct {
 	OwnerName   string
 	OwnerHandle string
 	IsOwner     bool
+	Following   bool
 	Cards       []Card
 	Next        string // cursor for older posts
 }
@@ -26,6 +27,9 @@ templ Track(p Page, tp TrackPage) {
 						<span class="chip">{ tp.Track.Topics }</span>
 					}
 				</div>
+				if !tp.IsOwner {
+					@FollowTrack(p, tp.Track.ID, tp.Following, "/@"+tp.OwnerHandle+"/"+tp.Track.Slug)
+				}
 				if tp.IsOwner {
 					<div class="owner-actions">
 						<a class="btn btn-primary" href={ templ.SafeURL("/write?track=" + tp.Track.ID) }>Write in this track</a>

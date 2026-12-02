@@ -13,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/feed"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/follows"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/media"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
@@ -60,6 +62,8 @@ func run() error {
 		store := storage.New(cfg.SupabaseURL, cfg.SupabaseService, cfg.StorageBucket)
 		deps.Posts = posts.NewService(pool, deps.Users, markdown.New(store.PublicPrefix()))
 		deps.Media = media.NewService(pool, store, deps.Users)
+		deps.Follows = follows.NewService(pool)
+		deps.Feed = feed.NewService(pool)
 	}
 	if cfg.SupabaseURL != "" {
 		deps.Auth = auth.NewClient(cfg.SupabaseURL, cfg.SupabaseAnonKey)

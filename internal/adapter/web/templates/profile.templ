@@ -1,6 +1,7 @@
 package templates
 
 import (
+	"github.com/orkhan-huseyn/kukilog/internal/feature/follows"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/markdown"
@@ -12,6 +13,7 @@ type ProfilePage struct {
 	InvitedBy *users.User
 	Tracks    []tracks.ListTracksByOwnerRow
 	IsMe      bool
+	Follow    follows.State
 }
 
 templ Profile(p Page, pr ProfilePage) {
@@ -33,6 +35,8 @@ templ Profile(p Page, pr ProfilePage) {
 			</div>
 			if pr.IsMe && pr.User.CanPost {
 				<a class="btn btn-primary" href="/tracks/new">New track</a>
+			} else if !pr.IsMe && len(pr.Tracks) > 0 {
+				@FollowPicker(p, pr.User.DisplayName, pr.User.ID, pr.Tracks, pr.Follow, "/@"+pr.User.Handle)
 			}
 		</section>
 		<section class="profile-tracks" aria-labelledby="tracks-h">
@@ -68,6 +72,11 @@ templ Profile(p Page, pr ProfilePage) {
 									Latest: <span>{ markdown.Excerpt(t.LatestHtml, 90) }</span>
 								}
 							</p>
+							if !pr.IsMe {
+								<div class="track-card-foot">
+									@FollowTrack(p, t.ID, pr.Follow.Follows(t.ID), "/@"+pr.User.Handle)
+								</div>
+							}
 						</article>
 					}
 				</div>

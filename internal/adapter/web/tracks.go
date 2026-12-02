@@ -53,6 +53,10 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, handle string) 
 		s.fail(w, r, err)
 		return
 	}
+	if pr.Follow, err = s.follows.Of(r.Context(), auth.ActorFrom(r.Context()), u.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	active := ""
 	if pr.IsMe {
 		active = "tracks"
@@ -83,6 +87,12 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, handle, slug 
 	if me := userFrom(r.Context()); me != nil && me.ID == owner.ID {
 		tp.IsOwner = true
 	}
+	st, err := s.follows.Of(r.Context(), auth.ActorFrom(r.Context()), owner.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	tp.Following = st.Follows(t.ID)
 	url := "/@" + owner.Handle + "/" + t.Slug
 	for _, c := range cards {
 		tp.Cards = append(tp.Cards, cardView(c, t.Title, url))

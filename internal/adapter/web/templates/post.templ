@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-templ Post(p Page, t *posts.Thread) {
+templ Post(p Page, t *posts.Thread, following bool) {
 	@Layout(p) {
 		<div class="post-layout">
 			<div class="post-main">
@@ -64,6 +64,9 @@ templ Post(p Page, t *posts.Thread) {
 					<div class="chips">
 						<span class="status">{ statusLabel(t.Track.Status) }</span>
 					</div>
+					if p.Viewer == nil || p.Viewer.Handle != t.Author.Handle {
+						@FollowTrack(p, t.Track.ID, following, "/p/"+t.Post.ID)
+					}
 				</div>
 			</aside>
 		</div>

@@ -1,0 +1,73 @@
+package templates
+
+import (
+	"github.com/orkhan-huseyn/kukilog/internal/feature/follows"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
+)
+
+// FollowTrack is the fixed-width "+ Follow track" / "✓ Following" toggle for one track.
+templ FollowTrack(p Page, trackID string, following bool, next string) {
+	if p.Viewer == nil {
+		<a class="btn btn-follow" href={ templ.SafeURL("/login?next=" + next) }>+ Follow track</a>
+	} else {
+		<form method="post" action="/follows/track">
+			<input type="hidden" name="csrf" value={ p.CSRF }/>
+			<input type="hidden" name="track" value={ trackID }/>
+			<input type="hidden" name="next" value={ next }/>
+			if following {
+				<input type="hidden" name="follow" value="0"/>
+				<button class="btn btn-follow following" type="submit" aria-pressed="true">✓ Following</button>
+			} else {
+				<input type="hidden" name="follow" value="1"/>
+				<button class="btn btn-follow" type="submit" aria-pressed="false">+ Follow track</button>
+			}
+		</form>
+	}
+}
+
+// FollowPicker chooses between all of a person's tracks and selected ones. <details> keeps it usable without JS.
+templ FollowPicker(p Page, author string, authorID string, list []tracks.ListTracksByOwnerRow, st follows.State, next string) {
+	if p.Viewer == nil {
+		<a class="btn btn-primary" href={ templ.SafeURL("/login?next=" + next) }>Follow</a>
+	} else {
+		<details class="follow-picker">
+			<summary class="btn btn-primary">
+				if st.Any() {
+					Following ▾
+				} else {
+					Follow ▾
+				}
+			</summary>
+			<form class="picker" method="post" action="/follows" aria-label={ "Choose what to follow of " + author }>
+				<input type="hidden" name="csrf" value={ p.CSRF }/>
+				<input type="hidden" name="author" value={ authorID }/>
+				<input type="hidden" name="next" value={ next }/>
+				<strong>{ "Follow " + author }</strong>
+				<label class="choice">
+					<input type="radio" name="mode" value="all" checked?={ st.All }/>
+					<span><strong>All tracks</strong><span class="muted">Including tracks they start later</span></span>
+				</label>
+				<label class="choice">
+					<input type="radio" name="mode" value="selected" checked?={ !st.All }/>
+					<span><strong>Only selected tracks</strong><span class="muted">We’ll ask before adding new ones</span></span>
+				</label>
+				<fieldset class="picker-tracks">
+					<legend class="sr-only">Tracks</legend>
+					for _, t := range list {
+						<label>
+							<input type="checkbox" name="track" value={ t.ID } checked?={ !st.All && st.Follows(t.ID) }/>
+							<span>{ t.Title }</span>
+							<span class="muted small">{ statusLabel(t.Status) }</span>
+						</label>
+					}
+				</fieldset>
+				<div class="picker-actions">
+					<button class="btn btn-dark" type="submit">Save</button>
+					if st.Any() {
+						<button class="link-btn" type="submit" name="mode" value="none">Unfollow</button>
+					}
+				</div>
+			</form>
+		</details>
+	}
+}

@@ -308,3 +308,26 @@ label, legend { font-size: 14px; font-weight: 600; }
 .owner-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .status-form { display: flex; gap: 8px; align-items: center; }
 .status-form select { height: 40px; border: 1px solid var(--border-strong); border-radius: var(--r-input); padding: 0 10px; font: 500 14px var(--sans); background: var(--card); }
+
+/* following */
+.btn-follow { min-width: 132px; justify-content: center; }
+.btn-follow.following { background: var(--divider); }
+.btn-dark { background: var(--text-strong); border-color: var(--text-strong); color: #fff; }
+.follow-picker { position: relative; }
+.follow-picker summary { list-style: none; }
+.follow-picker summary::-webkit-details-marker { display: none; }
+.picker { position: absolute; right: 0; top: 48px; z-index: 5; width: 340px; max-width: calc(100vw - 32px); background: var(--card); border: 1px solid var(--border);
+  border-radius: 16px; box-shadow: 0 16px 40px rgba(26,26,26,.14); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); cursor: pointer; font-weight: 400; }
+.choice:has(input:checked) { border-color: var(--violet); background: #f5f3fd; }
+.choice > span { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.choice strong { font-size: 14px; }
+.choice input, .picker-tracks input { accent-color: var(--violet); }
+.picker-tracks { border: 0; margin: 0; padding: 0 0 0 8px; display: flex; flex-direction: column; }
+.picker-tracks label { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: 14px; font-weight: 400; cursor: pointer; }
+.picker-tracks label span:nth-of-type(1) { flex: 1; }
+.picker:has(input[value="all"]:checked) .picker-tracks { opacity: .5; }
+.picker-actions { display: flex; gap: 12px; align-items: center; }
+.picker-actions .btn-dark { flex: 1; justify-content: center; }
+@media (max-width: 760px) { .picker { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-width: none; border-radius: 18px 18px 0 0; padding-bottom: 32px; z-index: 20; } }
+.track-card-foot { padding: 0 18px 16px; }
