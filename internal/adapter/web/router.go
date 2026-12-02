@@ -9,6 +9,7 @@ import (
 	"github.com/a-h/templ"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/orkhan-huseyn/kukilog/internal/adapter/cron"
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/config"
 	applog "github.com/orkhan-huseyn/kukilog/internal/platform/log"
@@ -24,6 +25,7 @@ func NewRouter(cfg config.Config, pool *pgxpool.Pool) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", staticHandler()))
+	cron.Register(mux, cfg.CronSecret)
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("/", s.notFound)
 	return applog.Requests(mux, s.serverError)

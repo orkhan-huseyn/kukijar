@@ -28,3 +28,16 @@ func TestPages(t *testing.T) {
 		}
 	}
 }
+
+func TestCronNeedsSecret(t *testing.T) {
+	h := NewRouter(config.Config{AppURL: "http://x", CronSecret: "s3cret"}, nil)
+	for secret, want := range map[string]int{"": 403, "wrong": 403, "s3cret": 204} {
+		req := httptest.NewRequest("POST", "/internal/cron/daily", nil)
+		req.Header.Set("X-Cron-Secret", secret)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("secret %q: got %d, want %d", secret, rec.Code, want)
+		}
+	}
+}
