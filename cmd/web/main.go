@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/media"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
@@ -21,6 +22,7 @@ import (
 	"github.com/orkhan-huseyn/kukilog/internal/platform/db"
 	applog "github.com/orkhan-huseyn/kukilog/internal/platform/log"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/markdown"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/storage"
 )
 
 func main() {
@@ -55,8 +57,9 @@ func run() error {
 	if pool != nil {
 		deps.Users = users.NewService(pool)
 		deps.Tracks = tracks.NewService(pool, deps.Users)
-		md := markdown.New(cfg.SupabaseURL + "/storage/v1/object/public/" + cfg.StorageBucket + "/")
-		deps.Posts = posts.NewService(pool, deps.Users, md)
+		store := storage.New(cfg.SupabaseURL, cfg.SupabaseService, cfg.StorageBucket)
+		deps.Posts = posts.NewService(pool, deps.Users, markdown.New(store.PublicPrefix()))
+		deps.Media = media.NewService(pool, store, deps.Users)
 	}
 	if cfg.SupabaseURL != "" {
 		deps.Auth = auth.NewClient(cfg.SupabaseURL, cfg.SupabaseAnonKey)

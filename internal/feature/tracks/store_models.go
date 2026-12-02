@@ -6,6 +6,8 @@ package tracks
 
 import (
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Chunk struct {
@@ -32,6 +34,16 @@ type Post struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	Folded    bool
+}
+
+type PostImage struct {
+	ID          string
+	PostID      pgtype.Text
+	OwnerID     string
+	StoragePath string
+	Width       int32
+	Height      int32
+	CreatedAt   time.Time
 }
 
 type Topic struct {

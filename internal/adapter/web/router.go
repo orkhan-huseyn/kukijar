@@ -11,6 +11,7 @@ import (
 
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/cron"
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/media"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
@@ -28,6 +29,7 @@ type Deps struct {
 	Users    *users.Service
 	Tracks   *tracks.Service
 	Posts    *posts.Service
+	Media    *media.Service
 }
 
 type Server struct {
@@ -38,10 +40,11 @@ type Server struct {
 	users    *users.Service
 	tracks   *tracks.Service
 	posts    *posts.Service
+	media    *media.Service
 }
 
 func NewRouter(d Deps) http.Handler {
-	s := &Server{cfg: d.Cfg, pool: d.Pool, auth: d.Auth, verifier: d.Verifier, users: d.Users, tracks: d.Tracks, posts: d.Posts}
+	s := &Server{cfg: d.Cfg, pool: d.Pool, auth: d.Auth, verifier: d.Verifier, users: d.Users, tracks: d.Tracks, posts: d.Posts, media: d.Media}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", staticHandler()))
@@ -52,6 +55,7 @@ func NewRouter(d Deps) http.Handler {
 	s.trackRoutes(mux)
 	s.writeRoutes(mux)
 	s.postRoutes(mux)
+	mux.HandleFunc("POST /uploads", s.upload)
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("/", s.people)
 	return applog.Requests(s.authenticate(s.csrf(s.loadUser(mux))), s.serverError)

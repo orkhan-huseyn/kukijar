@@ -60,9 +60,40 @@
     ta.focus();
     ta.dispatchEvent(new Event("input", { bubbles: true }));
   };
+  // Images upload right away; the chunk gets ![description](url) with the description selected to edit.
+  const picker = document.querySelector("[data-image-input]");
+  let target = null;
+  const csrf = JSON.parse(document.body.getAttribute("hx-headers") || "{}")["X-CSRF-Token"];
+  picker.addEventListener("change", async () => {
+    const file = picker.files[0];
+    picker.value = "";
+    if (!file || !target) return;
+    const body = new FormData();
+    body.append("image", file);
+    const res = await fetch("/uploads", { method: "POST", body, headers: { "X-CSRF-Token": csrf } });
+    const data = await res.json().catch(() => ({ error: "Upload failed. Try again." }));
+    if (!res.ok) {
+      alert(data.error);
+      return;
+    }
+    const alt = "Describe the image";
+    const { selectionStart: s } = target;
+    target.setRangeText(`\n![${alt}](${data.URL})\n`, s, target.selectionEnd, "end");
+    target.setSelectionRange(s + 3, s + 3 + alt.length);
+    target.focus();
+    target.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
   form.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-md]");
-    if (btn) apply(btn.closest(".chunk").querySelector("textarea"), btn.dataset.md);
+    if (!btn) return;
+    const ta = btn.closest(".chunk").querySelector("textarea");
+    if (btn.dataset.md === "image") {
+      target = ta;
+      picker.click();
+      return;
+    }
+    apply(ta, btn.dataset.md);
   });
   form.addEventListener("keydown", (e) => {
     if (e.target.name !== "chunk" || !(e.ctrlKey || e.metaKey)) return;

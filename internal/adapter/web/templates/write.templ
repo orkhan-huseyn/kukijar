@@ -66,6 +66,7 @@ templ Write(p Page, w WritePage) {
 				}
 			</div>
 		</form>
+		<input type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden data-image-input/>
 		<script src={ asset("/static/js/editor.js") } defer></script>
 	}
 }
@@ -99,6 +100,7 @@ templ chunkEditor(p Page, i, n int, text string) {
 					@toolBtn("quote", "Quote or source", "❝", "")
 					@toolBtn("link", "Link (Ctrl+K)", "🔗", "")
 					@toolBtn("list", "Bulleted list", "•", "")
+					@toolBtn("image", "Image or diagram", "🖼", "")
 				</div>
 				<span class="count" data-count>{ fmt.Sprintf("%d/1000", len([]rune(text))) }</span>
 				if n > 1 {
