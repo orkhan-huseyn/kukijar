@@ -104,3 +104,11 @@ func (s *Service) Onboard(ctx context.Context, actor *auth.Actor, in OnboardInpu
 	}
 	return &u, err
 }
+
+func (s *Service) ByHandle(ctx context.Context, handle string) (*User, error) {
+	u, err := s.q.GetUserByHandle(ctx, strings.TrimPrefix(handle, "@"))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, apperr.ErrNotFound
+	}
+	return &u, err
+}

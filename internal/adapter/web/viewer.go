@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
@@ -56,4 +57,34 @@ func userFrom(ctx context.Context) *users.User {
 
 func logErr(r *http.Request, msg string, err error) {
 	slog.Error(msg, "err", err, "path", r.URL.Path)
+}
+
+// requireUser sends signed-out visitors to sign in and reports whether the handler should go on.
+func (s *Server) requireUser(w http.ResponseWriter, r *http.Request) bool {
+	if userFrom(r.Context()) == nil {
+		http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
+		return false
+	}
+	return true
+}
+
+// fail maps a service error to a page: one place for every handler.
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, apperr.ErrNotFound):
+		s.notFound(w, r)
+	case errors.Is(err, apperr.ErrForbidden):
+		if userFrom(r.Context()) == nil {
+			s.requireUser(w, r)
+			return
+		}
+		s.render(w, r, http.StatusForbidden, templates.Message(s.page(r, "Not allowed · kukilog", ""),
+			"You can’t do that yet.", "Posting opens with an invite from a member."))
+	case errors.Is(err, apperr.ErrRateLimited):
+		s.render(w, r, http.StatusTooManyRequests, templates.Message(s.page(r, "Slow down · kukilog", ""),
+			"That’s all for today.", "You’ve used today’s posts. Come back tomorrow."))
+	default:
+		logErr(r, "request failed", err)
+		s.serverError(w, r)
+	}
 }

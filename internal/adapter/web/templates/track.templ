@@ -1,0 +1,89 @@
+package templates
+
+import "github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
+
+type TrackPage struct {
+	Track      tracks.GetTrackBySlugRow
+	OwnerName  string
+	OwnerHandle string
+	IsOwner    bool
+	Cards      []Card
+	Next       string // cursor for older posts
+}
+
+templ Track(p Page, tp TrackPage) {
+	@Layout(p) {
+		<div class="track-page">
+			<section class="card track-head" aria-labelledby="track-h">
+				<a class="muted" href={ templ.SafeURL("/@" + tp.OwnerHandle) }>{ tp.OwnerName }</a>
+				<h1 id="track-h">{ tp.Track.Title }</h1>
+				if tp.Track.Description != "" {
+					<p class="muted">{ tp.Track.Description }</p>
+				}
+				<div class="chips">
+					<span class="status">{ statusLabel(tp.Track.Status) }</span>
+					if tp.Track.Topics != "" {
+						<span class="chip">{ tp.Track.Topics }</span>
+					}
+				</div>
+				if tp.IsOwner {
+					<a class="btn btn-primary" href={ templ.SafeURL("/write?track=" + tp.Track.ID) }>Write in this track</a>
+				}
+			</section>
+			<div class="stack-list">
+				if len(tp.Cards) == 0 {
+					<p class="empty">No posts in this track yet.</p>
+				}
+				for _, c := range tp.Cards {
+					@PostCard(c)
+				}
+				if tp.Next != "" {
+					<a class="btn" href={ templ.SafeURL("?cursor=" + tp.Next) }>Older posts</a>
+				}
+			</div>
+		</div>
+	}
+}
+
+type TrackForm struct {
+	Title       string
+	Description string
+	Topics      string
+	Next        string
+	Errors      map[string]string
+}
+
+templ NewTrack(p Page, f TrackForm) {
+	@Layout(p) {
+		<form class="card form-card" method="post" action="/tracks" novalidate>
+			<input type="hidden" name="csrf" value={ p.CSRF }/>
+			<input type="hidden" name="next" value={ f.Next }/>
+			<h1>Start a track</h1>
+			<p class="muted">A track is one thing you’re learning. Every post belongs to one.</p>
+			@textField("title", "Name", f.Title, f.Errors["title"], "e.g. Learning Inference Engineering")
+			@textField("description", "What is it about? (optional)", f.Description, f.Errors["description"], "")
+			@textField("topics", "Topics (optional, up to 3, separated by commas)", f.Topics, f.Errors["topics"], "e.g. Inference Engineering, GPUs")
+			<button class="btn-auth btn-primary" type="submit">Start track</button>
+		</form>
+	}
+}
+
+templ textField(name, label, value, errMsg, placeholder string) {
+	<div class="field">
+		<label for={ name }>{ label }</label>
+		<input
+			class="input"
+			id={ name }
+			name={ name }
+			value={ value }
+			placeholder={ placeholder }
+			if errMsg != "" {
+				aria-invalid="true"
+				aria-describedby={ name + "-err" }
+			}
+		/>
+		if errMsg != "" {
+			<span class="form-error" id={ name + "-err" }>{ errMsg }</span>
+		}
+	</div>
+}

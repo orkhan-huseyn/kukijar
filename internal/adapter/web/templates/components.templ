@@ -1,0 +1,67 @@
+package templates
+
+import (
+	"fmt"
+	"time"
+)
+
+// Card is a post as feeds and track pages show it: first chunk only.
+type Card struct {
+	ID           string
+	AuthorName   string
+	AuthorHandle string
+	AuthorColor  string
+	TrackTitle   string
+	TrackURL     string
+	At           time.Time
+	HTML         string // sanitized by the markdown package
+}
+
+templ PostCard(c Card) {
+	<article class="post-card">
+		<a class="card-link" href={ templ.SafeURL("/p/" + c.ID) } aria-label={ "Open the full post by " + c.AuthorName }></a>
+		<div class="post-card-body">
+			<div class="post-meta">
+				<span class={ "avatar", "avatar-sm", "c-" + c.AuthorColor } aria-hidden="true">{ Initials(c.AuthorName) }</span>
+				<span class="who">
+					<a class="above" href={ templ.SafeURL("/@" + c.AuthorHandle) }>{ c.AuthorName }</a>
+					<span>{ "@" + c.AuthorHandle }</span>
+					<span aria-hidden="true">·</span>
+					<time datetime={ c.At.Format(time.RFC3339) }>{ Ago(c.At) }</time>
+				</span>
+				<a class="chip above" href={ templ.SafeURL(c.TrackURL) }>{ c.TrackTitle }</a>
+			</div>
+			<div class="prose">
+				@templ.Raw(c.HTML)
+			</div>
+		</div>
+	</article>
+}
+
+// Ago is a short relative time: "now", "5m", "2h", "3d", then the date.
+func Ago(t time.Time) string {
+	d := time.Since(t)
+	switch {
+	case d < time.Minute:
+		return "now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	case d < 7*24*time.Hour:
+		return fmt.Sprintf("%dd", int(d.Hours()/24))
+	case t.Year() == time.Now().Year():
+		return t.Format("2 Jan")
+	}
+	return t.Format("2 Jan 2006")
+}
+
+func statusLabel(s string) string {
+	switch s {
+	case "paused":
+		return "Paused"
+	case "completed":
+		return "Completed"
+	}
+	return "Active"
+}

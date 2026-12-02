@@ -1,0 +1,130 @@
+package web
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/posts"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
+)
+
+func (s *Server) trackRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /tracks/new", s.newTrackForm)
+	mux.HandleFunc("POST /tracks", s.createTrack)
+}
+
+// people serves /@handle and /@handle/track. Go's mux can't match "@" inside a segment, so the
+// catch-all route sends paths here.
+func (s *Server) people(w http.ResponseWriter, r *http.Request) {
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	if r.Method != http.MethodGet || !strings.HasPrefix(parts[0], "@") || len(parts) > 2 || s.users == nil {
+		s.notFound(w, r)
+		return
+	}
+	if len(parts) == 1 {
+		s.profile(w, r, parts[0][1:])
+		return
+	}
+	s.trackPage(w, r, parts[0][1:], parts[1])
+}
+
+func (s *Server) profile(w http.ResponseWriter, r *http.Request, handle string) {
+	u, err := s.users.ByHandle(r.Context(), handle)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	pr := templates.ProfilePage{User: *u}
+	if me := userFrom(r.Context()); me != nil && me.ID == u.ID {
+		pr.IsMe = true
+	}
+	if u.InvitedBy != nil {
+		if pr.InvitedBy, err = s.users.Get(r.Context(), *u.InvitedBy); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	if pr.Tracks, err = s.tracks.ByOwner(r.Context(), u.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	active := ""
+	if pr.IsMe {
+		active = "tracks"
+	}
+	p := s.page(r, u.DisplayName+" (@"+u.Handle+") · kukilog", active)
+	p.Description = u.DisplayName + " is learning in public on kukilog."
+	p.Canonical = s.cfg.AppURL + "/@" + u.Handle
+	s.render(w, r, http.StatusOK, templates.Profile(p, pr))
+}
+
+func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, handle, slug string) {
+	t, err := s.tracks.BySlug(r.Context(), handle, slug)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	owner, err := s.users.Get(r.Context(), t.OwnerID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	cards, next, err := s.posts.ByTrack(r.Context(), t.ID, r.URL.Query().Get("cursor"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	tp := templates.TrackPage{Track: *t, OwnerName: owner.DisplayName, OwnerHandle: owner.Handle, Next: next}
+	if me := userFrom(r.Context()); me != nil && me.ID == owner.ID {
+		tp.IsOwner = true
+	}
+	url := "/@" + owner.Handle + "/" + t.Slug
+	for _, c := range cards {
+		tp.Cards = append(tp.Cards, cardView(c, t.Title, url))
+	}
+	p := s.page(r, t.Title+" · "+owner.DisplayName+" · kukilog", "")
+	p.Content, p.Description, p.Canonical = true, t.Description, s.cfg.AppURL+url
+	s.render(w, r, http.StatusOK, templates.Track(p, tp))
+}
+
+func cardView(c posts.Card, trackTitle, trackURL string) templates.Card {
+	return templates.Card{ID: c.Post.ID, AuthorName: c.Author.DisplayName, AuthorHandle: c.Author.Handle,
+		AuthorColor: c.Author.Color, TrackTitle: trackTitle, TrackURL: trackURL, At: c.Post.CreatedAt, HTML: c.FirstHTML}
+}
+
+func (s *Server) newTrackForm(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	s.render(w, r, http.StatusOK, templates.NewTrack(s.page(r, "Start a track · kukilog", ""),
+		templates.TrackForm{Next: safeNext(r.URL.Query().Get("next"))}))
+}
+
+func (s *Server) createTrack(w http.ResponseWriter, r *http.Request) {
+	f := templates.TrackForm{Title: r.PostFormValue("title"), Description: r.PostFormValue("description"),
+		Topics: r.PostFormValue("topics"), Next: r.PostFormValue("next")}
+	var topics []string
+	if strings.TrimSpace(f.Topics) != "" {
+		topics = strings.Split(f.Topics, ",")
+	}
+	t, err := s.tracks.Create(r.Context(), auth.ActorFrom(r.Context()),
+		tracks.CreateInput{Title: f.Title, Description: f.Description, Topics: topics})
+	var ve *apperr.ValidationError
+	if errors.As(err, &ve) {
+		f.Errors = map[string]string{ve.Field: ve.Msg}
+		s.render(w, r, http.StatusUnprocessableEntity, templates.NewTrack(s.page(r, "Start a track · kukilog", ""), f))
+		return
+	} else if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if f.Next == "/write" {
+		http.Redirect(w, r, "/write?track="+t.ID, http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/@"+userFrom(r.Context()).Handle+"/"+t.Slug, http.StatusSeeOther)
+}

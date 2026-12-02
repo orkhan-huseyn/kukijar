@@ -8,6 +8,13 @@ import (
 	"time"
 )
 
+type Chunk struct {
+	PostID   string
+	Position int32
+	BodyMd   string
+	BodyHtml string
+}
+
 type Invite struct {
 	Code      string
 	CreatedBy string
@@ -16,6 +23,36 @@ type Invite struct {
 	CreatedAt time.Time
 	ExpiresAt time.Time
 	UsedAt    *time.Time
+}
+
+type Post struct {
+	ID        string
+	AuthorID  string
+	TrackID   string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Folded    bool
+}
+
+type Topic struct {
+	ID   int64
+	Slug string
+	Name string
+}
+
+type Track struct {
+	ID          string
+	OwnerID     string
+	Slug        string
+	Title       string
+	Description string
+	Status      string
+	CreatedAt   time.Time
+}
+
+type TrackTopic struct {
+	TrackID string
+	TopicID int64
 }
 
 type User struct {

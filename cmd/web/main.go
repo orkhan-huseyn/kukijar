@@ -13,11 +13,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/posts"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/config"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/db"
 	applog "github.com/orkhan-huseyn/kukilog/internal/platform/log"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/markdown"
 )
 
 func main() {
@@ -51,6 +54,9 @@ func run() error {
 	deps := web.Deps{Cfg: cfg, Pool: pool}
 	if pool != nil {
 		deps.Users = users.NewService(pool)
+		deps.Tracks = tracks.NewService(pool, deps.Users)
+		md := markdown.New(cfg.SupabaseURL + "/storage/v1/object/public/" + cfg.StorageBucket + "/")
+		deps.Posts = posts.NewService(pool, deps.Users, md)
 	}
 	if cfg.SupabaseURL != "" {
 		deps.Auth = auth.NewClient(cfg.SupabaseURL, cfg.SupabaseAnonKey)

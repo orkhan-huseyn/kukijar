@@ -1,0 +1,84 @@
+package templates
+
+import (
+	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/markdown"
+	"strings"
+)
+
+type ProfilePage struct {
+	User      users.User
+	InvitedBy *users.User
+	Tracks    []tracks.ListTracksByOwnerRow
+	IsMe      bool
+}
+
+templ Profile(p Page, pr ProfilePage) {
+	@Layout(p) {
+		<section class="profile-head">
+			<span class={ "avatar", "avatar-profile", "c-" + pr.User.Color } aria-hidden="true">{ Initials(pr.User.DisplayName) }</span>
+			<div class="profile-info">
+				<h1>{ pr.User.DisplayName }</h1>
+				<span class="muted">{ "@" + pr.User.Handle }</span>
+				if pr.User.Bio != "" {
+					<p class="bio">{ pr.User.Bio }</p>
+				}
+				<div class="profile-facts">
+					if pr.InvitedBy != nil {
+						<span>Invited by <a href={ templ.SafeURL("/@" + pr.InvitedBy.Handle) }>{ pr.InvitedBy.DisplayName }</a></span>
+					}
+					<span>{ "Learning in public since " + pr.User.CreatedAt.Format("Jan 2006") }</span>
+				</div>
+			</div>
+			if pr.IsMe && pr.User.CanPost {
+				<a class="btn btn-primary" href="/tracks/new">New track</a>
+			}
+		</section>
+		<section class="profile-tracks" aria-labelledby="tracks-h">
+			<div class="section-head">
+				<h2 id="tracks-h">Tracks</h2>
+				<span class="muted">Follow a whole person or just the tracks you care about</span>
+			</div>
+			if len(pr.Tracks) == 0 {
+				<p class="empty">
+					if pr.IsMe && pr.User.CanPost {
+						You haven’t started a track yet. <a href="/tracks/new">Start one</a>{ " for the first thing you’re learning." }
+					} else if pr.IsMe {
+						You can read, follow, react and save. Posting opens with an invite from a member.
+					} else {
+						{ pr.User.DisplayName } hasn’t started a track yet.
+					}
+				</p>
+			} else {
+				<div class="track-grid">
+					for _, t := range pr.Tracks {
+						<article class="track-card">
+							<div class="track-card-head">
+								<div class="track-card-top">
+									<span class="muted small">{ firstTopic(t.Topics) }</span>
+									<span class="status">{ statusLabel(t.Status) }</span>
+								</div>
+								<a class="track-title" href={ templ.SafeURL("/@" + pr.User.Handle + "/" + t.Slug) }>{ t.Title }</a>
+							</div>
+							<p class="track-latest">
+								if t.LatestHtml == "" {
+									No posts yet
+								} else {
+									Latest: <span>{ markdown.Excerpt(t.LatestHtml, 90) }</span>
+								}
+							</p>
+						</article>
+					}
+				</div>
+			}
+		</section>
+	}
+}
+
+func firstTopic(topics string) string {
+	if t, _, _ := strings.Cut(topics, ", "); t != "" {
+		return t
+	}
+	return "No topic"
+}
