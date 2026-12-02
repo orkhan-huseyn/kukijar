@@ -11,3 +11,15 @@ WHERE EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = sqlc.arg(follower_id
   AND (posts.created_at, posts.id) < (sqlc.arg(before_at)::timestamptz, sqlc.arg(before_id)::text)
 ORDER BY posts.created_at DESC, posts.id DESC
 LIMIT sqlc.arg(lim);
+
+-- name: Latest :many
+-- Everyone's newest posts for signed-out readers. Authors on probation only reach their followers.
+SELECT sqlc.embed(posts), sqlc.embed(users), t.title AS track_title, t.slug AS track_slug, c.body_html
+FROM posts
+JOIN users ON users.id = posts.author_id
+JOIN tracks t ON t.id = posts.track_id
+JOIN chunks c ON c.post_id = posts.id AND c.position = 1
+WHERE NOT users.probation
+  AND (posts.created_at, posts.id) < (sqlc.arg(before_at)::timestamptz, sqlc.arg(before_id)::text)
+ORDER BY posts.created_at DESC, posts.id DESC
+LIMIT sqlc.arg(lim);

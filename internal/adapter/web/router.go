@@ -88,11 +88,15 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {
-	if userFrom(r.Context()) != nil && s.feed != nil {
-		s.feedPage(w, r)
+	if s.feed != nil {
+		if userFrom(r.Context()) != nil {
+			s.feedPage(w, r)
+		} else {
+			s.latestPage(w, r)
+		}
 		return
 	}
-	s.render(w, r, http.StatusOK, templates.Home(s.page(r, "kukilog", "feed")))
+	s.render(w, r, http.StatusOK, templates.Home(s.page(r, "kukilog", "feed"), nil, ""))
 }
 
 func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {

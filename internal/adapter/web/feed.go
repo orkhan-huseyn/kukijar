@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/feed"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
 )
 
@@ -25,12 +26,7 @@ func (s *Server) feedPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	f.Next = next
-	for _, it := range items {
-		f.Cards = append(f.Cards, templates.Card{ID: it.Post.ID, AuthorName: it.Author.DisplayName, AuthorHandle: it.Author.Handle,
-			AuthorColor: it.Author.Color, TrackTitle: it.TrackTitle, TrackURL: "/@" + it.Author.Handle + "/" + it.TrackSlug,
-			At: it.Post.CreatedAt, HTML: it.FirstHTML})
-	}
+	f.Next, f.Cards = next, feedCards(items)
 	if me.CanPost {
 		if f.MyTracks, err = s.tracks.ByOwner(ctx, me.ID); err != nil {
 			s.fail(w, r, err)
@@ -58,4 +54,27 @@ func (s *Server) followingPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, http.StatusOK, templates.Following(s.page(r, "What you follow · kukilog", ""), list))
+}
+
+func feedCards(items []feed.Item) []templates.Card {
+	var cards []templates.Card
+	for _, it := range items {
+		cards = append(cards, templates.Card{ID: it.Post.ID, AuthorName: it.Author.DisplayName, AuthorHandle: it.Author.Handle,
+			AuthorColor: it.Author.Color, TrackTitle: it.TrackTitle, TrackURL: "/@" + it.Author.Handle + "/" + it.TrackSlug,
+			At: it.Post.CreatedAt, HTML: it.FirstHTML})
+	}
+	return cards
+}
+
+// latestPage is the signed-out home: everyone's newest posts, until Explore arrives.
+func (s *Server) latestPage(w http.ResponseWriter, r *http.Request) {
+	items, next, err := s.feed.Latest(r.Context(), r.URL.Query().Get("cursor"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p := s.page(r, "kukilog · follow what people learn", "feed")
+	p.Content, p.Canonical = true, s.cfg.AppURL+"/"
+	p.Description = "Follow what people learn, not everything they post."
+	s.render(w, r, http.StatusOK, templates.Home(p, feedCards(items), next))
 }

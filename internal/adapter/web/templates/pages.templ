@@ -1,18 +1,22 @@
 package templates
 
-templ Home(p Page) {
+templ Home(p Page, cards []Card, next string) {
 	@Layout(p) {
-		<section class="card">
-			<h1>Follow what people learn, not everything they post.</h1>
-			<p class="muted">Kukilog is a place to learn in public, one short learning at a time.</p>
-			if p.Viewer != nil {
-				<form method="post" action="/logout">
-					<input type="hidden" name="csrf" value={ p.CSRF }/>
-					<span class="muted">{ "Signed in as @" + p.Viewer.Handle + "." }</span>
-					<button class="link-btn" type="submit">Sign out</button>
-				</form>
+		<div class="feed-main home">
+			<section class="card intro">
+				<h1>Follow what people learn, not everything they post.</h1>
+				<p class="muted">Short learnings from people learning anything, one track at a time. Sign in to follow the tracks you care about.</p>
+				if p.Viewer == nil {
+					<a class="btn btn-primary" href="/login">Sign in</a>
+				}
+			</section>
+			for _, c := range cards {
+				@PostCard(c)
 			}
-		</section>
+			if next != "" {
+				<a class="btn older" href={ templ.SafeURL("/?cursor=" + next) }>Older posts</a>
+			}
+		</div>
 	}
 }
 

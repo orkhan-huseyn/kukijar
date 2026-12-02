@@ -59,6 +59,11 @@ func TestFeed(t *testing.T) {
 	if items, _, _ := s.Page(ctx, reader, aInf.ID, ""); len(items) != 1 || items[0].Post.ID != inf {
 		t.Fatalf("track filter: %+v", items)
 	}
+	pool.Exec(ctx, "UPDATE users SET probation = true WHERE id = $1", a.UserID)
+	if items, _, _ := s.Latest(ctx, ""); len(items) != 1 || items[0].Post.ID != math {
+		t.Fatalf("latest should skip probation authors: %+v", items)
+	}
+
 	// An all-tracks follow includes tracks started later.
 	bNew, _ := ts.Create(ctx, b, tracks.CreateInput{Title: "Topology"})
 	post(b, bNew.ID, "open sets")
