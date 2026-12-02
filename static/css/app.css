@@ -296,9 +296,9 @@ label, legend { font-size: 14px; font-weight: 600; }
   .composer-chunks, .composer-preview { padding: 10px 16px 8px; }
   .chunk { gap: 10px; }
   .chunk textarea { resize: none; }
-  .chunk-rail { width: 20px; padding-top: 12px; }
-  .chunk-rail::before { content: counter(chunk); font-size: 12px; font-weight: 600; line-height: 1; color: var(--text-muted); }
-  .chunk-rail .avatar { display: none; }
+  .chunk .chunk-rail { width: 20px; padding-top: 12px; }
+  .chunk .chunk-rail::before { content: counter(chunk); font-size: 12px; font-weight: 600; line-height: 1; color: var(--text-muted); }
+  .chunk .chunk-rail .avatar { display: none; }
   .composer-chunks:not(:has(.chunk + .chunk)) .chunk-rail { display: none; }
   .composer-chunks:not(:has(.chunk + .chunk)) textarea { min-height: max(12lh, calc(100dvh - 300px)); font-size: 18px; }
   .tool { min-width: 44px; height: 44px; }
