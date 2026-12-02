@@ -427,3 +427,4 @@ label, legend { font-size: 14px; font-weight: 600; }
   .tool-btn, .react-btn { min-height: 44px; }
 }
 .folded summary { position: relative; z-index: 1; }
+.count.over { color: #b42318; font-weight: 600; }

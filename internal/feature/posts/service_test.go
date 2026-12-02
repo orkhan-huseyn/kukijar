@@ -119,7 +119,8 @@ func TestUpdateAndImageCap(t *testing.T) {
 	if _, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Chunks: []string{strings.Repeat(img, 3), strings.Repeat(img, 2)}}); !errors.As(err, &ve) {
 		t.Fatalf("5 images accepted: %v", err)
 	}
-	id, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Chunks: []string{strings.Repeat(img, 4)}})
+	// 1,000 characters (996 + 4 spaces) plus image links is still within the limit.
+	id, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Chunks: []string{strings.Repeat("x", 996) + strings.Repeat(img, 4)}})
 	if err != nil {
 		t.Fatalf("4 images: %v", err)
 	}
@@ -139,5 +140,11 @@ func TestUpdateAndImageCap(t *testing.T) {
 	}
 	if left, _, _ := s.Allowance(ctx, a); left != 2 {
 		t.Fatalf("edit counted against the limit: %d left", left)
+	}
+}
+
+func TestTextLength(t *testing.T) {
+	if n := TextLength("abc ![a photo](https://x.supabase.co/storage/v1/object/public/media/u/01ABC.jpg) é"); n != 6 {
+		t.Fatalf("got %d", n)
 	}
 }

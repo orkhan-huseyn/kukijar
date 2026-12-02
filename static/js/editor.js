@@ -13,8 +13,11 @@
 
   form.addEventListener("input", (e) => {
     if (e.target.name !== "chunk") return;
-    const n = [...e.target.value].length;
-    e.target.closest(".chunk").querySelector("[data-count]").textContent = `${n}/1000`;
+    // Same rule as the server: image links don't count toward the 1,000 characters.
+    const n = [...e.target.value.replace(/!\[[^\]]*\]\([^)]*\)/g, "")].length;
+    const count = e.target.closest(".chunk").querySelector("[data-count]");
+    count.textContent = `${n}/1000`;
+    count.classList.toggle("over", n > 1000);
   });
 
   const track = form.querySelector("#track");

@@ -4,6 +4,7 @@ package posts
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -24,7 +25,16 @@ const (
 	MaxImages     = 4
 	dailyLimit    = 3
 	probationCap  = 1
+	// maxSourceBytes bounds the stored source; it leaves room for 4 image links on top of 1,000 characters.
+	maxSourceBytes = 3000
 )
+
+var imageMarkdown = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`)
+
+// TextLength is a chunk's length as the limit counts it: image links are free.
+func TextLength(chunk string) int {
+	return utf8.RuneCountInString(imageMarkdown.ReplaceAllString(chunk, ""))
+}
 
 type Service struct {
 	pool  *pgxpool.Pool
@@ -131,7 +141,7 @@ func (s *Service) prepare(in []string) (chunks, rendered []string, err error) {
 		return nil, nil, apperr.Invalid("chunks", "A post can have up to 10 chunks")
 	}
 	for _, c := range chunks {
-		if utf8.RuneCountInString(c) > MaxChunkRunes {
+		if TextLength(c) > MaxChunkRunes || len(c) > maxSourceBytes {
 			return nil, nil, apperr.Invalid("chunks", "Each chunk can be up to 1,000 characters")
 		}
 	}

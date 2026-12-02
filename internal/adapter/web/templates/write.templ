@@ -2,6 +2,7 @@ package templates
 
 import (
 	"fmt"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
 )
 
@@ -122,7 +123,6 @@ templ chunkEditor(p Page, i, n int, text string) {
 				id={ fmt.Sprintf("chunk-%d", i) }
 				name="chunk"
 				rows={ fmt.Sprint(max(4, len(text)/60+2)) }
-				maxlength="1000"
 				placeholder={ chunkPlaceholder(i) }
 			>{ text }</textarea>
 			<div class="chunk-tools">
@@ -137,7 +137,7 @@ templ chunkEditor(p Page, i, n int, text string) {
 					@toolBtn("list", "Bulleted list", "•", "")
 					@toolBtn("image", "Image or diagram", "🖼", "")
 				</div>
-				<span class="count" data-count>{ fmt.Sprintf("%d/1000", len([]rune(text))) }</span>
+				<span class={ "count", templ.KV("over", posts.TextLength(text) > posts.MaxChunkRunes) } data-count>{ fmt.Sprintf("%d/1000", posts.TextLength(text)) }</span>
 				if n > 1 {
 					<button class="tool" type="submit" name="action" value={ fmt.Sprintf("up-%d", i) } aria-label={ fmt.Sprintf("Move chunk %d up", i+1) } disabled?={ i == 0 }>↑</button>
 					<button class="tool" type="submit" name="action" value={ fmt.Sprintf("down-%d", i) } aria-label={ fmt.Sprintf("Move chunk %d down", i+1) } disabled?={ i == n-1 }>↓</button>
