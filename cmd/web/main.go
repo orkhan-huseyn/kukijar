@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/discover"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/feed"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/follows"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/media"
@@ -68,6 +69,7 @@ func run() error {
 		deps.Feed = feed.NewService(pool)
 		deps.Reactions = reactions.NewService(pool)
 		deps.Saves = saves.NewService(pool)
+		deps.Discover = discover.NewService(pool)
 	}
 	if cfg.SupabaseURL != "" {
 		deps.Auth = auth.NewClient(cfg.SupabaseURL, cfg.SupabaseAnonKey)

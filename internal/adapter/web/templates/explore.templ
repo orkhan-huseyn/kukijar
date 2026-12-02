@@ -1,0 +1,191 @@
+package templates
+
+import (
+	"fmt"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/discover"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
+	"strings"
+)
+
+type ExplorePage struct {
+	Sort  string
+	Topic *discover.Topic // nil on /explore
+	Base  string          // /explore or /t/{slug}
+	Rows  []discover.ExploreRow
+	MyID  string
+}
+
+var sortLabels = map[string]string{"consistent": "Most consistent", "saved": "Most saved", "network": "Your network", "new": "Newest"}
+
+var sortHints = map[string]string{
+	"consistent": "Tracks with the most weeks with a post, out of the last 12.",
+	"saved":      "Tracks whose posts readers saved most in the last 30 days.",
+	"network":    "Tracks followed by people you follow.",
+	"new":        "Recently started tracks.",
+}
+
+templ Explore(p Page, ep ExplorePage) {
+	@Layout(p) {
+		<div class="explore">
+			<header class="explore-head">
+				if ep.Topic != nil {
+					<span class="section-label">Topic</span>
+					<h1>{ ep.Topic.Name }</h1>
+					<p class="muted">{ "People learning " + ep.Topic.Name + ". Follow a track to see its posts in your feed; topics never add posts on their own." }</p>
+				} else {
+					<h1>Explore</h1>
+					<p class="muted">Find people learning what you care about, and follow the tracks you want in your feed.</p>
+				}
+				@pageSearch(p)
+			</header>
+			<nav class="tabs" aria-label="Sort tracks">
+				for _, s := range discover.Sorts {
+					<a href={ templ.SafeURL(ep.Base + "?sort=" + s) } aria-current={ ariaCurrent(ep.Sort == s) }>{ sortLabels[s] }</a>
+				}
+			</nav>
+			<p class="muted explore-hint">{ sortHints[ep.Sort] }</p>
+			if len(ep.Rows) == 0 {
+				<p class="empty">
+					if ep.Sort == "network" && p.Viewer == nil {
+						<a href={ templ.SafeURL("/login?next=" + ep.Base + "?sort=network") }>Sign in</a>{ " to see tracks followed by people you follow." }
+					} else if ep.Sort == "network" {
+						None of the people you follow follow other tracks yet.
+					} else {
+						No tracks here yet.
+					}
+				</p>
+			} else {
+				<ul class="explore-list">
+					for _, r := range ep.Rows {
+						@exploreRow(p, ep, r)
+					}
+				</ul>
+			}
+		</div>
+	}
+}
+
+templ exploreRow(p Page, ep ExplorePage, r discover.ExploreRow) {
+	<li class="explore-row">
+		<span class={ "avatar", "avatar-sm", "c-" + r.Color } aria-hidden="true">{ Initials(r.DisplayName) }</span>
+		<div class="explore-main">
+			<span class="who">
+				<a href={ templ.SafeURL("/@" + r.Handle) }>{ r.DisplayName }</a>
+				<span class="status">{ statusLabel(r.Status) }</span>
+			</span>
+			<a class="explore-title" href={ templ.SafeURL("/@" + r.Handle + "/" + r.Slug) }>{ r.Title }</a>
+			@ActivityStrip(r.Weeks)
+			if r.TopicSlug != "" {
+				<span class="explore-topic">
+					<a class="chip" href={ templ.SafeURL("/t/" + r.TopicSlug) }>{ r.TopicName }</a>
+					if r.Others > 0 {
+						<a class="muted" href={ templ.SafeURL("/t/" + r.TopicSlug) }>{ othersLabel(r.Others) }</a>
+					}
+				</span>
+			}
+		</div>
+		if r.OwnerID != ep.MyID {
+			@FollowTrack(p, r.ID, r.Following, ep.Base+"?sort="+ep.Sort)
+		}
+	</li>
+}
+
+func othersLabel(n int32) string {
+	if n == 1 {
+		return "1 other is learning this"
+	}
+	return fmt.Sprintf("%d others are learning this", n)
+}
+
+// ActivityStrip is 12 squares, oldest week first, filled when the track had a post that week.
+templ ActivityStrip(weeks []int32) {
+	<span class="strip" role="img" aria-label={ stripLabel(weeks) } title={ stripLabel(weeks) }>
+		for _, on := range stripSquares(weeks) {
+			<span class={ templ.KV("on", on) }></span>
+		}
+	</span>
+}
+
+func stripSquares(weeks []int32) [12]bool {
+	sq, _ := discover.Strip(weeks)
+	return sq
+}
+
+func stripLabel(weeks []int32) string {
+	_, n := discover.Strip(weeks)
+	return fmt.Sprintf("Posted in %d of the last 12 weeks", n)
+}
+
+// TopicChips links each of a track's topics ("A, B") to its topic page.
+templ TopicChips(topics string) {
+	if topics != "" {
+		for _, name := range strings.Split(topics, ", ") {
+			<a class="chip" href={ templ.SafeURL("/t/" + tracks.Slugify(name)) }>{ name }</a>
+		}
+	}
+}
+
+// pageSearch repeats the top bar's search box on phones, where the top bar is hidden.
+templ pageSearch(p Page) {
+	<form class="search page-search" action="/explore" method="get" role="search">
+		@searchIcon("16")
+		<label for="q-page" class="sr-only">Search</label>
+		<input id="q-page" name="q" type="search" placeholder="Search tracks, topics, people" value={ p.Query }/>
+	</form>
+}
+
+templ Search(p Page, q string, res discover.Results) {
+	@Layout(p) {
+		<div class="explore">
+			<header class="explore-head">
+				<h1>{ "Results for “" + q + "”" }</h1>
+				@pageSearch(p)
+			</header>
+			if res.Empty() {
+				<p class="empty">Nothing matches that. Try a shorter word, or <a href="/explore">browse Explore</a>.</p>
+			}
+			if len(res.Topics) > 0 {
+				<section aria-labelledby="r-topics">
+					<h2 class="section-label" id="r-topics">Topics</h2>
+					<div class="chips">
+						for _, t := range res.Topics {
+							<a class="chip" href={ templ.SafeURL("/t/" + t.Slug) }>{ t.Name }</a>
+						}
+					</div>
+				</section>
+			}
+			if len(res.Tracks) > 0 {
+				<section aria-labelledby="r-tracks">
+					<h2 class="section-label" id="r-tracks">Tracks</h2>
+					<ul class="suggest">
+						for _, t := range res.Tracks {
+							<li>
+								<span class={ "avatar", "avatar-sm", "c-" + t.Color } aria-hidden="true">{ Initials(t.DisplayName) }</span>
+								<span>
+									<a href={ templ.SafeURL("/@" + t.Handle + "/" + t.Slug) }>{ t.Title }</a>
+									<span class="muted">{ t.DisplayName + " · " + statusLabel(t.Status) }</span>
+								</span>
+							</li>
+						}
+					</ul>
+				</section>
+			}
+			if len(res.People) > 0 {
+				<section aria-labelledby="r-people">
+					<h2 class="section-label" id="r-people">People</h2>
+					<ul class="suggest">
+						for _, u := range res.People {
+							<li>
+								<span class={ "avatar", "avatar-sm", "c-" + u.Color } aria-hidden="true">{ Initials(u.DisplayName) }</span>
+								<span>
+									<a href={ templ.SafeURL("/@" + u.Handle) }>{ u.DisplayName }</a>
+									<span class="muted">{ "@" + u.Handle }</span>
+								</span>
+							</li>
+						}
+					</ul>
+				</section>
+			}
+		</div>
+	}
+}

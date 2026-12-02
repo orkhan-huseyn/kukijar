@@ -15,7 +15,8 @@ type Page struct {
 	Active      string // feed | explore | tracks | saved | me
 	Viewer      *Viewer
 	CSRF        string
-	Content     bool // page shows post content: load KaTeX
+	Content     bool   // page shows post content: load KaTeX
+	Query       string // search box value
 }
 
 // AssetVersion is appended to static URLs; set by the web package at startup.
@@ -110,7 +111,7 @@ templ topBar(p Page) {
 			<form class="search" action="/explore" method="get" role="search">
 				@searchIcon("16")
 				<label for="q" class="sr-only">Search</label>
-				<input id="q" name="q" type="search" placeholder="Search tracks, topics, people"/>
+				<input id="q" name="q" type="search" placeholder="Search tracks, topics, people" value={ p.Query }/>
 			</form>
 			<a class="btn btn-primary" href="/write">
 				@plusIcon("16")

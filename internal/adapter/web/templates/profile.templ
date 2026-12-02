@@ -68,10 +68,15 @@ templ Profile(p Page, pr ProfilePage) {
 						<article class="track-card">
 							<div class="track-card-head">
 								<div class="track-card-top">
-									<span class="muted small">{ firstTopic(t.Topics) }</span>
+									if t.Topics == "" {
+										<span class="muted small">No topic</span>
+									} else {
+										<a class="muted small" href={ templ.SafeURL("/t/" + tracks.Slugify(firstTopic(t.Topics))) }>{ firstTopic(t.Topics) }</a>
+									}
 									<span class="status">{ statusLabel(t.Status) }</span>
 								</div>
 								<a class="track-title" href={ templ.SafeURL("/@" + pr.User.Handle + "/" + t.Slug) }>{ t.Title }</a>
+								@ActivityStrip(t.Weeks)
 							</div>
 							<p class="track-latest">
 								if t.LatestHtml == "" {

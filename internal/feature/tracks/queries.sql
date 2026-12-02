@@ -20,7 +20,9 @@ SELECT t.*,
                  FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
                  WHERE tt.track_id = t.id), '')::text AS topics,
        coalesce((SELECT c.body_html FROM posts p JOIN chunks c ON c.post_id = p.id AND c.position = 1
-                 WHERE p.track_id = t.id ORDER BY p.created_at DESC LIMIT 1), '')::text AS latest_html
+                 WHERE p.track_id = t.id ORDER BY p.created_at DESC LIMIT 1), '')::text AS latest_html,
+       array(SELECT DISTINCT floor(extract(epoch FROM now() - p.created_at) / 604800)::int
+             FROM posts p WHERE p.track_id = t.id AND p.created_at > now() - interval '12 weeks')::int[] AS weeks
 FROM tracks t
 WHERE t.owner_id = $1
 ORDER BY (t.status = 'active') DESC, t.created_at DESC;
