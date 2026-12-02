@@ -13,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/config"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/db"
 	applog "github.com/orkhan-huseyn/kukilog/internal/platform/log"
@@ -46,9 +48,20 @@ func run() error {
 		}
 	}
 
+	deps := web.Deps{Cfg: cfg, Pool: pool}
+	if pool != nil {
+		deps.Users = users.NewService(pool)
+	}
+	if cfg.SupabaseURL != "" {
+		deps.Auth = auth.NewClient(cfg.SupabaseURL, cfg.SupabaseAnonKey)
+		if deps.Verifier, err = auth.NewVerifier(ctx, cfg.SupabaseURL); err != nil {
+			return err
+		}
+	}
+
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           web.NewRouter(cfg, pool),
+		Handler:           web.NewRouter(deps),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {

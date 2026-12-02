@@ -11,24 +11,38 @@ import (
 
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/cron"
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/config"
 	applog "github.com/orkhan-huseyn/kukilog/internal/platform/log"
 )
 
-type Server struct {
-	cfg  config.Config
-	pool *pgxpool.Pool
+// Deps are wired in main. Auth and Verifier are nil when Supabase isn't configured (sign-in disabled).
+type Deps struct {
+	Cfg      config.Config
+	Pool     *pgxpool.Pool
+	Auth     *auth.Client
+	Verifier *auth.Verifier
+	Users    *users.Service
 }
 
-func NewRouter(cfg config.Config, pool *pgxpool.Pool) http.Handler {
-	s := &Server{cfg: cfg, pool: pool}
+type Server struct {
+	cfg      config.Config
+	pool     *pgxpool.Pool
+	auth     *auth.Client
+	verifier *auth.Verifier
+	users    *users.Service
+}
+
+func NewRouter(d Deps) http.Handler {
+	s := &Server{cfg: d.Cfg, pool: d.Pool, auth: d.Auth, verifier: d.Verifier, users: d.Users}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", staticHandler()))
-	cron.Register(mux, cfg.CronSecret)
+	cron.Register(mux, d.Cfg.CronSecret)
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("/", s.notFound)
-	return applog.Requests(mux, s.serverError)
+	return applog.Requests(s.authenticate(s.csrf(s.loadUser(mux))), s.serverError)
 }
 
 // healthz stays cheap; ?db=1 also pings Postgres so the daily cron keeps Supabase awake.

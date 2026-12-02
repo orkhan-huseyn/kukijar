@@ -8,7 +8,7 @@ import (
 )
 
 func TestHealthz(t *testing.T) {
-	h := NewRouter(config.Config{AppURL: "http://x"}, nil)
+	h := NewRouter(Deps{Cfg: config.Config{AppURL: "http://x"}})
 	for path, want := range map[string]int{"/healthz": 200, "/healthz?db=1": 503} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
@@ -19,7 +19,7 @@ func TestHealthz(t *testing.T) {
 }
 
 func TestPages(t *testing.T) {
-	h := NewRouter(config.Config{AppURL: "http://x"}, nil)
+	h := NewRouter(Deps{Cfg: config.Config{AppURL: "http://x"}})
 	for path, want := range map[string]int{"/": 200, "/nope": 404, "/static/css/app.css": 200} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
@@ -30,7 +30,7 @@ func TestPages(t *testing.T) {
 }
 
 func TestCronNeedsSecret(t *testing.T) {
-	h := NewRouter(config.Config{AppURL: "http://x", CronSecret: "s3cret"}, nil)
+	h := NewRouter(Deps{Cfg: config.Config{AppURL: "http://x", CronSecret: "s3cret"}})
 	for secret, want := range map[string]int{"": 403, "wrong": 403, "s3cret": 204} {
 		req := httptest.NewRequest("POST", "/internal/cron/daily", nil)
 		req.Header.Set("X-Cron-Secret", secret)

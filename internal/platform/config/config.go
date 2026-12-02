@@ -37,6 +37,9 @@ func Load() (Config, error) {
 	if c.AppURL == "" {
 		return c, fmt.Errorf("APP_URL is required")
 	}
+	if c.SessionSecret == "" {
+		return c, fmt.Errorf("SESSION_COOKIE_SECRET is required")
+	}
 	return c, nil
 }
 
