@@ -41,16 +41,9 @@ templ Post(p Page, t *posts.Thread, following bool, social Social) {
 						<p class="folded-note">Folded by readers. It stays readable here.</p>
 					}
 					<div class="thread-body">
-						for i, c := range t.Chunks {
+						for _, c := range t.Chunks {
 							<section class="thread-chunk" aria-label={ fmt.Sprintf("Part %d", c.Position) }>
-								<span class="chunk-rail" aria-hidden="true">
-									<span class={ "avatar", "c-" + t.Author.Color }>
-										@face(t.Author.DisplayName, t.Author.AvatarPath)
-									</span>
-									if i < len(t.Chunks)-1 {
-										<span class="thread-line"></span>
-									}
-								</span>
+								<span class="chunk-num" aria-hidden="true">{ fmt.Sprint(c.Position) }</span>
 								<div class="prose">
 									@templ.Raw(c.BodyHtml)
 								</div>
