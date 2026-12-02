@@ -28,6 +28,7 @@ const (
 
 type Store interface {
 	Put(ctx context.Context, path, contentType string, body io.Reader) (string, error)
+	Delete(ctx context.Context, path string) error
 }
 
 type Service struct {

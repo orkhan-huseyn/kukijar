@@ -24,28 +24,7 @@ type Item struct {
 	TrackTitle string
 	TrackSlug  string
 	FirstHTML  string
-}
-
-// Latest is everyone's newest posts, for readers who aren't signed in. Probation posts are left out.
-func (s *Service) Latest(ctx context.Context, cursor string) (items []Item, next string, err error) {
-	at, id := time.Now().Add(time.Hour), "~"
-	if cursor != "" {
-		if at, id, err = posts.DecodeCursor(cursor); err != nil {
-			return nil, "", apperr.Invalid("cursor", "Bad page link")
-		}
-	}
-	rows, err := s.q.Latest(ctx, LatestParams{BeforeAt: at, BeforeID: id, Lim: pageSize})
-	if err != nil {
-		return nil, "", err
-	}
-	for _, r := range rows {
-		items = append(items, Item{Post: r.Post, Author: r.User, TrackTitle: r.TrackTitle, TrackSlug: r.TrackSlug, FirstHTML: r.BodyHtml})
-	}
-	if len(rows) == pageSize {
-		last := rows[len(rows)-1].Post
-		next = posts.EncodeCursor(last.CreatedAt, last.ID)
-	}
-	return items, next, nil
+	SavedAt    time.Time // Saved list only
 }
 
 // Page returns one page of the actor's feed, optionally only one track. next is "" on the last page.
@@ -89,7 +68,7 @@ func (s *Service) Saved(ctx context.Context, actor *auth.Actor, cursor string) (
 		return nil, "", err
 	}
 	for _, r := range rows {
-		items = append(items, Item{Post: r.Post, Author: r.User, TrackTitle: r.TrackTitle, TrackSlug: r.TrackSlug, FirstHTML: r.BodyHtml})
+		items = append(items, Item{Post: r.Post, Author: r.User, TrackTitle: r.TrackTitle, TrackSlug: r.TrackSlug, FirstHTML: r.BodyHtml, SavedAt: r.SavedAt})
 	}
 	if len(rows) == pageSize {
 		last := rows[len(rows)-1]

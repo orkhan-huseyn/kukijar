@@ -25,7 +25,7 @@ templ Post(p Page, t *posts.Thread, following bool, social Social) {
 						</div>
 						<div class="thread-author">
 							<span class={ "avatar", "avatar-md", "c-" + t.Author.Color } aria-hidden="true">
-								@face(t.Author.DisplayName, t.Author.AvatarUrl)
+								@face(t.Author.DisplayName, t.Author.AvatarPath)
 							</span>
 							<div>
 								<a href={ templ.SafeURL("/@" + t.Author.Handle) }>{ t.Author.DisplayName }</a>
@@ -45,7 +45,7 @@ templ Post(p Page, t *posts.Thread, following bool, social Social) {
 							<section class="thread-chunk" aria-label={ fmt.Sprintf("Part %d", c.Position) }>
 								<span class="chunk-rail" aria-hidden="true">
 									<span class={ "avatar", "c-" + t.Author.Color }>
-										@face(t.Author.DisplayName, t.Author.AvatarUrl)
+										@face(t.Author.DisplayName, t.Author.AvatarPath)
 									</span>
 									if i < len(t.Chunks)-1 {
 										<span class="thread-line"></span>

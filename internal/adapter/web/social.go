@@ -3,7 +3,6 @@ package web
 import (
 	"errors"
 	"net/http"
-	"net/url"
 
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
@@ -122,9 +121,6 @@ func (s *Server) savedPage(w http.ResponseWriter, r *http.Request) {
 	if !s.requireUser(w, r) {
 		return
 	}
-	u := "/@" + userFrom(r.Context()).Handle + "?tab=saved"
-	if c := r.URL.Query().Get("cursor"); c != "" {
-		u += "&cursor=" + url.QueryEscape(c)
-	}
-	http.Redirect(w, r, u, http.StatusSeeOther)
+	s.profile(w, r, userFrom(r.Context()).Handle, true)
 }
+

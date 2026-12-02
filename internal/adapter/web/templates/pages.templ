@@ -1,22 +1,12 @@
 package templates
 
-templ Home(p Page, cards []Card, next string) {
+// Home is shown only when the server runs without a database.
+templ Home(p Page) {
 	@Layout(p) {
-		<div class="feed-main home">
-			<section class="card intro">
-				<h1>Follow what people learn, not everything they post.</h1>
-				<p class="muted">Short learnings from people learning anything, one track at a time. Sign in to follow the tracks you care about.</p>
-				if p.Viewer == nil {
-					<a class="btn btn-primary" href="/login">Sign in</a>
-				}
-			</section>
-			for _, c := range cards {
-				@PostCard(p, c)
-			}
-			if next != "" {
-				<a class="btn older" href={ templ.SafeURL("/?cursor=" + next) }>Older posts</a>
-			}
-		</div>
+		<section class="card intro">
+			<h1>Follow what people learn, not everything they post.</h1>
+			<p class="muted">Short learnings from people learning anything, one track at a time.</p>
+		</section>
 	}
 }
 

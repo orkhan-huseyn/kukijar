@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web"
+	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/discover"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/feed"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/follows"
@@ -63,6 +64,7 @@ func run() error {
 		deps.Users = users.NewService(pool)
 		deps.Tracks = tracks.NewService(pool, deps.Users)
 		store := storage.New(cfg.SupabaseURL, cfg.SupabaseService, cfg.StorageBucket)
+		templates.MediaPrefix = store.PublicPrefix()
 		deps.Posts = posts.NewService(pool, deps.Users, markdown.New(store.PublicPrefix()))
 		deps.Media = media.NewService(pool, store, deps.Users)
 		deps.Follows = follows.NewService(pool)

@@ -9,6 +9,26 @@ import (
 	"context"
 )
 
+const countAvatarUploads = `-- name: CountAvatarUploads :one
+SELECT count(*) FROM avatar_uploads WHERE user_id = $1 AND created_at > now() - interval '24 hours'
+`
+
+func (q *Queries) CountAvatarUploads(ctx context.Context, userID string) (int64, error) {
+	row := q.db.QueryRow(ctx, countAvatarUploads, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const insertAvatarUpload = `-- name: InsertAvatarUpload :exec
+INSERT INTO avatar_uploads (user_id) VALUES ($1)
+`
+
+func (q *Queries) InsertAvatarUpload(ctx context.Context, userID string) error {
+	_, err := q.db.Exec(ctx, insertAvatarUpload, userID)
+	return err
+}
+
 const insertImage = `-- name: InsertImage :exec
 INSERT INTO post_images (id, owner_id, storage_path, width, height) VALUES ($1, $2, $3, $4, $5)
 `

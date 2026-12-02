@@ -34,7 +34,7 @@ func (c *Client) Put(ctx context.Context, path, contentType string, body io.Read
 	req.Header.Set("Authorization", "Bearer "+c.serviceKey)
 	req.Header.Set("apikey", c.serviceKey)
 	req.Header.Set("Content-Type", contentType)
-	req.Header.Set("Cache-Control", "max-age=31536000")
+	req.Header.Set("Cache-Control", "max-age=31536000") // file names are never reused, so caches can keep them
 	res, err := c.http.Do(req)
 	if err != nil {
 		return "", err
@@ -45,4 +45,24 @@ func (c *Client) Put(ctx context.Context, path, contentType string, body io.Read
 		return "", fmt.Errorf("storage put %s: %d %s", path, res.StatusCode, msg)
 	}
 	return c.PublicPrefix() + path, nil
+}
+
+// Delete removes the file at path.
+func (c *Client) Delete(ctx context.Context, path string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, c.baseURL+"/storage/v1/object/"+c.bucket+"/"+path, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.serviceKey)
+	req.Header.Set("apikey", c.serviceKey)
+	res, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode >= 300 {
+		msg, _ := io.ReadAll(io.LimitReader(res.Body, 512))
+		return fmt.Errorf("storage delete %s: %d %s", path, res.StatusCode, msg)
+	}
+	return nil
 }

@@ -27,23 +27,20 @@ var sortHints = map[string]string{
 templ Explore(p Page, ep ExplorePage) {
 	@Layout(p) {
 		<div class="explore">
-			<header class="explore-head">
-				if ep.Topic != nil {
-					<span class="section-label">Topic</span>
-					<h1>{ ep.Topic.Name }</h1>
-					<p class="muted">{ "People learning " + ep.Topic.Name + ". Follow a track to see its posts in your feed; topics never add posts on their own." }</p>
-				} else {
-					<h1>Explore</h1>
-					<p class="muted">Find people learning what you care about, and follow the tracks you want in your feed.</p>
-				}
-				@pageSearch(p)
-			</header>
-			<nav class="tabs" aria-label="Sort tracks">
-				for _, s := range discover.Sorts {
-					<a href={ templ.SafeURL(ep.Base + "?sort=" + s) } aria-current={ ariaCurrent(ep.Sort == s) }>{ sortLabels[s] }</a>
-				}
-			</nav>
-			<p class="muted explore-hint">{ sortHints[ep.Sort] }</p>
+			@pageSearch(p)
+			if ep.Topic != nil {
+				<h1 class="topic-title"><span class="section-label">Topic</span> { ep.Topic.Name }</h1>
+			} else {
+				<h1 class="sr-only">Explore</h1>
+			}
+			<div class="explore-tabs">
+				<nav class="tabs" aria-label="Sort tracks">
+					for _, s := range discover.Sorts {
+						<a href={ templ.SafeURL(ep.Base + "?sort=" + s) } aria-current={ ariaCurrent(ep.Sort == s) } title={ sortHints[s] }>{ sortLabels[s] }</a>
+					}
+				</nav>
+				<span class="muted">Ranked by effort, not popularity</span>
+			</div>
 			if len(ep.Rows) == 0 {
 				<p class="empty">
 					if ep.Sort == "network" && p.Viewer == nil {
@@ -68,7 +65,7 @@ templ Explore(p Page, ep ExplorePage) {
 templ exploreRow(p Page, ep ExplorePage, r discover.ExploreRow) {
 	<li class="explore-row">
 		<span class={ "avatar", "avatar-sm", "c-" + r.Color } aria-hidden="true">
-			@face(r.DisplayName, r.AvatarUrl)
+			@face(r.DisplayName, r.AvatarPath)
 		</span>
 		<div class="explore-main">
 			<span class="who">
@@ -163,7 +160,7 @@ templ Search(p Page, q string, res discover.Results) {
 						for _, t := range res.Tracks {
 							<li>
 								<span class={ "avatar", "avatar-sm", "c-" + t.Color } aria-hidden="true">
-									@face(t.DisplayName, t.AvatarUrl)
+									@face(t.DisplayName, t.AvatarPath)
 								</span>
 								<span>
 									<a href={ templ.SafeURL("/@" + t.Handle + "/" + t.Slug) }>{ t.Title }</a>
@@ -181,7 +178,7 @@ templ Search(p Page, q string, res discover.Results) {
 						for _, u := range res.People {
 							<li>
 								<span class={ "avatar", "avatar-sm", "c-" + u.Color } aria-hidden="true">
-									@face(u.DisplayName, u.AvatarUrl)
+									@face(u.DisplayName, u.AvatarPath)
 								</span>
 								<span>
 									<a href={ templ.SafeURL("/@" + u.Handle) }>{ u.DisplayName }</a>

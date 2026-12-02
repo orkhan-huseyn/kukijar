@@ -17,6 +17,7 @@ type Card struct {
 	At           time.Time
 	HTML         string // sanitized by the markdown package
 	Folded       bool
+	SavedAt      time.Time // set on the Saved tab
 	Social       Social
 }
 
@@ -49,10 +50,41 @@ templ PostCard(p Page, c Card) {
 				</div>
 			}
 		</div>
-		<div class="card-foot above">
-			@PostActions(p, c.Social)
-		</div>
+		if c.SavedAt.IsZero() {
+			<div class="card-foot above">
+				@PostActions(p, c.Social)
+			</div>
+		} else {
+			<div class="card-foot above saved-foot">
+				<span class="muted">{ "Saved " + savedAgo(c.SavedAt) }</span>
+				<form method="post" action={ templ.SafeURL("/p/" + c.ID + "/save") } data-unsave data-track={ c.TrackTitle }>
+					<input type="hidden" name="csrf" value={ p.CSRF }/>
+					<input type="hidden" name="next" value="/saved"/>
+					<input type="hidden" name="on" value="0"/>
+					<button class="tool-btn saved-btn" type="submit" aria-pressed="true" aria-label={ "Saved. Remove " + c.AuthorName + "’s post from saved" }>
+						@bookmark(true)
+						Saved
+					</button>
+				</form>
+			</div>
+		}
 	</article>
+}
+
+// savedAgo reads like the design: "today", "yesterday", "5 days ago", "2 weeks ago", then the date.
+func savedAgo(t time.Time) string {
+	days := int(time.Since(t).Hours() / 24)
+	switch {
+	case days < 1:
+		return "today"
+	case days < 2:
+		return "yesterday"
+	case days < 14:
+		return fmt.Sprintf("%d days ago", days)
+	case days < 60:
+		return fmt.Sprintf("%d weeks ago", days/7)
+	}
+	return "on " + t.Format("2 Jan 2006")
 }
 
 // Ago is a short relative time: "now", "5m", "2h", "3d", then the date.
@@ -83,10 +115,14 @@ func statusLabel(s string) string {
 	return "Active"
 }
 
+// MediaPrefix is the public URL of the media bucket; set at startup.
+var MediaPrefix string
+
 // face is an avatar's content: the profile photo if there is one, else initials on the user's color.
+// photo is a path in the media bucket. Avatars sit next to a visible name, so the image is decorative.
 templ face(name string, photo *string) {
 	if photo != nil && *photo != "" {
-		<img src={ *photo } alt="" loading="lazy"/>
+		<img src={ MediaPrefix + *photo } alt="" width="400" height="400" loading="lazy"/>
 	} else {
 		{ Initials(name) }
 	}

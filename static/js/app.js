@@ -105,38 +105,125 @@ document.addEventListener("keydown", (e) => {
   d.querySelector("summary").focus();
 });
 
-// Edit profile: keep the preview in step with the name and color fields.
-document.addEventListener("input", (e) => {
-  const form = e.target.closest("[data-profile-form]");
+// Edit profile: live preview of name, color and photo, plus Cancel and the unsaved-changes state.
+// Without JS the form still posts everything, photo included.
+(() => {
+  const form = document.querySelector("[data-profile-form]");
   if (!form) return;
-  const name = form.elements.display_name.value.trim().replace(/\s+/g, " ");
-  const initials = name.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
-  const avatar = form.querySelector("[data-preview-avatar]");
-  if (!avatar.querySelector("img")) avatar.textContent = initials;
-  avatar.className = "avatar avatar-sm c-" + (form.elements.color.value || "violet");
-  form.querySelector("[data-preview-name]").textContent = name || "Your name";
+  const $ = (sel) => form.querySelector(sel);
+  const avatars = form.querySelectorAll("[data-preview-avatar]");
+  const photoInput = $("[data-photo-input]");
+  const remove = $("[data-remove-photo]");
+  const help = form.querySelector("#photo-help");
+  const saved = [...avatars].map((a) => a.innerHTML); // server-rendered state, for Cancel
+  const initial = new URLSearchParams(new FormData(form)).toString();
+  const savedLabel = $("[data-upload-label]").textContent;
+  const hadPhoto = !!avatars[0].querySelector("img");
+  let objectURL = "";
+
+  const initials = (name) => name.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
+  const setHelp = (text, error) => { help.textContent = text; help.className = error ? "form-error" : "hint"; };
+
+  function render() {
+    const name = form.elements.display_name.value.trim().replace(/\s+/g, " ");
+    const color = form.elements.color.value;
+    const picked = photoInput.files[0];
+    const photo = picked ? objectURL : (hadPhoto && !(remove && remove.checked));
+    avatars.forEach((a, i) => {
+      a.className = a.className.replace(/c-\w+/, "c-" + color);
+      if (picked) a.innerHTML = `<img src="${objectURL}" alt="" width="400" height="400">`;
+      else if (photo) a.innerHTML = saved[i];
+      else a.textContent = initials(name);
+    });
+    $("[data-preview-name]").textContent = name || "Your name";
+    $("[data-color-name]").textContent = color[0].toUpperCase() + color.slice(1);
+    const colorHelp = $("[data-color-help]");
+    if (colorHelp) colorHelp.textContent = form.dataset[photo ? "helpColorOn" : "helpColor"];
+    $("[data-upload-label]").textContent = photo ? "Change photo" : savedLabel;
+
+    const dirty = form.hasAttribute("data-unsaved") || !!picked || new URLSearchParams(new FormData(form)).toString().replace(/&?photo=[^&]*/, "") !== initial.replace(/&?photo=[^&]*/, "");
+    $("[data-cancel]").hidden = !dirty;
+    $("[data-save]").disabled = !dirty || !name;
+    const status = $("[data-form-status]");
+    if (dirty) { status.textContent = "You have unsaved changes"; status.className = "muted"; }
+    else if (status.className === "muted") status.textContent = "";
+  }
+
+  photoInput.addEventListener("change", () => {
+    const file = photoInput.files[0];
+    if (objectURL) URL.revokeObjectURL(objectURL);
+    objectURL = "";
+    if (file && !/^image\/(jpeg|png|webp)$/.test(file.type)) {
+      photoInput.value = "";
+      setHelp("That file type isn’t supported. Use a JPEG, PNG or WebP image.", true);
+    } else if (file && file.size > 5 * 1024 * 1024) {
+      photoInput.value = "";
+      setHelp("That image is over 5 MB. Try a smaller one.", true);
+    } else if (file) {
+      objectURL = URL.createObjectURL(file);
+      if (remove) remove.checked = false;
+      setHelp(form.dataset.helpPhotoOn, false);
+    }
+    render();
+  });
+  if (remove) remove.addEventListener("change", () => {
+    setHelp(form.dataset[remove.checked ? "helpPhoto" : "helpPhotoOn"], false);
+    render();
+  });
+  form.addEventListener("input", (e) => { if (e.target !== photoInput) render(); });
+  form.addEventListener("reset", () => setTimeout(() => {
+    if (objectURL) URL.revokeObjectURL(objectURL);
+    objectURL = "";
+    setHelp(form.dataset[hadPhoto ? "helpPhotoOn" : "helpPhoto"], false);
+    render();
+  }));
+  render();
+})();
+
+// Saved tab: unsaving leaves "Removed from saved · Undo" until the next page load.
+document.addEventListener("submit", async (e) => {
+  const form = e.target.closest("form[data-unsave]");
+  if (!form) return;
+  e.preventDefault();
+  const card = form.closest("article");
+  const csrf = JSON.parse(document.body.getAttribute("hx-headers") || "{}")["X-CSRF-Token"];
+  const send = (on) => {
+    const body = new URLSearchParams(new FormData(form));
+    body.set("on", on);
+    // HX-Request gets a 200 partial on success; a sign-in redirect or CSRF error counts as failure.
+    return fetch(form.action, { method: "POST", body, headers: { "X-CSRF-Token": csrf, "HX-Request": "true" }, redirect: "manual" })
+      .then((res) => { if (!res.ok) throw new Error(res.status); });
+  };
+  try { await send("0"); } catch { return form.submit(); }
+  const row = document.createElement("div");
+  row.className = "removed-row";
+  row.setAttribute("role", "status");
+  const text = document.createElement("span");
+  text.textContent = "Removed from saved: " + form.dataset.track;
+  const undo = document.createElement("button");
+  undo.type = "button";
+  undo.className = "link-btn";
+  undo.textContent = "Undo";
+  undo.addEventListener("click", async () => {
+    try { await send("1"); } catch { text.textContent = "Couldn’t undo. Reload and save it again."; return; }
+    row.remove();
+    card.hidden = false;
+    card.querySelector("button[aria-pressed]").focus();
+  });
+  row.append(text, undo);
+  card.hidden = true;
+  card.after(row);
+  undo.focus();
 });
 
-// Profile photo: upload as soon as a file is picked, then reload to show it everywhere.
-document.addEventListener("change", async (e) => {
-  const input = e.target.closest("[data-photo-input]");
-  const file = input && input.files[0];
-  if (!file) return;
-  const help = document.getElementById("photo-help");
-  const fail = (msg) => { help.textContent = msg; help.classList.add("form-error"); input.value = ""; };
-  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return fail("That file type isn’t supported. Use a JPEG, PNG or WebP image.");
-  if (file.size > 5 * 1024 * 1024) return fail("That image is over 5 MB. Try a smaller one.");
-  help.classList.remove("form-error");
-  help.textContent = "Uploading…";
-  const body = new FormData();
-  body.append("photo", file);
-  const csrf = JSON.parse(document.body.getAttribute("hx-headers") || "{}")["X-CSRF-Token"];
-  try {
-    const res = await fetch("/settings/photo", { method: "POST", body, headers: { "X-CSRF-Token": csrf } });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) return fail(data.error || "Upload failed. Try again.");
-    location.assign("/settings?saved=1");
-  } catch {
-    fail("Upload failed. Check your connection and try again.");
-  }
+// Welcome: Shuffle picks another color at random. Hidden without JS.
+document.querySelectorAll("[data-shuffle]").forEach((b) => (b.hidden = false));
+document.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-shuffle]");
+  if (!button) return;
+  const others = [...button.closest("fieldset").querySelectorAll('input[name="color"]:not(:checked)')];
+  const pick = others[Math.floor(Math.random() * others.length)];
+  pick.checked = true;
+  pick.dispatchEvent(new Event("input", { bubbles: true }));
 });
+

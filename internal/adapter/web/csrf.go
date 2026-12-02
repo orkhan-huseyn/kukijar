@@ -11,7 +11,10 @@ import (
 	"time"
 )
 
-const cookieCSRF = "kk_csrf"
+const (
+	cookieCSRF = "kk_csrf"
+	maxBody    = 6 << 20
+)
 
 type csrfKey struct{}
 
@@ -31,6 +34,8 @@ func (s *Server) csrf(next http.Handler) http.Handler {
 		safe := r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions
 		bearer, _ := r.Context().Value(bearerKey{}).(bool)
 		if !safe && !bearer && !strings.HasPrefix(r.URL.Path, "/internal/") {
+			// Reading the form token parses the whole body, so cap it first: the largest body is a 5 MB photo.
+			r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 			got := r.Header.Get("X-CSRF-Token")
 			if got == "" {
 				got = r.PostFormValue("csrf")

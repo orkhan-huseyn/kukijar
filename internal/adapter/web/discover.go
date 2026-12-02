@@ -53,7 +53,8 @@ func (s *Server) exploreList(w http.ResponseWriter, r *http.Request, topic *disc
 		ep.MyID = me.ID
 	}
 	p := s.page(r, title, "explore")
-	p.Canonical = s.cfg.AppURL + base
+	p.Canonical = s.cfg.AppURL + r.URL.Path // "/" when this is the signed-out home
+	p.Description = "Follow what people learn, not everything they post."
 	if topic != nil {
 		p.Description = "People learning " + topic.Name + " in public on kukilog."
 	}

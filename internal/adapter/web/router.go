@@ -105,11 +105,11 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		if userFrom(r.Context()) != nil {
 			s.feedPage(w, r)
 		} else {
-			s.latestPage(w, r)
+			s.exploreList(w, r, nil, "/explore", "kukilog · follow what people learn")
 		}
 		return
 	}
-	s.render(w, r, http.StatusOK, templates.Home(s.page(r, "kukilog", "feed"), nil, ""))
+	s.render(w, r, http.StatusOK, templates.Home(s.page(r, "kukilog", "feed")))
 }
 
 func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
@@ -125,7 +125,7 @@ func (s *Server) serverError(w http.ResponseWriter, r *http.Request) {
 func (s *Server) page(r *http.Request, title, active string) templates.Page {
 	p := templates.Page{Title: title, Active: active, CSRF: csrfFrom(r.Context())}
 	if u := userFrom(r.Context()); u != nil {
-		p.Viewer = &templates.Viewer{Handle: u.Handle, Name: u.DisplayName, Color: u.Color, Photo: u.AvatarUrl}
+		p.Viewer = &templates.Viewer{Handle: u.Handle, Name: u.DisplayName, Color: u.Color, Photo: u.AvatarPath}
 	}
 	return p
 }

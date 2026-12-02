@@ -23,7 +23,7 @@ templ Profile(p Page, pr ProfilePage) {
 	@Layout(p) {
 		<section class="profile-head">
 			<span class={ "avatar", "avatar-profile", "c-" + pr.User.Color } aria-hidden="true">
-				@face(pr.User.DisplayName, pr.User.AvatarUrl)
+				@face(pr.User.DisplayName, pr.User.AvatarPath)
 			</span>
 			<div class="profile-info">
 				<h1>{ pr.User.DisplayName }</h1>
@@ -40,7 +40,7 @@ templ Profile(p Page, pr ProfilePage) {
 			</div>
 			if pr.IsMe {
 				<div class="me-actions">
-					<a class="btn btn-outline" href="/settings">
+					<a class="btn btn-outline" href="/settings/profile">
 						<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4Z"></path><path d="m13.5 6.5 4 4"></path></svg>
 						Edit profile
 					</a>
@@ -51,9 +51,9 @@ templ Profile(p Page, pr ProfilePage) {
 		</section>
 		if pr.IsMe {
 			<nav class="profile-tabs" aria-label="Your profile">
-				<div class="profile-tabs-links">
-					<a href={ templ.SafeURL("/@" + pr.User.Handle) } aria-current={ ariaCurrent(pr.Tab == "") }>Tracks</a>
-					<a href={ templ.SafeURL("/@" + pr.User.Handle + "?tab=saved") } aria-current={ ariaCurrent(pr.Tab == "saved") }>
+				<div class="profile-tabs-links" role="tablist">
+					<a role="tab" href={ templ.SafeURL("/@" + pr.User.Handle) } aria-selected={ boolString(pr.Tab == "") } aria-current={ ariaCurrent(pr.Tab == "") }>Tracks</a>
+					<a role="tab" href="/saved" aria-selected={ boolString(pr.Tab == "saved") } aria-current={ ariaCurrent(pr.Tab == "saved") }>
 						Saved
 						<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
 					</a>
@@ -74,10 +74,10 @@ templ Profile(p Page, pr ProfilePage) {
 			</div>
 		}
 		if pr.Tab == "saved" {
-			<section class="stack-list saved-list" aria-label="Saved posts">
+			<section class="stack-list saved-list" role="tabpanel" aria-label="Saved posts">
 				if len(pr.Saved) == 0 {
 					<div class="empty">
-						<strong>Nothing saved yet</strong>
+						<strong>Nothing saved yet.</strong>
 						<p>Press Save on any post and it will wait for you here.</p>
 					</div>
 				}
@@ -85,7 +85,7 @@ templ Profile(p Page, pr ProfilePage) {
 					@PostCard(p, c)
 				}
 				if pr.Next != "" {
-					<a class="btn older" href={ templ.SafeURL("/@" + pr.User.Handle + "?tab=saved&cursor=" + pr.Next) }>Older</a>
+					<a class="btn older" href={ templ.SafeURL("/saved?cursor=" + pr.Next) }>Older</a>
 				}
 			</section>
 		} else {
@@ -95,7 +95,7 @@ templ Profile(p Page, pr ProfilePage) {
 }
 
 templ profileTracks(p Page, pr ProfilePage) {
-	<section class="profile-tracks" aria-label="Tracks">
+	<section class="profile-tracks" role="tabpanel" aria-label="Tracks">
 		if len(pr.Tracks) == 0 {
 			<p class="empty">
 				if pr.IsMe && pr.User.CanPost {
@@ -149,4 +149,11 @@ func firstTopic(topics string) string {
 		return t
 	}
 	return "No topic"
+}
+
+func boolString(b bool) string {
+	if b {
+		return "true"
+	}
+	return "false"
 }

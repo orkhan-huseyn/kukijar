@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
@@ -71,7 +72,8 @@ func TestUpdateProfile(t *testing.T) {
 	}
 	s.Onboard(ctx, a, OnboardInput{Handle: "amira", DisplayName: "Amira", Color: "violet"})
 	for _, in := range []ProfileInput{{DisplayName: "  ", Color: "teal"}, {DisplayName: "A", Color: "red"},
-		{DisplayName: "A", Color: "teal", Bio: string(make([]rune, 161))}} {
+		{DisplayName: "A", Color: "teal", Bio: string(make([]rune, 161))},
+		{DisplayName: "A\u0000b", Color: "teal"}, {DisplayName: strings.Repeat("a", 51), Color: "teal"}} {
 		var ve *apperr.ValidationError
 		if _, err := s.UpdateProfile(ctx, a, in); !errors.As(err, &ve) {
 			t.Errorf("%+v: want validation error, got %v", in, err)

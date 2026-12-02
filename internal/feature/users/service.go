@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -127,8 +128,10 @@ func (s *Service) UpdateProfile(ctx context.Context, actor *auth.Actor, in Profi
 	name := strings.Join(strings.Fields(in.DisplayName), " ")
 	bio := strings.TrimSpace(in.Bio)
 	switch {
-	case name == "" || utf8.RuneCountInString(name) > 50:
-		return nil, apperr.Invalid("display_name", "Enter a name up to 50 characters. It can be your real name or what people call you.")
+	case name == "":
+		return nil, apperr.Invalid("display_name", "Enter a name. It can be your real name or what people call you.")
+	case utf8.RuneCountInString(name) > 50 || strings.IndexFunc(name, unicode.IsControl) >= 0:
+		return nil, apperr.Invalid("display_name", "Use up to 50 characters, without special control characters.")
 	case utf8.RuneCountInString(bio) > 160:
 		return nil, apperr.Invalid("bio", "Keep your bio under 160 characters")
 	case !slices.Contains(Colors, in.Color):
@@ -141,14 +144,16 @@ func (s *Service) UpdateProfile(ctx context.Context, actor *auth.Actor, in Profi
 	return &u, err
 }
 
-// SetAvatar points the actor's profile at a stored photo, or back to initials when url is nil.
-func (s *Service) SetAvatar(ctx context.Context, actor *auth.Actor, url *string) error {
+// SetAvatar points the actor's profile at a photo in the media bucket, or back to initials when path
+// is nil. It returns the previous path so the caller can delete that file.
+func (s *Service) SetAvatar(ctx context.Context, actor *auth.Actor, path *string) (previous *string, err error) {
 	if actor == nil {
-		return apperr.ErrForbidden
+		return nil, apperr.ErrForbidden
 	}
-	n, err := s.q.SetAvatar(ctx, SetAvatarParams{ID: actor.UserID, AvatarUrl: url})
-	if err == nil && n == 0 {
-		return apperr.ErrNotFound
+	u, err := s.Get(ctx, actor.UserID)
+	if err != nil {
+		return nil, err
 	}
-	return err
+	err = s.q.SetAvatar(ctx, SetAvatarParams{ID: actor.UserID, AvatarPath: path})
+	return u.AvatarPath, err
 }

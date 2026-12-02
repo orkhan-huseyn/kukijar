@@ -10,7 +10,7 @@ WITH learners AS (
     GROUP BY tt.topic_id
 ), ranked AS (
     SELECT t.id, t.slug, t.title, t.status, t.created_at, t.owner_id,
-           u.handle, u.display_name, u.color, u.avatar_url,
+           u.handle, u.display_name, u.color, u.avatar_path,
            array(SELECT DISTINCT floor(extract(epoch FROM now() - p.created_at) / 604800)::int
                  FROM posts p WHERE p.track_id = t.id AND p.created_at > now() - interval '12 weeks')::int[] AS weeks,
            (SELECT count(*) FROM saves s JOIN posts p ON p.id = s.post_id
@@ -30,7 +30,7 @@ WITH learners AS (
           SELECT 1 FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
           WHERE tt.track_id = t.id AND tp.slug = sqlc.arg(topic)::text))
 )
-SELECT r.id, r.slug, r.title, r.status, r.created_at, r.owner_id, r.handle, r.display_name, r.color, r.avatar_url,
+SELECT r.id, r.slug, r.title, r.status, r.created_at, r.owner_id, r.handle, r.display_name, r.color, r.avatar_path,
        r.weeks, r.saves, r.network, r.following,
        coalesce(tp.slug, '')::text AS topic_slug, coalesce(tp.name, '')::text AS topic_name,
        coalesce(l.n - 1, 0)::int AS others
@@ -54,7 +54,7 @@ LIMIT sqlc.arg(lim);
 SELECT * FROM topics WHERE slug = $1;
 
 -- name: SearchTracks :many
-SELECT t.slug, t.title, t.status, u.handle, u.display_name, u.color, u.avatar_url
+SELECT t.slug, t.title, t.status, u.handle, u.display_name, u.color, u.avatar_path
 FROM tracks t JOIN users u ON u.id = t.owner_id
 WHERE NOT u.probation AND strpos(lower(t.title), lower(sqlc.arg(q)::text)) > 0
 ORDER BY strpos(lower(t.title), lower(sqlc.arg(q)::text)), t.created_at DESC
@@ -68,7 +68,7 @@ LIMIT sqlc.arg(lim);
 
 -- name: SearchPeople :many
 -- People are findable by name even on probation; only their tracks stay off Explore.
-SELECT handle, display_name, color, avatar_url FROM users
+SELECT handle, display_name, color, avatar_path FROM users
 WHERE strpos(lower(display_name), lower(sqlc.arg(q)::text)) > 0 OR strpos(lower(handle::text), lower(sqlc.arg(q)::text)) > 0
 ORDER BY display_name
 LIMIT sqlc.arg(lim);

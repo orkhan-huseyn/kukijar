@@ -37,7 +37,7 @@ func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (Inv
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (id, handle, display_name, color)
 VALUES ($1, $2, $3, $4)
-RETURNING id, handle, display_name, bio, color, invited_by, trust, can_post, probation, invites_left, is_moderator, created_at, avatar_url
+RETURNING id, handle, display_name, bio, color, invited_by, trust, can_post, probation, invites_left, is_moderator, created_at, avatar_path, profile_updated_at
 `
 
 type CreateUserParams struct {
@@ -68,13 +68,14 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.InvitesLeft,
 		&i.IsModerator,
 		&i.CreatedAt,
-		&i.AvatarUrl,
+		&i.AvatarPath,
+		&i.ProfileUpdatedAt,
 	)
 	return i, err
 }
 
 const getInvite = `-- name: GetInvite :one
-SELECT invites.code, invites.created_by, invites.note, invites.used_by, invites.created_at, invites.expires_at, invites.used_at, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_url
+SELECT invites.code, invites.created_by, invites.note, invites.used_by, invites.created_at, invites.expires_at, invites.used_at, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at
 FROM invites JOIN users ON users.id = invites.created_by
 WHERE invites.code = $1
 `
@@ -107,13 +108,14 @@ func (q *Queries) GetInvite(ctx context.Context, code string) (GetInviteRow, err
 		&i.User.InvitesLeft,
 		&i.User.IsModerator,
 		&i.User.CreatedAt,
-		&i.User.AvatarUrl,
+		&i.User.AvatarPath,
+		&i.User.ProfileUpdatedAt,
 	)
 	return i, err
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, handle, display_name, bio, color, invited_by, trust, can_post, probation, invites_left, is_moderator, created_at, avatar_url FROM users WHERE id = $1
+SELECT id, handle, display_name, bio, color, invited_by, trust, can_post, probation, invites_left, is_moderator, created_at, avatar_path, profile_updated_at FROM users WHERE id = $1
 `
 
 func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
@@ -132,13 +134,14 @@ func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
 		&i.InvitesLeft,
 		&i.IsModerator,
 		&i.CreatedAt,
-		&i.AvatarUrl,
+		&i.AvatarPath,
+		&i.ProfileUpdatedAt,
 	)
 	return i, err
 }
 
 const getUserByHandle = `-- name: GetUserByHandle :one
-SELECT id, handle, display_name, bio, color, invited_by, trust, can_post, probation, invites_left, is_moderator, created_at, avatar_url FROM users WHERE handle = $1
+SELECT id, handle, display_name, bio, color, invited_by, trust, can_post, probation, invites_left, is_moderator, created_at, avatar_path, profile_updated_at FROM users WHERE handle = $1
 `
 
 func (q *Queries) GetUserByHandle(ctx context.Context, handle string) (User, error) {
@@ -157,7 +160,8 @@ func (q *Queries) GetUserByHandle(ctx context.Context, handle string) (User, err
 		&i.InvitesLeft,
 		&i.IsModerator,
 		&i.CreatedAt,
-		&i.AvatarUrl,
+		&i.AvatarPath,
+		&i.ProfileUpdatedAt,
 	)
 	return i, err
 }
@@ -181,21 +185,18 @@ func (q *Queries) LockInvite(ctx context.Context, code string) (Invite, error) {
 	return i, err
 }
 
-const setAvatar = `-- name: SetAvatar :execrows
-UPDATE users SET avatar_url = $2 WHERE id = $1
+const setAvatar = `-- name: SetAvatar :exec
+UPDATE users SET avatar_path = $2, profile_updated_at = now() WHERE id = $1
 `
 
 type SetAvatarParams struct {
-	ID        string
-	AvatarUrl *string
+	ID         string
+	AvatarPath *string
 }
 
-func (q *Queries) SetAvatar(ctx context.Context, arg SetAvatarParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setAvatar, arg.ID, arg.AvatarUrl)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) SetAvatar(ctx context.Context, arg SetAvatarParams) error {
+	_, err := q.db.Exec(ctx, setAvatar, arg.ID, arg.AvatarPath)
+	return err
 }
 
 const setCanPost = `-- name: SetCanPost :exec
@@ -226,7 +227,7 @@ func (q *Queries) SpendInvite(ctx context.Context, id string) (int64, error) {
 }
 
 const updateProfile = `-- name: UpdateProfile :one
-UPDATE users SET display_name = $2, bio = $3, color = $4 WHERE id = $1 RETURNING id, handle, display_name, bio, color, invited_by, trust, can_post, probation, invites_left, is_moderator, created_at, avatar_url
+UPDATE users SET display_name = $2, bio = $3, color = $4, profile_updated_at = now() WHERE id = $1 RETURNING id, handle, display_name, bio, color, invited_by, trust, can_post, probation, invites_left, is_moderator, created_at, avatar_path, profile_updated_at
 `
 
 type UpdateProfileParams struct {
@@ -257,7 +258,8 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (U
 		&i.InvitesLeft,
 		&i.IsModerator,
 		&i.CreatedAt,
-		&i.AvatarUrl,
+		&i.AvatarPath,
+		&i.ProfileUpdatedAt,
 	)
 	return i, err
 }

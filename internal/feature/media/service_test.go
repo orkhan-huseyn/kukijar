@@ -25,6 +25,11 @@ func (f fakeStore) Put(_ context.Context, path, _ string, body io.Reader) (strin
 	return "https://cdn/" + path, nil
 }
 
+func (f fakeStore) Delete(_ context.Context, path string) error {
+	delete(f, path)
+	return nil
+}
+
 func pngBytes(w, h int) []byte {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	img.Set(0, 0, color.RGBA{255, 0, 0, 255})
@@ -106,37 +111,50 @@ func TestAvatar(t *testing.T) {
 	}
 	var buf bytes.Buffer
 	png.Encode(&buf, wide)
-	url, err := s.Avatar(ctx, a, &buf)
-	if err != nil || !strings.HasPrefix(url, "https://cdn/avatars/"+a.UserID+"/") {
-		t.Fatalf("avatar: %q %v", url, err)
+	first, err := s.Avatar(ctx, a, &buf)
+	if err != nil || !strings.HasPrefix(first, "avatars/"+a.UserID+"/") || !strings.HasSuffix(first, ".jpg") {
+		t.Fatalf("avatar: %q %v", first, err)
 	}
-	got, err := jpeg.Decode(bytes.NewReader(store[strings.TrimPrefix(url, "https://cdn/")]))
-	if err != nil || got.Bounds().Dx() != 256 || got.Bounds().Dy() != 256 {
+	got, err := jpeg.Decode(bytes.NewReader(store[first]))
+	if err != nil || got.Bounds().Dx() != 400 || got.Bounds().Dy() != 400 {
 		t.Fatalf("stored: %v %v", got.Bounds(), err)
 	}
-	if r, _, b, _ := got.At(2, 128).RGBA(); r > b {
+	if r, _, b, _ := got.At(2, 200).RGBA(); r > b {
 		t.Errorf("crop not centered: left edge is red")
 	}
-	if u, _ := us.Get(ctx, a.UserID); u.AvatarUrl == nil || *u.AvatarUrl != url {
+	if u, _ := us.Get(ctx, a.UserID); u.AvatarPath == nil || *u.AvatarPath != first {
 		t.Fatalf("profile not updated: %+v", u)
 	}
 
-	if _, err := s.Avatar(ctx, a, bytes.NewReader(jpegWithEXIF())); err != nil {
+	second, err := s.Avatar(ctx, a, bytes.NewReader(jpegWithEXIF()))
+	if err != nil {
 		t.Fatalf("jpeg: %v", err)
 	}
-	for path, b := range store {
-		if bytes.Contains(b, []byte("GPSDATA")) {
-			t.Errorf("%s kept EXIF", path)
-		}
+	if _, ok := store[first]; ok {
+		t.Errorf("old photo not deleted")
+	}
+	if bytes.Contains(store[second], []byte("GPSDATA")) {
+		t.Errorf("kept EXIF")
 	}
 	var ve *apperr.ValidationError
-	if _, err := s.Avatar(ctx, a, strings.NewReader("GIF89a not really")); !errors.As(err, &ve) {
-		t.Errorf("gif accepted: %v", err)
+	for name, data := range map[string][]byte{"gif": []byte("GIF89a not really"), "pdf": []byte("%PDF-1.4 renamed.jpg"), "huge": pngBytes(4097, 10)} {
+		if _, err := s.Avatar(ctx, a, bytes.NewReader(data)); !errors.As(err, &ve) {
+			t.Errorf("%s accepted: %v", name, err)
+		}
 	}
-	if err := us.SetAvatar(ctx, a, nil); err != nil {
+	if _, err := s.Avatar(ctx, a, bytes.NewReader(make([]byte, MaxBytes+1))); !errors.As(err, &ve) {
+		t.Errorf("6 MB accepted: %v", err)
+	}
+
+	if err := s.RemoveAvatar(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	if u, _ := us.Get(ctx, a.UserID); u.AvatarUrl != nil {
-		t.Errorf("remove: %+v", u.AvatarUrl)
+	if u, _ := us.Get(ctx, a.UserID); u.AvatarPath != nil || len(store) != 0 {
+		t.Errorf("remove: %+v, store %d files", u.AvatarPath, len(store))
+	}
+
+	pool.Exec(ctx, "INSERT INTO avatar_uploads (user_id) SELECT $1 FROM generate_series(1, 8)", a.UserID) // 10 today
+	if _, err := s.Avatar(ctx, a, bytes.NewReader(pngBytes(2, 2))); !errors.As(err, &ve) {
+		t.Errorf("11th photo today accepted: %v", err)
 	}
 }

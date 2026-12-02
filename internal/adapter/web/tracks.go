@@ -27,13 +27,14 @@ func (s *Server) people(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(parts) == 1 {
-		s.profile(w, r, parts[0][1:])
+		s.profile(w, r, parts[0][1:], false)
 		return
 	}
 	s.trackPage(w, r, parts[0][1:], parts[1])
 }
 
-func (s *Server) profile(w http.ResponseWriter, r *http.Request, handle string) {
+// profile renders /@handle; saved shows the viewer's own Saved tab (/saved).
+func (s *Server) profile(w http.ResponseWriter, r *http.Request, handle string, saved bool) {
 	u, err := s.users.ByHandle(r.Context(), handle)
 	if err != nil {
 		s.fail(w, r, err)
@@ -60,7 +61,7 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, handle string) 
 	active := ""
 	if pr.IsMe {
 		active = "me"
-		if r.URL.Query().Get("tab") == "saved" {
+		if saved {
 			active, pr.Tab = "saved", "saved"
 			items, next, err := s.feed.Saved(r.Context(), auth.ActorFrom(r.Context()), r.URL.Query().Get("cursor"))
 			if err != nil {
@@ -122,7 +123,7 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, handle, slug 
 
 func cardView(c posts.Card, trackTitle, trackURL string) templates.Card {
 	return templates.Card{ID: c.Post.ID, AuthorName: c.Author.DisplayName, AuthorHandle: c.Author.Handle,
-		AuthorColor: c.Author.Color, AuthorPhoto: c.Author.AvatarUrl, TrackTitle: trackTitle, TrackURL: trackURL, At: c.Post.CreatedAt, HTML: c.FirstHTML, Folded: c.Post.Folded}
+		AuthorColor: c.Author.Color, AuthorPhoto: c.Author.AvatarPath, TrackTitle: trackTitle, TrackURL: trackURL, At: c.Post.CreatedAt, HTML: c.FirstHTML, Folded: c.Post.Folded}
 }
 
 func (s *Server) newTrackForm(w http.ResponseWriter, r *http.Request) {

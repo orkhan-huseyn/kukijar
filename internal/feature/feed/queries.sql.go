@@ -11,7 +11,7 @@ import (
 )
 
 const feed = `-- name: Feed :many
-SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_url, t.title AS track_title, t.slug AS track_slug, c.body_html
+SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, t.title AS track_title, t.slug AS track_slug, c.body_html
 FROM posts
 JOIN users ON users.id = posts.author_id
 JOIN tracks t ON t.id = posts.track_id
@@ -75,77 +75,8 @@ func (q *Queries) Feed(ctx context.Context, arg FeedParams) ([]FeedRow, error) {
 			&i.User.InvitesLeft,
 			&i.User.IsModerator,
 			&i.User.CreatedAt,
-			&i.User.AvatarUrl,
-			&i.TrackTitle,
-			&i.TrackSlug,
-			&i.BodyHtml,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const latest = `-- name: Latest :many
-SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_url, t.title AS track_title, t.slug AS track_slug, c.body_html
-FROM posts
-JOIN users ON users.id = posts.author_id
-JOIN tracks t ON t.id = posts.track_id
-JOIN chunks c ON c.post_id = posts.id AND c.position = 1
-WHERE NOT users.probation
-  AND (posts.created_at, posts.id) < ($1::timestamptz, $2::text)
-ORDER BY posts.created_at DESC, posts.id DESC
-LIMIT $3
-`
-
-type LatestParams struct {
-	BeforeAt time.Time
-	BeforeID string
-	Lim      int32
-}
-
-type LatestRow struct {
-	Post       Post
-	User       User
-	TrackTitle string
-	TrackSlug  string
-	BodyHtml   string
-}
-
-// Everyone's newest posts for signed-out readers. Authors on probation only reach their followers.
-func (q *Queries) Latest(ctx context.Context, arg LatestParams) ([]LatestRow, error) {
-	rows, err := q.db.Query(ctx, latest, arg.BeforeAt, arg.BeforeID, arg.Lim)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []LatestRow
-	for rows.Next() {
-		var i LatestRow
-		if err := rows.Scan(
-			&i.Post.ID,
-			&i.Post.AuthorID,
-			&i.Post.TrackID,
-			&i.Post.CreatedAt,
-			&i.Post.UpdatedAt,
-			&i.Post.Folded,
-			&i.User.ID,
-			&i.User.Handle,
-			&i.User.DisplayName,
-			&i.User.Bio,
-			&i.User.Color,
-			&i.User.InvitedBy,
-			&i.User.Trust,
-			&i.User.CanPost,
-			&i.User.Probation,
-			&i.User.InvitesLeft,
-			&i.User.IsModerator,
-			&i.User.CreatedAt,
-			&i.User.AvatarUrl,
+			&i.User.AvatarPath,
+			&i.User.ProfileUpdatedAt,
 			&i.TrackTitle,
 			&i.TrackSlug,
 			&i.BodyHtml,
@@ -161,7 +92,7 @@ func (q *Queries) Latest(ctx context.Context, arg LatestParams) ([]LatestRow, er
 }
 
 const saved = `-- name: Saved :many
-SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_url, t.title AS track_title, t.slug AS track_slug, c.body_html, s.created_at AS saved_at
+SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, t.title AS track_title, t.slug AS track_slug, c.body_html, s.created_at AS saved_at
 FROM saves s
 JOIN posts ON posts.id = s.post_id
 JOIN users ON users.id = posts.author_id
@@ -223,7 +154,8 @@ func (q *Queries) Saved(ctx context.Context, arg SavedParams) ([]SavedRow, error
 			&i.User.InvitesLeft,
 			&i.User.IsModerator,
 			&i.User.CreatedAt,
-			&i.User.AvatarUrl,
+			&i.User.AvatarPath,
+			&i.User.ProfileUpdatedAt,
 			&i.TrackTitle,
 			&i.TrackSlug,
 			&i.BodyHtml,

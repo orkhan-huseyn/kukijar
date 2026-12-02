@@ -59,10 +59,6 @@ func TestFeed(t *testing.T) {
 	if items, _, _ := s.Page(ctx, reader, aInf.ID, ""); len(items) != 1 || items[0].Post.ID != inf {
 		t.Fatalf("track filter: %+v", items)
 	}
-	pool.Exec(ctx, "UPDATE users SET probation = true WHERE id = $1", a.UserID)
-	if items, _, _ := s.Latest(ctx, ""); len(items) != 1 || items[0].Post.ID != math {
-		t.Fatalf("latest should skip probation authors: %+v", items)
-	}
 
 	pool.Exec(ctx, "INSERT INTO saves (user_id, post_id) VALUES ($1, $2)", reader.UserID, inf)
 	if items, _, _ := s.Saved(ctx, reader, ""); len(items) != 1 || items[0].Post.ID != inf {

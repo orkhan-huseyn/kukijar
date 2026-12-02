@@ -8,7 +8,9 @@ type ProfileForm struct {
 	Bio         string
 	Color       string
 	Colors      []string
-	Photo       *string // nil: initials on Color
+	Photo       *string // path in the media bucket; nil = initials on Color
+	Host        string  // APP_URL's host, for the profile link
+	Provider    string  // how the viewer signed in: github, google or email
 	Saved       bool    // just saved: show the confirmation
 	Errors      map[string]string
 }
@@ -17,6 +19,14 @@ func hasPhoto(p *string) bool { return p != nil && *p != "" }
 
 func colorName(c string) string { return strings.ToUpper(c[:1]) + c[1:] }
 
+const (
+	photoHelp   = "JPEG, PNG or WebP, up to 5 MB. We crop it to a square. Without a photo, your initials are shown on your color."
+	photoHelpOn = "Shown on your profile, posts and in the top bar."
+	colorHelp   = "Used for your initials avatar, your share cards and the dot next to your tracks."
+	colorHelpOn = "Used for your share cards and the dot next to your tracks. Your photo replaces the initials."
+)
+
+// EditProfile is one form so it works without JS; app.js adds the live preview, Cancel and the dirty state.
 templ EditProfile(p Page, f ProfileForm) {
 	@Layout(p) {
 		<div class="settings">
@@ -27,9 +37,22 @@ templ EditProfile(p Page, f ProfileForm) {
 				</div>
 				<a class="quiet-link" href={ templ.SafeURL("/@" + f.Handle) }>View your profile</a>
 			</div>
-			<div class="settings-card">
+			<form
+				class="settings-card"
+				method="post"
+				action="/settings/profile"
+				enctype="multipart/form-data"
+				novalidate
+				data-profile-form
+				data-unsaved?={ len(f.Errors) > 0 }
+				data-help-photo={ photoHelp }
+				data-help-photo-on={ photoHelpOn }
+				data-help-color={ colorHelp }
+				data-help-color-on={ colorHelpOn }
+			>
+				<input type="hidden" name="csrf" value={ p.CSRF }/>
 				<section class="settings-photo" aria-labelledby="photo-h">
-					<span class={ "avatar", "avatar-profile", "c-" + f.Color } aria-hidden="true">
+					<span class={ "avatar", "avatar-profile", "c-" + f.Color } aria-hidden="true" data-preview-avatar>
 						@face(f.DisplayName, f.Photo)
 					</span>
 					<div class="settings-photo-main">
@@ -37,122 +60,129 @@ templ EditProfile(p Page, f ProfileForm) {
 						<div class="photo-actions">
 							<label class="btn btn-outline upl">
 								<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"></path></svg>
-								if hasPhoto(f.Photo) {
-									Change photo
-								} else {
-									Upload photo
-								}
-								<input class="sr-only" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-help" data-photo-input/>
+								<span data-upload-label>
+									if hasPhoto(f.Photo) {
+										Change photo
+									} else {
+										Upload photo
+									}
+								</span>
+								<input class="sr-only" type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-help" data-photo-input/>
 							</label>
 							if hasPhoto(f.Photo) {
-								<form method="post" action="/settings/photo/remove">
-									<input type="hidden" name="csrf" value={ p.CSRF }/>
-									<button class="link-btn" type="submit">Remove photo</button>
-								</form>
+								<label class="remove-photo">
+									<input type="checkbox" name="remove_photo" value="1" data-remove-photo/>
+									Remove photo
+								</label>
 							}
 						</div>
-						<span class="hint" id="photo-help" role="status" aria-live="polite">
-							if hasPhoto(f.Photo) {
-								Shown on your profile, posts and in the top bar.
-							} else {
-								JPEG, PNG or WebP, up to 5 MB. We crop it to a square. Without a photo, your initials are shown on your color.
-							}
-						</span>
+						if f.Errors["photo"] != "" {
+							<span class="form-error" id="photo-help" role="status" aria-live="polite">{ f.Errors["photo"] }</span>
+						} else if hasPhoto(f.Photo) {
+							<span class="hint" id="photo-help" role="status" aria-live="polite">{ photoHelpOn }</span>
+						} else {
+							<span class="hint" id="photo-help" role="status" aria-live="polite">{ photoHelp }</span>
+						}
 					</div>
 				</section>
-				<form method="post" action="/settings" novalidate data-profile-form>
-					<input type="hidden" name="csrf" value={ p.CSRF }/>
-					<div class="settings-body">
-						<div class="field">
-							<label for="display_name">Display name</label>
-							<input
-								class="input"
-								id="display_name"
-								name="display_name"
-								autocomplete="name"
-								maxlength="50"
-								value={ f.DisplayName }
-								aria-describedby="name-help"
-								if f.Errors["display_name"] != "" {
-									aria-invalid="true"
-								}
-							/>
+				<div class="settings-body">
+					<div class="field">
+						<label for="display_name">Display name</label>
+						<input
+							class="input"
+							id="display_name"
+							name="display_name"
+							autocomplete="name"
+							maxlength="50"
+							required
+							value={ f.DisplayName }
+							aria-describedby="name-help"
 							if f.Errors["display_name"] != "" {
-								<span class="form-error" id="name-help">{ f.Errors["display_name"] }</span>
-							} else {
-								<span class="hint" id="name-help">Up to 50 characters. Shown above your posts.</span>
+								aria-invalid="true"
 							}
-						</div>
-						<div class="field">
-							<label for="bio">Bio <span class="muted">(optional)</span></label>
-							<textarea
-								class="input textarea"
-								id="bio"
-								name="bio"
-								rows="3"
-								maxlength="160"
-								aria-describedby="bio-help"
-								if f.Errors["bio"] != "" {
-									aria-invalid="true"
-								}
-							>{ f.Bio }</textarea>
+						/>
+						if f.Errors["display_name"] != "" {
+							<span class="form-error" id="name-help">{ f.Errors["display_name"] }</span>
+						} else {
+							<span class="hint" id="name-help">Up to 50 characters. Shown above your posts.</span>
+						}
+					</div>
+					<div class="field">
+						<label for="bio">Bio <span class="muted">(optional)</span></label>
+						<textarea
+							class="input textarea"
+							id="bio"
+							name="bio"
+							rows="3"
+							maxlength="160"
+							aria-describedby="bio-help"
 							if f.Errors["bio"] != "" {
-								<span class="form-error" id="bio-help">{ f.Errors["bio"] }</span>
-							} else {
-								<span class="hint" id="bio-help">Up to 160 characters. What you’re learning, or where you’re coming from.</span>
+								aria-invalid="true"
 							}
+						>{ f.Bio }</textarea>
+						if f.Errors["bio"] != "" {
+							<span class="form-error" id="bio-help">{ f.Errors["bio"] }</span>
+						} else {
+							<span class="hint" id="bio-help">Up to 160 characters. What you’re learning, or where you’re coming from.</span>
+						}
+					</div>
+					<div class="field">
+						<label for="handle">Username</label>
+						<div class="input input-wrap locked">
+							<span aria-hidden="true">{ "@" }</span>
+							<input id="handle" value={ f.Handle } readonly aria-describedby="handle-help"/>
+							<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
 						</div>
-						<div class="field">
-							<label for="handle">Username</label>
-							<div class="input input-wrap locked">
-								<span aria-hidden="true">{ "@" }</span>
-								<input id="handle" value={ f.Handle } readonly aria-describedby="handle-help"/>
-								<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
-							</div>
-							<span class="hint" id="handle-help">{ "Your profile link is kukilog/@" + f.Handle + ". Usernames can’t be changed yet." }</span>
-						</div>
-						<fieldset class="field colors">
-							<legend>Your color</legend>
-							<div class="swatches">
-								for _, c := range f.Colors {
-									<label class={ "swatch", "c-" + c }>
-										<input type="radio" name="color" value={ c } checked?={ c == f.Color }/>
-										<span class="sr-only">{ colorName(c) }</span>
-									</label>
-								}
-							</div>
-							if f.Errors["color"] != "" {
-								<span class="form-error">{ f.Errors["color"] }</span>
-							} else {
-								<span class="hint">Used for your initials avatar, your share cards and the dot next to your tracks.</span>
+						<span class="hint" id="handle-help">{ "Your profile link is " + f.Host + "/@" + f.Handle + ". Usernames can’t be changed yet." }</span>
+					</div>
+					<fieldset class="field colors">
+						<legend>Your color</legend>
+						<div class="swatches">
+							for _, c := range f.Colors {
+								<label class={ "swatch", "c-" + c }>
+									<input type="radio" name="color" value={ c } checked?={ c == f.Color }/>
+									<span class="sr-only">{ colorName(c) }</span>
+								</label>
 							}
-						</fieldset>
-						<div class="field">
-							<span class="section-label">Preview</span>
-							<div class="settings-preview" aria-hidden="true">
-								<span class={ "avatar", "avatar-sm", "c-" + f.Color } data-preview-avatar>
-									@face(f.DisplayName, f.Photo)
-								</span>
-								<strong data-preview-name>{ f.DisplayName }</strong>
-								<span class="muted">{ "@" + f.Handle + " · 2h" }</span>
-							</div>
+							<span class="color-name" data-color-name>{ colorName(f.Color) }</span>
+						</div>
+						if f.Errors["color"] != "" {
+							<span class="form-error">{ f.Errors["color"] }</span>
+						} else if hasPhoto(f.Photo) {
+							<span class="hint" data-color-help>{ colorHelpOn }</span>
+						} else {
+							<span class="hint" data-color-help>{ colorHelp }</span>
+						}
+					</fieldset>
+					<div class="field settings-preview-field">
+						<span class="section-label">Preview</span>
+						<div class="settings-preview" aria-hidden="true">
+							<span class={ "avatar", "avatar-sm", "c-" + f.Color } data-preview-avatar>
+								@face(f.DisplayName, f.Photo)
+							</span>
+							<strong data-preview-name>{ f.DisplayName }</strong>
+							<span class="muted">{ "@" + f.Handle + " · 2h" }</span>
+							<span class="chip">Your track</span>
 						</div>
 					</div>
-					<div class="settings-foot">
-						<span class="success" role="status">
-							if f.Saved {
-								✓ Changes saved
-							}
-						</span>
-						<button class="btn btn-dark" type="submit">Save changes</button>
-					</div>
-				</form>
-			</div>
+				</div>
+				<div class="settings-foot">
+					<span class="success" role="status" aria-live="polite" data-form-status>
+						if f.Saved {
+							✓ Changes saved
+						}
+					</span>
+					<span class="settings-actions">
+						<button class="btn btn-quiet" type="reset" hidden data-cancel>Cancel</button>
+						<button class="btn btn-dark" type="submit" data-save>Save changes</button>
+					</span>
+				</div>
+			</form>
 			<div class="settings-signout">
-				<span class="muted">Signed in</span>
+				<span class="muted">{ providerLine(f.Provider) }</span>
 				<form method="post" action="/logout">
 					<input type="hidden" name="csrf" value={ p.CSRF }/>
-					<button class="btn" type="submit">Sign out</button>
+					<button class="btn btn-outline" type="submit">Sign out</button>
 				</form>
 			</div>
 		</div>

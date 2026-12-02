@@ -2,8 +2,8 @@ package web
 
 import (
 	"errors"
-	"io"
 	"net/http"
+	"net/url"
 
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
@@ -12,50 +12,58 @@ import (
 )
 
 func (s *Server) settingsRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /settings", s.settingsPage)
-	mux.HandleFunc("POST /settings", s.saveSettings)
-	mux.HandleFunc("POST /settings/photo", s.savePhoto)
-	mux.HandleFunc("POST /settings/photo/remove", s.removePhoto)
+	mux.HandleFunc("GET /settings/profile", s.settingsPage)
+	mux.HandleFunc("POST /settings/profile", s.saveSettings)
 }
 
-// savePhoto takes a multipart "photo" from app.js (CSRF in a header) and answers JSON.
-func (s *Server) savePhoto(w http.ResponseWriter, r *http.Request) {
-	s.uploadPart(w, r, "photo", "Sign in to add a photo", func(body io.Reader) (any, error) {
-		url, err := s.media.Avatar(r.Context(), auth.ActorFrom(r.Context()), body)
-		return map[string]string{"url": url}, err
-	})
-}
-
-func (s *Server) removePhoto(w http.ResponseWriter, r *http.Request) {
-	if !s.requireUser(w, r) {
-		return
+func (s *Server) profileForm(r *http.Request) templates.ProfileForm {
+	me := userFrom(r.Context())
+	host := s.cfg.AppURL
+	if u, err := url.Parse(s.cfg.AppURL); err == nil && u.Host != "" {
+		host = u.Host
 	}
-	if err := s.users.SetAvatar(r.Context(), auth.ActorFrom(r.Context()), nil); err != nil {
-		s.fail(w, r, err)
-		return
+	f := templates.ProfileForm{Handle: me.Handle, DisplayName: me.DisplayName, Bio: me.Bio, Color: me.Color,
+		Colors: users.Colors, Photo: me.AvatarPath, Host: host}
+	if a := auth.ActorFrom(r.Context()); a != nil {
+		f.Provider = a.Provider
 	}
-	http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
+	return f
 }
 
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	if !s.requireUser(w, r) {
 		return
 	}
-	me := userFrom(r.Context())
-	f := templates.ProfileForm{Handle: me.Handle, DisplayName: me.DisplayName, Bio: me.Bio, Color: me.Color,
-		Colors: users.Colors, Saved: r.URL.Query().Get("saved") == "1", Photo: me.AvatarUrl}
+	f := s.profileForm(r)
+	f.Saved = r.URL.Query().Get("saved") == "1"
 	s.render(w, r, http.StatusOK, templates.EditProfile(s.page(r, "Edit profile · kukilog", "me"), f))
 }
 
+// saveSettings takes the whole Edit profile form, photo included, so it works without JS.
+// The photo goes first: if it's refused, nothing else is saved and the form keeps what was typed.
 func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 	if !s.requireUser(w, r) {
 		return
 	}
-	me := userFrom(r.Context())
-	f := templates.ProfileForm{Handle: me.Handle, DisplayName: r.PostFormValue("display_name"), Bio: r.PostFormValue("bio"),
-		Color: r.PostFormValue("color"), Colors: users.Colors, Photo: me.AvatarUrl}
-	_, err := s.users.UpdateProfile(r.Context(), auth.ActorFrom(r.Context()),
-		users.ProfileInput{DisplayName: f.DisplayName, Bio: f.Bio, Color: f.Color})
+	actor := auth.ActorFrom(r.Context())
+	f := s.profileForm(r)
+	f.DisplayName, f.Bio, f.Color = r.PostFormValue("display_name"), r.PostFormValue("bio"), r.PostFormValue("color")
+
+	var err error
+	if file, _, ferr := r.FormFile("photo"); ferr == nil {
+		defer file.Close()
+		var path string
+		if path, err = s.media.Avatar(r.Context(), actor, file); err == nil {
+			f.Photo = &path
+		}
+	} else if r.PostFormValue("remove_photo") == "1" {
+		if err = s.media.RemoveAvatar(r.Context(), actor); err == nil {
+			f.Photo = nil
+		}
+	}
+	if err == nil {
+		_, err = s.users.UpdateProfile(r.Context(), actor, users.ProfileInput{DisplayName: f.DisplayName, Bio: f.Bio, Color: f.Color})
+	}
 	var ve *apperr.ValidationError
 	if errors.As(err, &ve) {
 		f.Errors = map[string]string{ve.Field: ve.Msg}
@@ -65,5 +73,5 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings/profile?saved=1", http.StatusSeeOther)
 }
