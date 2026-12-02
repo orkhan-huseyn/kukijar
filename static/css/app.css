@@ -359,6 +359,8 @@ label, legend { font-size: 14px; font-weight: 600; }
   .composer.js .add-chunk { width: 44px; height: 44px; flex: none; }
   .composer.js .composer-foot { position: fixed; left: 0; right: 0; z-index: 4; bottom: var(--kb, 0px); height: calc(28px + env(safe-area-inset-bottom));
     padding: 2px 16px env(safe-area-inset-bottom); border: 0; background: var(--bg-header); flex-wrap: nowrap; white-space: nowrap; }
+  /* iOS Safari floats translucent URL/form bars between this bar and the keyboard; keep them on a solid strip */
+  .composer.js .composer-foot::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--kb, 0px); background: var(--bg-header); }
   .composer.js .composer-foot span:first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .composer.js .composer-foot span + span { flex: none; }
 }

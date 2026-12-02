@@ -63,7 +63,7 @@ templ Feed(p Page, f FeedPage) {
 					@prompt(p, pr, false)
 				}
 			</aside>
-			<main id="feed" class="feed-main">
+			<div id="feed" class="feed-main">
 				for _, pr := range f.Prompts {
 					@prompt(p, pr, true)
 				}
@@ -79,7 +79,7 @@ templ Feed(p Page, f FeedPage) {
 				if len(f.Cards) > 0 {
 					<p class="feed-note">Newest first, only from tracks you follow.</p>
 				}
-			</main>
+			</div>
 		</div>
 	}
 }
