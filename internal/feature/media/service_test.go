@@ -80,3 +80,63 @@ func TestUpload(t *testing.T) {
 		}
 	}
 }
+
+func TestAvatar(t *testing.T) {
+	pool := dbtest.Pool(t)
+	ctx := context.Background()
+	us := users.NewService(pool)
+	store := fakeStore{}
+	s := NewService(pool, store, us)
+	a := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
+	if _, err := s.Avatar(ctx, a, bytes.NewReader(pngBytes(2, 2))); !errors.Is(err, apperr.ErrForbidden) {
+		t.Fatalf("no profile yet: %v", err)
+	}
+	us.Onboard(ctx, a, users.OnboardInput{Handle: "orkan", DisplayName: "O"}) // a reader: no posting rights needed
+
+	// 300x100, blue in the middle third, red at the sides: the square crop keeps only blue.
+	wide := image.NewRGBA(image.Rect(0, 0, 300, 100))
+	for x := range 300 {
+		for y := range 100 {
+			c := color.RGBA{255, 0, 0, 255}
+			if x >= 100 && x < 200 {
+				c = color.RGBA{0, 0, 255, 255}
+			}
+			wide.Set(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	png.Encode(&buf, wide)
+	url, err := s.Avatar(ctx, a, &buf)
+	if err != nil || !strings.HasPrefix(url, "https://cdn/avatars/"+a.UserID+"/") {
+		t.Fatalf("avatar: %q %v", url, err)
+	}
+	got, err := jpeg.Decode(bytes.NewReader(store[strings.TrimPrefix(url, "https://cdn/")]))
+	if err != nil || got.Bounds().Dx() != 256 || got.Bounds().Dy() != 256 {
+		t.Fatalf("stored: %v %v", got.Bounds(), err)
+	}
+	if r, _, b, _ := got.At(2, 128).RGBA(); r > b {
+		t.Errorf("crop not centered: left edge is red")
+	}
+	if u, _ := us.Get(ctx, a.UserID); u.AvatarUrl == nil || *u.AvatarUrl != url {
+		t.Fatalf("profile not updated: %+v", u)
+	}
+
+	if _, err := s.Avatar(ctx, a, bytes.NewReader(jpegWithEXIF())); err != nil {
+		t.Fatalf("jpeg: %v", err)
+	}
+	for path, b := range store {
+		if bytes.Contains(b, []byte("GPSDATA")) {
+			t.Errorf("%s kept EXIF", path)
+		}
+	}
+	var ve *apperr.ValidationError
+	if _, err := s.Avatar(ctx, a, strings.NewReader("GIF89a not really")); !errors.As(err, &ve) {
+		t.Errorf("gif accepted: %v", err)
+	}
+	if err := us.SetAvatar(ctx, a, nil); err != nil {
+		t.Fatal(err)
+	}
+	if u, _ := us.Get(ctx, a.UserID); u.AvatarUrl != nil {
+		t.Errorf("remove: %+v", u.AvatarUrl)
+	}
+}

@@ -140,3 +140,15 @@ func (s *Service) UpdateProfile(ctx context.Context, actor *auth.Actor, in Profi
 	}
 	return &u, err
 }
+
+// SetAvatar points the actor's profile at a stored photo, or back to initials when url is nil.
+func (s *Service) SetAvatar(ctx context.Context, actor *auth.Actor, url *string) error {
+	if actor == nil {
+		return apperr.ErrForbidden
+	}
+	n, err := s.q.SetAvatar(ctx, SetAvatarParams{ID: actor.UserID, AvatarUrl: url})
+	if err == nil && n == 0 {
+		return apperr.ErrNotFound
+	}
+	return err
+}

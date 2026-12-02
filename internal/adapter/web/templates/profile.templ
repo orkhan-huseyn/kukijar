@@ -22,7 +22,9 @@ type ProfilePage struct {
 templ Profile(p Page, pr ProfilePage) {
 	@Layout(p) {
 		<section class="profile-head">
-			<span class={ "avatar", "avatar-profile", "c-" + pr.User.Color } aria-hidden="true">{ Initials(pr.User.DisplayName) }</span>
+			<span class={ "avatar", "avatar-profile", "c-" + pr.User.Color } aria-hidden="true">
+				@face(pr.User.DisplayName, pr.User.AvatarUrl)
+			</span>
 			<div class="profile-info">
 				<h1>{ pr.User.DisplayName }</h1>
 				<span class="muted">{ "@" + pr.User.Handle }</span>

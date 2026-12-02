@@ -11,6 +11,7 @@ type Card struct {
 	AuthorName   string
 	AuthorHandle string
 	AuthorColor  string
+	AuthorPhoto  *string
 	TrackTitle   string
 	TrackURL     string
 	At           time.Time
@@ -24,7 +25,9 @@ templ PostCard(p Page, c Card) {
 		<a class="card-link" href={ templ.SafeURL("/p/" + c.ID) } aria-label={ "Open the full post by " + c.AuthorName }></a>
 		<div class="post-card-body">
 			<div class="post-meta">
-				<span class={ "avatar", "avatar-sm", "c-" + c.AuthorColor } aria-hidden="true">{ Initials(c.AuthorName) }</span>
+				<span class={ "avatar", "avatar-sm", "c-" + c.AuthorColor } aria-hidden="true">
+					@face(c.AuthorName, c.AuthorPhoto)
+				</span>
 				<span class="who">
 					<a class="above" href={ templ.SafeURL("/@" + c.AuthorHandle) }>{ c.AuthorName }</a>
 					<span>{ "@" + c.AuthorHandle }</span>
@@ -78,4 +81,13 @@ func statusLabel(s string) string {
 		return "Completed"
 	}
 	return "Active"
+}
+
+// face is an avatar's content: the profile photo if there is one, else initials on the user's color.
+templ face(name string, photo *string) {
+	if photo != nil && *photo != "" {
+		<img src={ *photo } alt="" loading="lazy"/>
+	} else {
+		{ Initials(name) }
+	}
 }

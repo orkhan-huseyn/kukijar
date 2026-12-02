@@ -20,7 +20,7 @@ WITH learners AS (
     GROUP BY tt.topic_id
 ), ranked AS (
     SELECT t.id, t.slug, t.title, t.status, t.created_at, t.owner_id,
-           u.handle, u.display_name, u.color,
+           u.handle, u.display_name, u.color, u.avatar_url,
            array(SELECT DISTINCT floor(extract(epoch FROM now() - p.created_at) / 604800)::int
                  FROM posts p WHERE p.track_id = t.id AND p.created_at > now() - interval '12 weeks')::int[] AS weeks,
            (SELECT count(*) FROM saves s JOIN posts p ON p.id = s.post_id
@@ -40,7 +40,7 @@ WITH learners AS (
           SELECT 1 FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
           WHERE tt.track_id = t.id AND tp.slug = $4::text))
 )
-SELECT r.id, r.slug, r.title, r.status, r.created_at, r.owner_id, r.handle, r.display_name, r.color,
+SELECT r.id, r.slug, r.title, r.status, r.created_at, r.owner_id, r.handle, r.display_name, r.color, r.avatar_url,
        r.weeks, r.saves, r.network, r.following,
        coalesce(tp.slug, '')::text AS topic_slug, coalesce(tp.name, '')::text AS topic_name,
        coalesce(l.n - 1, 0)::int AS others
@@ -78,6 +78,7 @@ type ExploreRow struct {
 	Handle      string
 	DisplayName string
 	Color       string
+	AvatarUrl   *string
 	Weeks       []int32
 	Saves       int32
 	Network     int32
@@ -113,6 +114,7 @@ func (q *Queries) Explore(ctx context.Context, arg ExploreParams) ([]ExploreRow,
 			&i.Handle,
 			&i.DisplayName,
 			&i.Color,
+			&i.AvatarUrl,
 			&i.Weeks,
 			&i.Saves,
 			&i.Network,
@@ -143,7 +145,7 @@ func (q *Queries) GetTopic(ctx context.Context, slug string) (Topic, error) {
 }
 
 const searchPeople = `-- name: SearchPeople :many
-SELECT handle, display_name, color FROM users
+SELECT handle, display_name, color, avatar_url FROM users
 WHERE strpos(lower(display_name), lower($1::text)) > 0 OR strpos(lower(handle::text), lower($1::text)) > 0
 ORDER BY display_name
 LIMIT $2
@@ -158,6 +160,7 @@ type SearchPeopleRow struct {
 	Handle      string
 	DisplayName string
 	Color       string
+	AvatarUrl   *string
 }
 
 // People are findable by name even on probation; only their tracks stay off Explore.
@@ -170,7 +173,12 @@ func (q *Queries) SearchPeople(ctx context.Context, arg SearchPeopleParams) ([]S
 	var items []SearchPeopleRow
 	for rows.Next() {
 		var i SearchPeopleRow
-		if err := rows.Scan(&i.Handle, &i.DisplayName, &i.Color); err != nil {
+		if err := rows.Scan(
+			&i.Handle,
+			&i.DisplayName,
+			&i.Color,
+			&i.AvatarUrl,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -219,7 +227,7 @@ func (q *Queries) SearchTopics(ctx context.Context, arg SearchTopicsParams) ([]S
 }
 
 const searchTracks = `-- name: SearchTracks :many
-SELECT t.slug, t.title, t.status, u.handle, u.display_name, u.color
+SELECT t.slug, t.title, t.status, u.handle, u.display_name, u.color, u.avatar_url
 FROM tracks t JOIN users u ON u.id = t.owner_id
 WHERE NOT u.probation AND strpos(lower(t.title), lower($1::text)) > 0
 ORDER BY strpos(lower(t.title), lower($1::text)), t.created_at DESC
@@ -238,6 +246,7 @@ type SearchTracksRow struct {
 	Handle      string
 	DisplayName string
 	Color       string
+	AvatarUrl   *string
 }
 
 func (q *Queries) SearchTracks(ctx context.Context, arg SearchTracksParams) ([]SearchTracksRow, error) {
@@ -256,6 +265,7 @@ func (q *Queries) SearchTracks(ctx context.Context, arg SearchTracksParams) ([]S
 			&i.Handle,
 			&i.DisplayName,
 			&i.Color,
+			&i.AvatarUrl,
 		); err != nil {
 			return nil, err
 		}

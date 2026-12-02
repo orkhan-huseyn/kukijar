@@ -198,7 +198,7 @@ func (q *Queries) PromptFollowers(ctx context.Context, arg PromptFollowersParams
 }
 
 const recentTracks = `-- name: RecentTracks :many
-SELECT t.id, t.slug, t.title, u.handle, u.display_name, u.color
+SELECT t.id, t.slug, t.title, u.handle, u.display_name, u.color, u.avatar_url
 FROM tracks t JOIN users u ON u.id = t.owner_id
 WHERE t.owner_id <> $1 AND t.status = 'active'
   AND EXISTS (SELECT 1 FROM posts p WHERE p.track_id = t.id)
@@ -218,6 +218,7 @@ type RecentTracksRow struct {
 	Handle      string
 	DisplayName string
 	Color       string
+	AvatarUrl   *string
 }
 
 // Recently active tracks from other people, to suggest when a feed is empty.
@@ -237,6 +238,7 @@ func (q *Queries) RecentTracks(ctx context.Context, arg RecentTracksParams) ([]R
 			&i.Handle,
 			&i.DisplayName,
 			&i.Color,
+			&i.AvatarUrl,
 		); err != nil {
 			return nil, err
 		}

@@ -52,7 +52,7 @@ ON CONFLICT DO NOTHING;
 
 -- name: RecentTracks :many
 -- Recently active tracks from other people, to suggest when a feed is empty.
-SELECT t.id, t.slug, t.title, u.handle, u.display_name, u.color
+SELECT t.id, t.slug, t.title, u.handle, u.display_name, u.color, u.avatar_url
 FROM tracks t JOIN users u ON u.id = t.owner_id
 WHERE t.owner_id <> sqlc.arg(exclude_owner) AND t.status = 'active'
   AND EXISTS (SELECT 1 FROM posts p WHERE p.track_id = t.id)

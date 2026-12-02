@@ -64,7 +64,7 @@ func feedCards(items []feed.Item) []templates.Card {
 	var cards []templates.Card
 	for _, it := range items {
 		cards = append(cards, templates.Card{ID: it.Post.ID, AuthorName: it.Author.DisplayName, AuthorHandle: it.Author.Handle,
-			AuthorColor: it.Author.Color, TrackTitle: it.TrackTitle, TrackURL: "/@" + it.Author.Handle + "/" + it.TrackSlug,
+			AuthorColor: it.Author.Color, AuthorPhoto: it.Author.AvatarUrl, TrackTitle: it.TrackTitle, TrackURL: "/@" + it.Author.Handle + "/" + it.TrackSlug,
 			At: it.Post.CreatedAt, HTML: it.FirstHTML, Folded: it.Post.Folded})
 	}
 	return cards

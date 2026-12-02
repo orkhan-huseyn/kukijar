@@ -125,7 +125,7 @@ func (s *Server) serverError(w http.ResponseWriter, r *http.Request) {
 func (s *Server) page(r *http.Request, title, active string) templates.Page {
 	p := templates.Page{Title: title, Active: active, CSRF: csrfFrom(r.Context())}
 	if u := userFrom(r.Context()); u != nil {
-		p.Viewer = &templates.Viewer{Handle: u.Handle, Name: u.DisplayName, Initials: templates.Initials(u.DisplayName), Color: u.Color}
+		p.Viewer = &templates.Viewer{Handle: u.Handle, Name: u.DisplayName, Color: u.Color, Photo: u.AvatarUrl}
 	}
 	return p
 }

@@ -517,3 +517,13 @@ label, legend { font-size: 14px; font-weight: 600; }
 .settings-foot .success { margin: 0; font-size: 14px; }
 .settings-signout { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px; }
 .btn-outline { border-color: var(--text-strong); color: var(--text-strong); background: var(--card); text-decoration: none; }
+
+/* profile photos */
+.avatar { overflow: hidden; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.settings-photo { padding: 24px; display: flex; gap: 24px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid var(--divider); }
+.settings-photo-main { flex: 1 1 260px; display: flex; flex-direction: column; gap: 10px; }
+.settings-photo h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.photo-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.upl { cursor: pointer; }
+.upl:focus-within { outline: 2px solid var(--violet); outline-offset: 2px; }

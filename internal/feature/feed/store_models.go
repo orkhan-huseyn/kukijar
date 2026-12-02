@@ -30,4 +30,5 @@ type User struct {
 	InvitesLeft int32
 	IsModerator bool
 	CreatedAt   time.Time
+	AvatarUrl   *string
 }

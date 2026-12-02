@@ -161,7 +161,9 @@ templ emptyFeed(f FeedPage) {
 			<ul class="suggest">
 				for _, t := range f.Suggested {
 					<li>
-						<span class={ "avatar", "avatar-sm", "c-" + t.Color } aria-hidden="true">{ Initials(t.DisplayName) }</span>
+						<span class={ "avatar", "avatar-sm", "c-" + t.Color } aria-hidden="true">
+							@face(t.DisplayName, t.AvatarUrl)
+						</span>
 						<span><a href={ templ.SafeURL("/@" + t.Handle + "/" + t.Slug) }>{ t.Title }</a><span class="muted small">{ t.DisplayName }</span></span>
 					</li>
 				}

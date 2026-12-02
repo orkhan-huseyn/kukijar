@@ -122,7 +122,7 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, handle, slug 
 
 func cardView(c posts.Card, trackTitle, trackURL string) templates.Card {
 	return templates.Card{ID: c.Post.ID, AuthorName: c.Author.DisplayName, AuthorHandle: c.Author.Handle,
-		AuthorColor: c.Author.Color, TrackTitle: trackTitle, TrackURL: trackURL, At: c.Post.CreatedAt, HTML: c.FirstHTML, Folded: c.Post.Folded}
+		AuthorColor: c.Author.Color, AuthorPhoto: c.Author.AvatarUrl, TrackTitle: trackTitle, TrackURL: trackURL, At: c.Post.CreatedAt, HTML: c.FirstHTML, Folded: c.Post.Folded}
 }
 
 func (s *Server) newTrackForm(w http.ResponseWriter, r *http.Request) {

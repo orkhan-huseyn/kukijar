@@ -67,7 +67,9 @@ templ Explore(p Page, ep ExplorePage) {
 
 templ exploreRow(p Page, ep ExplorePage, r discover.ExploreRow) {
 	<li class="explore-row">
-		<span class={ "avatar", "avatar-sm", "c-" + r.Color } aria-hidden="true">{ Initials(r.DisplayName) }</span>
+		<span class={ "avatar", "avatar-sm", "c-" + r.Color } aria-hidden="true">
+			@face(r.DisplayName, r.AvatarUrl)
+		</span>
 		<div class="explore-main">
 			<span class="who">
 				<a href={ templ.SafeURL("/@" + r.Handle) }>{ r.DisplayName }</a>
@@ -160,7 +162,9 @@ templ Search(p Page, q string, res discover.Results) {
 					<ul class="suggest">
 						for _, t := range res.Tracks {
 							<li>
-								<span class={ "avatar", "avatar-sm", "c-" + t.Color } aria-hidden="true">{ Initials(t.DisplayName) }</span>
+								<span class={ "avatar", "avatar-sm", "c-" + t.Color } aria-hidden="true">
+									@face(t.DisplayName, t.AvatarUrl)
+								</span>
 								<span>
 									<a href={ templ.SafeURL("/@" + t.Handle + "/" + t.Slug) }>{ t.Title }</a>
 									<span class="muted">{ t.DisplayName + " · " + statusLabel(t.Status) }</span>
@@ -176,7 +180,9 @@ templ Search(p Page, q string, res discover.Results) {
 					<ul class="suggest">
 						for _, u := range res.People {
 							<li>
-								<span class={ "avatar", "avatar-sm", "c-" + u.Color } aria-hidden="true">{ Initials(u.DisplayName) }</span>
+								<span class={ "avatar", "avatar-sm", "c-" + u.Color } aria-hidden="true">
+									@face(u.DisplayName, u.AvatarUrl)
+								</span>
 								<span>
 									<a href={ templ.SafeURL("/@" + u.Handle) }>{ u.DisplayName }</a>
 									<span class="muted">{ "@" + u.Handle }</span>

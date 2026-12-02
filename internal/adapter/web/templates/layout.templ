@@ -2,10 +2,10 @@ package templates
 
 // Viewer is the signed-in user as the chrome needs it; nil when signed out.
 type Viewer struct {
-	Handle   string
-	Name     string
-	Initials string
-	Color    string
+	Handle string
+	Name   string
+	Color  string
+	Photo  *string
 }
 
 type Page struct {
@@ -123,7 +123,9 @@ templ topBar(p Page) {
 				Write
 			</a>
 			if p.Viewer != nil {
-				<a class={ "avatar", "c-" + p.Viewer.Color } href={ templ.URL("/@" + p.Viewer.Handle) } aria-label="Your profile, tracks and saved posts" aria-current={ onProfile(p) }>{ p.Viewer.Initials }</a>
+				<a class={ "avatar", "c-" + p.Viewer.Color } href={ templ.URL("/@" + p.Viewer.Handle) } aria-label="Your profile, tracks and saved posts" aria-current={ onProfile(p) }>
+					@face(p.Viewer.Name, p.Viewer.Photo)
+				</a>
 			} else {
 				<a class="btn" href="/login">Sign in</a>
 			}
@@ -162,7 +164,9 @@ templ tabBar(p Page) {
 		</a>
 		if p.Viewer != nil {
 			<a href={ templ.URL("/@" + p.Viewer.Handle) } aria-current={ current(p, "me") }>
-				<span class={ "avatar", "c-" + p.Viewer.Color } aria-hidden="true">{ p.Viewer.Initials }</span>
+				<span class={ "avatar", "c-" + p.Viewer.Color } aria-hidden="true">
+					@face(p.Viewer.Name, p.Viewer.Photo)
+				</span>
 				Me
 			</a>
 		} else {

@@ -7,6 +7,7 @@ type InvitePage struct {
 	State        string // valid | used | expired
 	InviterName  string
 	InviterColor string
+	InviterPhoto *string
 	Note         string
 	Expires      string
 	CanPost      bool // signed-in viewer already has posting rights
@@ -19,7 +20,9 @@ templ Invite(p Page, inv InvitePage) {
 		if inv.State == "valid" {
 			<section class="auth-card wide" aria-labelledby="inv-h">
 				<div class="invite-head">
-					<span class={ "avatar", "avatar-xl", "c-" + inv.InviterColor } aria-hidden="true">{ Initials(inv.InviterName) }</span>
+					<span class={ "avatar", "avatar-xl", "c-" + inv.InviterColor } aria-hidden="true">
+						@face(inv.InviterName, inv.InviterPhoto)
+					</span>
 					<h1 id="inv-h">{ inv.InviterName } invited you to post on kukilog</h1>
 				</div>
 				if inv.Note != "" {
@@ -53,7 +56,9 @@ templ Invite(p Page, inv InvitePage) {
 						@signInOptions(p, inv.Login, "Email me a link to accept")
 					} else {
 						<div class="signed-in-as">
-							<span class={ "avatar", "c-" + p.Viewer.Color } aria-hidden="true">{ p.Viewer.Initials }</span>
+							<span class={ "avatar", "c-" + p.Viewer.Color } aria-hidden="true">
+								@face(p.Viewer.Name, p.Viewer.Photo)
+							</span>
 							<span>Signed in as <strong>{ p.Viewer.Name }</strong> · { "@" + p.Viewer.Handle }</span>
 						</div>
 						if inv.CanPost {

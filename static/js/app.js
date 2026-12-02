@@ -112,7 +112,31 @@ document.addEventListener("input", (e) => {
   const name = form.elements.display_name.value.trim().replace(/\s+/g, " ");
   const initials = name.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
   const avatar = form.querySelector("[data-preview-avatar]");
-  avatar.textContent = initials;
+  if (!avatar.querySelector("img")) avatar.textContent = initials;
   avatar.className = "avatar avatar-sm c-" + (form.elements.color.value || "violet");
   form.querySelector("[data-preview-name]").textContent = name || "Your name";
+});
+
+// Profile photo: upload as soon as a file is picked, then reload to show it everywhere.
+document.addEventListener("change", async (e) => {
+  const input = e.target.closest("[data-photo-input]");
+  const file = input && input.files[0];
+  if (!file) return;
+  const help = document.getElementById("photo-help");
+  const fail = (msg) => { help.textContent = msg; help.classList.add("form-error"); input.value = ""; };
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return fail("That file type isn’t supported. Use a JPEG, PNG or WebP image.");
+  if (file.size > 5 * 1024 * 1024) return fail("That image is over 5 MB. Try a smaller one.");
+  help.classList.remove("form-error");
+  help.textContent = "Uploading…";
+  const body = new FormData();
+  body.append("photo", file);
+  const csrf = JSON.parse(document.body.getAttribute("hx-headers") || "{}")["X-CSRF-Token"];
+  try {
+    const res = await fetch("/settings/photo", { method: "POST", body, headers: { "X-CSRF-Token": csrf } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return fail(data.error || "Upload failed. Try again.");
+    location.assign("/settings?saved=1");
+  } catch {
+    fail("Upload failed. Check your connection and try again.");
+  }
 });

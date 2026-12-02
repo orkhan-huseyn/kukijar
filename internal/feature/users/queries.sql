@@ -32,3 +32,6 @@ UPDATE invites SET used_by = $2, used_at = now() WHERE code = $1;
 
 -- name: UpdateProfile :one
 UPDATE users SET display_name = $2, bio = $3, color = $4 WHERE id = $1 RETURNING *;
+
+-- name: SetAvatar :execrows
+UPDATE users SET avatar_url = $2 WHERE id = $1;
