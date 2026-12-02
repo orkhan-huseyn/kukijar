@@ -112,11 +112,6 @@ templ Write(p Page, w WritePage) {
 templ chunkEditor(p Page, i, n int, text string) {
 	<div class={ "chunk", templ.KV("active", i == n-1) }>
 		<div class="chunk-rail">
-			if p.Viewer != nil {
-				<span class={ "avatar", "c-" + p.Viewer.Color } aria-hidden="true">
-					@face(p.Viewer.Name, p.Viewer.Photo)
-				</span>
-			}
 			<span class="thread-line" aria-hidden="true" hidden?={ i == n-1 }></span>
 		</div>
 		<div class="chunk-main">

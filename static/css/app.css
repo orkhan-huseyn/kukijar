@@ -306,8 +306,9 @@ label, legend { font-size: 14px; font-weight: 600; }
 .composer.js .chunk:not(.active) { opacity: .55; }
 .composer.js .chunk:not(.active) .toolbar { display: none; }
 .composer:not(.js) .toolbar { display: none; }
-.chunk-rail { display: flex; flex-direction: column; align-items: center; width: 40px; flex: none; }
-.chunk-rail .avatar { width: 40px; height: 40px; }
+.chunk-rail { display: flex; flex-direction: column; align-items: center; width: 20px; flex: none; padding-top: 12px; }
+.chunk-rail::before { content: counter(chunk); font-size: 12px; font-weight: 600; line-height: 1; color: var(--text-muted); }
+.composer-chunks:not(:has(.chunk + .chunk)) .chunk-rail { display: none; }
 .thread-line { flex: 1; width: 2px; background: #e2ddd3; margin-top: 6px; min-height: 16px; }
 .chunk-main { flex: 1; min-width: 0; padding-bottom: 16px; display: flex; flex-direction: column; }
 .chunk textarea { field-sizing: content; min-height: 6lh; border: 0; resize: vertical; padding: 8px 0; font: 400 16px/1.5 var(--sans); color: var(--text); background: transparent; }
@@ -348,10 +349,6 @@ label, legend { font-size: 14px; font-weight: 600; }
   .composer-preview { padding: 0 16px 8px; }
   .chunk { gap: 10px; }
   .chunk textarea { resize: none; }
-  .chunk .chunk-rail { width: 20px; padding-top: 12px; }
-  .chunk .chunk-rail::before { content: counter(chunk); font-size: 12px; font-weight: 600; line-height: 1; color: var(--text-muted); }
-  .chunk .chunk-rail .avatar { display: none; }
-  .composer-chunks:not(:has(.chunk + .chunk)) .chunk-rail { display: none; }
   .composer-chunks:not(:has(.chunk + .chunk)) textarea { min-height: max(12lh, calc(100dvh - 300px)); font-size: 18px; }
   .tool { min-width: 44px; height: 44px; }
   .toolbar { flex-wrap: nowrap; overflow-x: auto; min-width: 0; }
