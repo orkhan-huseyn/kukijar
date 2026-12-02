@@ -6,6 +6,17 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: kukilog
+          POSTGRES_PASSWORD: kukilog
+          POSTGRES_DB: kukilog
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U kukilog" --health-interval 2s --health-retries 15
+    env:
+      TEST_DATABASE_URL: postgres://kukilog:kukilog@localhost:5432/kukilog?sslmode=disable
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
