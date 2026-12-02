@@ -11,6 +11,7 @@ sql:
         output_models_file_name: store_models.go
         output_querier_file_name: store_querier.go
         sql_package: pgx/v5
+        omit_unused_structs: true
         emit_methods_with_db_argument: false
         overrides:
           - db_type: citext
@@ -39,6 +40,7 @@ sql:
         output_models_file_name: store_models.go
         output_querier_file_name: store_querier.go
         sql_package: pgx/v5
+        omit_unused_structs: true
         emit_methods_with_db_argument: false
         overrides:
           - db_type: citext
@@ -67,6 +69,7 @@ sql:
         output_models_file_name: store_models.go
         output_querier_file_name: store_querier.go
         sql_package: pgx/v5
+        omit_unused_structs: true
         emit_methods_with_db_argument: false
         overrides:
           - db_type: citext
@@ -95,6 +98,7 @@ sql:
         output_models_file_name: store_models.go
         output_querier_file_name: store_querier.go
         sql_package: pgx/v5
+        omit_unused_structs: true
         emit_methods_with_db_argument: false
         overrides:
           - db_type: citext
@@ -123,6 +127,7 @@ sql:
         output_models_file_name: store_models.go
         output_querier_file_name: store_querier.go
         sql_package: pgx/v5
+        omit_unused_structs: true
         emit_methods_with_db_argument: false
         overrides:
           - db_type: citext
@@ -151,6 +156,7 @@ sql:
         output_models_file_name: store_models.go
         output_querier_file_name: store_querier.go
         sql_package: pgx/v5
+        omit_unused_structs: true
         emit_methods_with_db_argument: false
         overrides:
           - db_type: citext

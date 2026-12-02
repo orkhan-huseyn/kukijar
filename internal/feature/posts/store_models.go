@@ -15,31 +15,6 @@ type Chunk struct {
 	BodyHtml string
 }
 
-type Follow struct {
-	ID         string
-	FollowerID string
-	AuthorID   string
-	TrackID    *string
-	CreatedAt  time.Time
-}
-
-type FollowPrompt struct {
-	FollowerID  string
-	TrackID     string
-	CreatedAt   time.Time
-	DismissedAt *time.Time
-}
-
-type Invite struct {
-	Code      string
-	CreatedBy string
-	Note      string
-	UsedBy    *string
-	CreatedAt time.Time
-	ExpiresAt time.Time
-	UsedAt    *time.Time
-}
-
 type Post struct {
 	ID        string
 	AuthorID  string
@@ -47,22 +22,6 @@ type Post struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	Folded    bool
-}
-
-type PostImage struct {
-	ID          string
-	PostID      *string
-	OwnerID     string
-	StoragePath string
-	Width       int32
-	Height      int32
-	CreatedAt   time.Time
-}
-
-type Topic struct {
-	ID   int64
-	Slug string
-	Name string
 }
 
 type Track struct {
@@ -73,11 +32,6 @@ type Track struct {
 	Description string
 	Status      string
 	CreatedAt   time.Time
-}
-
-type TrackTopic struct {
-	TrackID string
-	TopicID int64
 }
 
 type User struct {
