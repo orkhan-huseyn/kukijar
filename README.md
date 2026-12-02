@@ -49,7 +49,8 @@ Other commands: `make generate` (templ + sqlc), `make build`, `make migrate`
 
 Railway builds the `Dockerfile` on every push to `main` (`railway.json` sets the `/healthz` check
 and restart-on-failure). Set the same environment variables there, with `APP_URL` = the Railway
-domain. The daily GitHub Actions cron needs the repo variable `APP_URL` and secret `CRON_SECRET`.
+domain. The GitHub Actions `cron` workflow (keeps Supabase awake, runs daily jobs) is manual-only
+for now; it needs the repo variable `APP_URL` and secret `CRON_SECRET`, then its schedule can go back on.
 
 ## Layout
 

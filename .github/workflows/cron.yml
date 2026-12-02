@@ -1,7 +1,7 @@
 name: cron
+# Manual only for now (Actions → cron → Run workflow). Once the app is live on Railway with the
+# APP_URL variable and CRON_SECRET secret set, add back: schedule: [{ cron: "17 3 * * *" }]
 on:
-  schedule:
-    - cron: "17 3 * * *"
   workflow_dispatch:
 jobs:
   daily:
