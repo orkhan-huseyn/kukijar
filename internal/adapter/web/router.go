@@ -4,9 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
-	"unicode"
 
 	"github.com/a-h/templ"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -84,20 +82,9 @@ func (s *Server) serverError(w http.ResponseWriter, r *http.Request) {
 func (s *Server) page(r *http.Request, title, active string) templates.Page {
 	p := templates.Page{Title: title, Active: active, CSRF: csrfFrom(r.Context())}
 	if u := userFrom(r.Context()); u != nil {
-		p.Viewer = &templates.Viewer{Handle: u.Handle, Name: u.DisplayName, Initials: initials(u.DisplayName), Color: u.Color}
+		p.Viewer = &templates.Viewer{Handle: u.Handle, Name: u.DisplayName, Initials: templates.Initials(u.DisplayName), Color: u.Color}
 	}
 	return p
-}
-
-func initials(name string) string {
-	var out []rune
-	for _, f := range strings.Fields(name) {
-		out = append(out, unicode.ToUpper([]rune(f)[0]))
-		if len(out) == 2 {
-			break
-		}
-	}
-	return string(out)
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, c templ.Component) {

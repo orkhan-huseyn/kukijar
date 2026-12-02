@@ -13,3 +13,17 @@ document.addEventListener("DOMContentLoaded", () => {
     tick();
   });
 });
+
+// Welcome page: live preview of name, handle and color.
+document.addEventListener("input", (e) => {
+  const form = e.target.closest(".welcome");
+  if (!form) return;
+  const set = (k, v) => form.querySelector(`[data-preview="${k}"]`).textContent = v;
+  if (e.target.name === "display_name") {
+    const words = e.target.value.trim().split(/\s+/).filter(Boolean);
+    set("name", e.target.value);
+    set("initials", words.slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?");
+  }
+  if (e.target.name === "handle") set("handle", "@" + e.target.value.replace(/^@/, "").toLowerCase());
+  if (e.target.name === "color") form.querySelector('[data-preview="initials"]').className = "avatar avatar-lg c-" + e.target.value;
+});

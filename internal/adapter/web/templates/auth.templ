@@ -103,63 +103,114 @@ templ CheckInbox(p Page, email, next string, resent bool) {
 
 type OnboardingForm struct {
 	Next        string
+	Provider    string
 	Handle      string
+	HandleErr   string
 	DisplayName string
+	Color       string
+	Colors      []string
 	Errors      map[string]string
 }
 
-templ Onboarding(p Page, f OnboardingForm) {
-	@Layout(p) {
-		<section class="card narrow">
-			<h1>Welcome to kukilog</h1>
-			<p class="muted">Pick how people will find you. You can change your name later.</p>
-			<form method="post" action="/onboarding" class="stack" novalidate>
-				<input type="hidden" name="csrf" value={ p.CSRF }/>
-				<input type="hidden" name="next" value={ f.Next }/>
-				@field("handle", "Handle", f.Handle, f.Errors["handle"], "3 to 20 letters, numbers or underscores. Your page will be kukilog/@handle.")
-				@field("display_name", "Name", f.DisplayName, f.Errors["display_name"], "")
-				<button class="btn btn-primary btn-block" type="submit">Continue</button>
-			</form>
-			<form method="post" action="/logout">
-				<input type="hidden" name="csrf" value={ p.CSRF }/>
-				<button class="link-btn" type="submit">Sign out</button>
-			</form>
-		</section>
+templ Welcome(p Page, f OnboardingForm) {
+	@AuthLayout(p) {
+		<form class="auth-card welcome" method="post" action="/onboarding" aria-labelledby="wel-h" novalidate>
+			<input type="hidden" name="csrf" value={ p.CSRF }/>
+			<input type="hidden" name="next" value={ f.Next }/>
+			<div class="auth-head">
+				if f.Provider == "github" {
+					<span class="eyebrow">Signed in with GitHub</span>
+				} else {
+					<span class="eyebrow">Signed in with email</span>
+				}
+				<h1 id="wel-h">Welcome! How should people see you?</h1>
+			</div>
+			<div class="preview" aria-hidden="true">
+				<span class={ "avatar", "avatar-lg", "c-" + f.Color } data-preview="initials">{ Initials(f.DisplayName) }</span>
+				<span class="preview-who">
+					<strong data-preview="name">{ f.DisplayName }</strong>
+					<span data-preview="handle">{ "@" + f.Handle }</span>
+				</span>
+				<span class="preview-tag">Preview</span>
+			</div>
+			<div class="field">
+				<label for="display_name">Name</label>
+				<input
+					class="input"
+					id="display_name"
+					name="display_name"
+					autocomplete="name"
+					value={ f.DisplayName }
+					if f.Errors["display_name"] != "" {
+						aria-invalid="true"
+						aria-describedby="name-err"
+					}
+				/>
+				if f.Errors["display_name"] != "" {
+					<span class="form-error" id="name-err">{ f.Errors["display_name"] }</span>
+				}
+			</div>
+			<div class="field">
+				<label for="handle">Handle</label>
+				<div class="input input-wrap">
+					<span aria-hidden="true">{ "@" }</span>
+					<input
+						id="handle"
+						name="handle"
+						autocomplete="username"
+						autocapitalize="none"
+						spellcheck="false"
+						value={ f.Handle }
+						aria-describedby="handle-msg"
+						if f.HandleErr != "" {
+							aria-invalid="true"
+						}
+						hx-get="/onboarding/handle"
+						hx-trigger="input changed delay:300ms"
+						hx-target="#handle-msg"
+						hx-swap="outerHTML"
+					/>
+				</div>
+				@HandleMsg(f.Handle, f.HandleErr)
+			</div>
+			<fieldset class="field colors">
+				<legend>Your color <span class="muted">· shown on your avatar and share cards</span></legend>
+				<div class="swatches">
+					for _, c := range f.Colors {
+						<label class={ "swatch", "c-" + c }>
+							<input type="radio" name="color" value={ c } checked?={ c == f.Color }/>
+							<span class="sr-only">{ c }</span>
+						</label>
+					}
+				</div>
+			</fieldset>
+			<button class="btn-auth btn-primary" type="submit">Continue to your feed</button>
+		</form>
+		<p class="auth-foot">You can read, follow, react and save right away. To post your own learnings you’ll need an invite.</p>
 	}
 }
 
-templ field(name, label, value, errMsg, hint string) {
-	<div class="field">
-		<label for={ name }>{ label }</label>
-		<input
-			class="input"
-			id={ name }
-			name={ name }
-			value={ value }
-			required
-			if errMsg != "" {
-				aria-invalid="true"
-			}
-			if d := describedBy(name, hint, errMsg); d != "" {
-				aria-describedby={ d }
-			}
-		/>
-		if hint != "" {
-			<p class="hint" id={ name + "-hint" }>{ hint }</p>
-		}
-		if errMsg != "" {
-			<p class="form-error" id={ name + "-err" }>{ errMsg }</p>
-		}
-	</div>
-}
-
-func describedBy(name, hint, errMsg string) string {
-	var ids []string
-	if hint != "" {
-		ids = append(ids, name+"-hint")
-	}
+templ HandleMsg(handle, errMsg string) {
 	if errMsg != "" {
-		ids = append(ids, name+"-err")
+		<span id="handle-msg" class="form-error" role="status" aria-live="polite">{ errMsg }</span>
+	} else if handle == "" {
+		<span id="handle-msg" class="hint" role="status" aria-live="polite">3–20 characters: letters, numbers, underscores</span>
+	} else {
+		<span id="handle-msg" class="success" role="status" aria-live="polite">{ "✓ @" + handle + " is available" }</span>
 	}
-	return strings.Join(ids, " ")
+}
+
+// Initials is up to two capital letters for avatars.
+func Initials(name string) string {
+	var out []rune
+	for _, f := range strings.Fields(name) {
+		out = append(out, []rune(strings.ToUpper(f))[0])
+		if len(out) == 2 {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return "?"
+	}
+	return string(out)
 }
