@@ -1,0 +1,192 @@
+// Package reactions holds one reaction per reader per post, weighted by the reader's trust.
+// Counts never leave this package: callers get the top emojis and a "Mostly …" line.
+package reactions
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
+)
+
+type Kind struct {
+	ID, Emoji, Label string
+}
+
+// Kinds in tray order; Slop is last and set apart in the UI.
+var Kinds = []Kind{
+	{"insight", "💡", "Insightful"},
+	{"dope", "🔥", "Dope work"},
+	{"real", "🛠️", "Real work"},
+	{"curious", "👀", "Interesting"},
+	{"learned", "🧠", "Learned this"},
+	{"slop", "🗑️", "Slop"},
+}
+
+func KindByID(id string) (Kind, bool) {
+	i := slices.IndexFunc(Kinds, func(k Kind) bool { return k.ID == id })
+	if i < 0 {
+		return Kind{}, false
+	}
+	return Kinds[i], true
+}
+
+// Folding: weighted Slop above half the total, once the total weight is at least 3.
+const (
+	foldShare     = 0.5
+	foldMinWeight = 3
+)
+
+type Service struct {
+	pool *pgxpool.Pool
+	q    *Queries
+}
+
+func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool, q: New(pool)} }
+
+// React sets the actor's reaction. Slop needs a reason, which only the author and moderators see.
+func (s *Service) React(ctx context.Context, actor *auth.Actor, postID, kind, reason string) error {
+	if actor == nil {
+		return apperr.ErrForbidden
+	}
+	if _, ok := KindByID(kind); !ok {
+		return apperr.Invalid("kind", "Pick one of the reactions")
+	}
+	var slopReason *string
+	if kind == "slop" {
+		reason = strings.TrimSpace(reason)
+		if n := utf8.RuneCountInString(reason); n < 5 || n > 280 {
+			return apperr.Invalid("reason", "Say in a few words why this is slop")
+		}
+		slopReason = &reason
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		author, err := q.PostAuthor(ctx, postID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apperr.ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		if author == actor.UserID {
+			return apperr.Invalid("kind", "You can’t react to your own post")
+		}
+		trust, err := q.Trust(ctx, actor.UserID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apperr.ErrForbidden
+		} else if err != nil {
+			return err
+		}
+		if err := q.Upsert(ctx, UpsertParams{UserID: actor.UserID, PostID: postID, Kind: kind, SlopReason: slopReason, Weight: trust}); err != nil {
+			return err
+		}
+		return refold(ctx, q, postID)
+	})
+}
+
+// Remove takes the actor's reaction back.
+func (s *Service) Remove(ctx context.Context, actor *auth.Actor, postID string) error {
+	if actor == nil {
+		return apperr.ErrForbidden
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if err := q.Delete(ctx, DeleteParams{UserID: actor.UserID, PostID: postID}); err != nil {
+			return err
+		}
+		return refold(ctx, q, postID)
+	})
+}
+
+func refold(ctx context.Context, q *Queries, postID string) error {
+	rows, err := q.Weights(ctx, []string{postID})
+	if err != nil {
+		return err
+	}
+	var total, slop float32
+	for _, r := range rows {
+		total += r.Weight
+		if r.Kind == "slop" {
+			slop = r.Weight
+		}
+	}
+	return q.SetFolded(ctx, SetFoldedParams{ID: postID, Folded: total >= foldMinWeight && slop > foldShare*total})
+}
+
+// Summary is what readers see under a post. It has no numbers by design.
+type Summary struct {
+	Top  []Kind // up to 3, heaviest first, never Slop
+	Text string // "Mostly real work"; empty when there are no reactions
+	Mine *Kind  // the viewer's own reaction
+}
+
+// Summaries returns a summary per post ID (missing posts get the zero Summary).
+func (s *Service) Summaries(ctx context.Context, actor *auth.Actor, postIDs []string) (map[string]Summary, error) {
+	out := make(map[string]Summary, len(postIDs))
+	if len(postIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.Weights(ctx, postIDs)
+	if err != nil {
+		return nil, err
+	}
+	weights := map[string]map[string]float32{}
+	for _, r := range rows {
+		if r.Kind == "slop" {
+			continue
+		}
+		if weights[r.PostID] == nil {
+			weights[r.PostID] = map[string]float32{}
+		}
+		weights[r.PostID][r.Kind] = r.Weight
+	}
+	for id, w := range weights {
+		out[id] = summarize(w)
+	}
+	if actor != nil {
+		mine, err := s.q.Mine(ctx, MineParams{UserID: actor.UserID, PostIds: postIDs})
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range mine {
+			k, _ := KindByID(m.Kind)
+			sum := out[m.PostID]
+			sum.Mine = &k
+			out[m.PostID] = sum
+		}
+	}
+	return out, nil
+}
+
+func summarize(w map[string]float32) Summary {
+	var kinds []Kind
+	for _, k := range Kinds {
+		if w[k.ID] > 0 {
+			kinds = append(kinds, k)
+		}
+	}
+	slices.SortStableFunc(kinds, func(a, b Kind) int { // heaviest first; ties keep tray order
+		switch {
+		case w[a.ID] > w[b.ID]:
+			return -1
+		case w[a.ID] < w[b.ID]:
+			return 1
+		}
+		return 0
+	})
+	if len(kinds) > 3 {
+		kinds = kinds[:3]
+	}
+	var sum Summary
+	if len(kinds) > 0 {
+		sum.Top, sum.Text = kinds, "Mostly "+strings.ToLower(kinds[0].Label)
+	}
+	return sum
+}
