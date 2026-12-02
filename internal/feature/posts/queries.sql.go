@@ -50,6 +50,15 @@ func (q *Queries) CreatePost(ctx context.Context, arg CreatePostParams) (Post, e
 	return i, err
 }
 
+const deleteChunks = `-- name: DeleteChunks :exec
+DELETE FROM chunks WHERE post_id = $1
+`
+
+func (q *Queries) DeleteChunks(ctx context.Context, postID string) error {
+	_, err := q.db.Exec(ctx, deleteChunks, postID)
+	return err
+}
+
 const getPost = `-- name: GetPost :one
 SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, tracks.id, tracks.owner_id, tracks.slug, tracks.title, tracks.description, tracks.status, tracks.created_at,
        (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id AND p2.created_at <= posts.created_at)::int AS number
@@ -98,6 +107,17 @@ func (q *Queries) GetPost(ctx context.Context, id string) (GetPostRow, error) {
 		&i.Number,
 	)
 	return i, err
+}
+
+const getPostAuthor = `-- name: GetPostAuthor :one
+SELECT author_id FROM posts WHERE id = $1
+`
+
+func (q *Queries) GetPostAuthor(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, getPostAuthor, id)
+	var author_id string
+	err := row.Scan(&author_id)
+	return author_id, err
 }
 
 const getTrackOwner = `-- name: GetTrackOwner :one
@@ -265,4 +285,13 @@ func (q *Queries) Neighbor(ctx context.Context, arg NeighborParams) (NeighborRow
 	var i NeighborRow
 	err := row.Scan(&i.ID, &i.BodyHtml)
 	return i, err
+}
+
+const touchPost = `-- name: TouchPost :exec
+UPDATE posts SET updated_at = now() WHERE id = $1
+`
+
+func (q *Queries) TouchPost(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, touchPost, id)
+	return err
 }

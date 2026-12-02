@@ -21,6 +21,7 @@ import (
 const (
 	MaxChunks     = 10
 	MaxChunkRunes = 1000
+	MaxImages     = 4
 	dailyLimit    = 3
 	probationCap  = 1
 )
@@ -89,24 +90,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput)
 	if left == 0 {
 		return "", apperr.ErrRateLimited
 	}
-	var chunks []string
-	for _, c := range in.Chunks {
-		if c = strings.TrimSpace(c); c != "" {
-			chunks = append(chunks, c)
-		}
-	}
-	switch {
-	case len(chunks) == 0:
-		return "", apperr.Invalid("chunks", "Write something first")
-	case len(chunks) > MaxChunks:
-		return "", apperr.Invalid("chunks", "A post can have up to 10 chunks")
-	}
-	for _, c := range chunks {
-		if utf8.RuneCountInString(c) > MaxChunkRunes {
-			return "", apperr.Invalid("chunks", "Each chunk can be up to 1,000 characters")
-		}
-	}
-	rendered, err := s.Preview(chunks)
+	chunks, rendered, err := s.prepare(in.Chunks)
 	if err != nil {
 		return "", err
 	}
@@ -131,4 +115,67 @@ func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput)
 		return nil
 	})
 	return id, err
+}
+
+// prepare drops empty chunks, checks the limits and renders the rest.
+func (s *Service) prepare(in []string) (chunks, rendered []string, err error) {
+	for _, c := range in {
+		if c = strings.TrimSpace(c); c != "" {
+			chunks = append(chunks, c)
+		}
+	}
+	switch {
+	case len(chunks) == 0:
+		return nil, nil, apperr.Invalid("chunks", "Write something first")
+	case len(chunks) > MaxChunks:
+		return nil, nil, apperr.Invalid("chunks", "A post can have up to 10 chunks")
+	}
+	for _, c := range chunks {
+		if utf8.RuneCountInString(c) > MaxChunkRunes {
+			return nil, nil, apperr.Invalid("chunks", "Each chunk can be up to 1,000 characters")
+		}
+	}
+	if rendered, err = s.Preview(chunks); err != nil {
+		return nil, nil, err
+	}
+	images := 0
+	for _, h := range rendered {
+		images += strings.Count(h, "<img ")
+	}
+	if images > MaxImages {
+		return nil, nil, apperr.Invalid("chunks", "A post can have up to 4 images")
+	}
+	return chunks, rendered, nil
+}
+
+// Update replaces a post's chunks. Only its author may edit; edits don't count against the daily limit.
+func (s *Service) Update(ctx context.Context, actor *auth.Actor, id string, in []string) error {
+	if actor == nil {
+		return apperr.ErrForbidden
+	}
+	chunks, rendered, err := s.prepare(in)
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		author, err := q.GetPostAuthor(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apperr.ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		if author != actor.UserID {
+			return apperr.ErrForbidden
+		}
+		if err := q.DeleteChunks(ctx, id); err != nil {
+			return err
+		}
+		for i, c := range chunks {
+			if err := q.InsertChunk(ctx, InsertChunkParams{PostID: id, Position: int32(i + 1), BodyMd: c, BodyHtml: rendered[i]}); err != nil {
+				return err
+			}
+		}
+		return q.TouchPost(ctx, id)
+	})
 }

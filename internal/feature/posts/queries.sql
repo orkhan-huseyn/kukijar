@@ -42,3 +42,12 @@ LIMIT sqlc.arg(lim);
 
 -- name: GetTrackOwner :one
 SELECT owner_id FROM tracks WHERE id = $1;
+
+-- name: GetPostAuthor :one
+SELECT author_id FROM posts WHERE id = $1;
+
+-- name: DeleteChunks :exec
+DELETE FROM chunks WHERE post_id = $1;
+
+-- name: TouchPost :exec
+UPDATE posts SET updated_at = now() WHERE id = $1;

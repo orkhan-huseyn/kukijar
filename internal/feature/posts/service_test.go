@@ -100,3 +100,44 @@ func TestPosts(t *testing.T) {
 		t.Fatalf("paged through %d posts, want 28", seen)
 	}
 }
+
+func TestUpdateAndImageCap(t *testing.T) {
+	pool := dbtest.Pool(t)
+	ctx := context.Background()
+	us := users.NewService(pool)
+	ts := tracks.NewService(pool, us)
+	s := NewService(pool, us, markdown.New("https://cdn/"))
+	a := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
+	b := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000002"}
+	us.Onboard(ctx, a, users.OnboardInput{Handle: "aaa", DisplayName: "A"})
+	us.Onboard(ctx, b, users.OnboardInput{Handle: "bbb", DisplayName: "B"})
+	pool.Exec(ctx, "UPDATE users SET can_post = true, probation = false")
+	tr, _ := ts.Create(ctx, a, tracks.CreateInput{Title: "T"})
+
+	img := "![x](https://cdn/a.png) "
+	var ve *apperr.ValidationError
+	if _, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Chunks: []string{strings.Repeat(img, 3), strings.Repeat(img, 2)}}); !errors.As(err, &ve) {
+		t.Fatalf("5 images accepted: %v", err)
+	}
+	id, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Chunks: []string{strings.Repeat(img, 4)}})
+	if err != nil {
+		t.Fatalf("4 images: %v", err)
+	}
+
+	if err := s.Update(ctx, b, id, []string{"hijack"}); !errors.Is(err, apperr.ErrForbidden) {
+		t.Fatalf("other user edited: %v", err)
+	}
+	if err := s.Update(ctx, a, "nope", []string{"x"}); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("missing post: %v", err)
+	}
+	if err := s.Update(ctx, a, id, []string{"Fixed **typo**", "", "new chunk"}); err != nil {
+		t.Fatal(err)
+	}
+	th, _ := s.Get(ctx, id)
+	if len(th.Chunks) != 2 || th.Chunks[0].BodyHtml != "<p>Fixed <strong>typo</strong></p>\n" || !th.Post.UpdatedAt.After(th.Post.CreatedAt) {
+		t.Fatalf("after update: %+v", th)
+	}
+	if left, _, _ := s.Allowance(ctx, a); left != 2 {
+		t.Fatalf("edit counted against the limit: %d left", left)
+	}
+}
