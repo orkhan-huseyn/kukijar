@@ -300,7 +300,8 @@ label, legend { font-size: 14px; font-weight: 600; }
 .composer-track label { font-weight: 400; font-size: 13px; }
 .composer-track select { height: 34px; border: 0; border-radius: var(--r-chip); padding: 0 32px 0 10px; font: 600 14px var(--sans); color: var(--text); background: var(--divider) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235f5b53' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center; appearance: none; max-width: 100%; cursor: pointer; }
 .composer-error { padding: 12px 20px 0; }
-.composer-chunks, .composer-preview { padding: 18px 20px 8px; }
+.composer-chunks { padding: 18px 20px 8px; }
+.composer-preview { padding: 0 20px 8px; }
 .chunk { display: flex; gap: 12px; }
 .composer.js .chunk:not(.active) { opacity: .55; }
 .composer.js .chunk:not(.active) .toolbar { display: none; }
@@ -326,9 +327,8 @@ label, legend { font-size: 14px; font-weight: 600; }
 .count { margin-left: auto; padding: 0 10px; font-size: 12px; color: var(--text-muted); }
 .add-chunk { width: 34px; height: 34px; border: 1px solid var(--border-strong); background: var(--card); border-radius: 50%; cursor: pointer; color: var(--ink); font: 500 20px var(--sans); }
 .composer-foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 20px; border-top: 1px solid var(--divider); font-size: 12px; color: var(--text-muted); }
-.thread-chunk { display: flex; gap: 14px; }
-.preview-rail { width: 14px; } .rail-dot { width: 12px; height: 12px; margin-top: 12px; border-radius: 50%; background: var(--ink); flex: none; }
-.thread-chunk .prose { flex: 1; min-width: 0; padding: 6px 0 24px; }
+.thread-chunk { display: flex; }
+.thread-chunk .prose { flex: 1; min-width: 0; }
 .composer-me { display: none; }
 .composer-chunks { counter-reset: chunk; }
 .chunk { counter-increment: chunk; }
@@ -343,7 +343,8 @@ label, legend { font-size: 14px; font-weight: 600; }
   .composer-track > label[for="track"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .composer-me { display: inline-flex; width: 32px; height: 32px; font-size: 11px; flex: none; }
   .composer-error { padding: 12px 16px 0; }
-  .composer-chunks, .composer-preview { padding: 10px 16px 8px; }
+  .composer-chunks { padding: 10px 16px 8px; }
+  .composer-preview { padding: 0 16px 8px; }
   .chunk { gap: 10px; }
   .chunk textarea { resize: none; }
   .chunk .chunk-rail { width: 20px; padding-top: 12px; }
@@ -379,15 +380,15 @@ label, legend { font-size: 14px; font-weight: 600; }
 .thread-author .muted { font-size: 13px; }
 .avatar-md { width: 44px; height: 44px; font-size: 15px; }
 .thread-body { padding: 8px 28px; }
-.thread-body .thread-chunk { gap: 18px; padding: 20px 0; }
-.thread-body .thread-chunk + .thread-chunk { border-top: 1px solid var(--divider); }
-.thread-body .prose { font-size: 17px; line-height: 1.65; padding: 0; }
+.thread-chunk { gap: 18px; padding: 20px 0; }
+.thread-chunk + .thread-chunk { border-top: 1px solid var(--divider); }
+.thread-chunk .prose { font-size: 17px; line-height: 1.65; }
 .chunk-num { flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--divider); color: var(--text-3);
   font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
 /* phones: a thin rail instead of the number box, per the mobile design */
 @media (max-width: 760px) {
-  .thread-body .thread-chunk { gap: 12px; padding: 16px 0; }
-  .thread-body .prose { font-size: 16px; line-height: 1.6; }
+  .thread-chunk { gap: 12px; padding: 16px 0; }
+  .thread-chunk .prose { font-size: 16px; line-height: 1.6; }
   .chunk-num { width: 3px; height: auto; border-radius: 2px; background: var(--border-strong); font-size: 0; }
 }
 .neighbors { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

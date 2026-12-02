@@ -169,12 +169,7 @@ templ PreviewChunks(chunks []string) {
 	}
 	for i, h := range chunks {
 		<section class="thread-chunk">
-			<span class="chunk-rail preview-rail" aria-hidden="true">
-				<span class="rail-dot"></span>
-				if i < len(chunks)-1 {
-					<span class="thread-line"></span>
-				}
-			</span>
+			<span class="chunk-num" aria-hidden="true">{ fmt.Sprint(i + 1) }</span>
 			<div class="prose">
 				@templ.Raw(h)
 			</div>
