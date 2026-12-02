@@ -12,7 +12,6 @@ type FeedPage struct {
 	Active    string // track filter, "" = all
 	Cards     []Card
 	Next      string
-	MyTracks  []tracks.ListTracksByOwnerRow // for the quick composer; empty if the viewer can't post
 	Suggested []tracks.RecentTracksRow
 }
 
@@ -67,9 +66,6 @@ templ Feed(p Page, f FeedPage) {
 			<main id="feed" class="feed-main">
 				for _, pr := range f.Prompts {
 					@prompt(p, pr, true)
-				}
-				if len(f.MyTracks) > 0 {
-					@quickComposer(p, f.MyTracks, f.Active)
 				}
 				if len(f.Cards) == 0 {
 					@emptyFeed(f)
@@ -128,26 +124,6 @@ templ prompt(p Page, pr follows.PendingPromptsRow, compact bool) {
 			</form>
 		</div>
 	</div>
-}
-
-templ quickComposer(p Page, mine []tracks.ListTracksByOwnerRow, active string) {
-	<form class="quick" method="post" action="/write" aria-label="Write a post">
-		<input type="hidden" name="csrf" value={ p.CSRF }/>
-		<div class="quick-top">
-			<label for="quick-track">Posting to</label>
-			<select id="quick-track" name="track">
-				for _, t := range mine {
-					<option value={ t.ID }>{ t.Title }</option>
-				}
-			</select>
-		</div>
-		<label class="sr-only" for="quick-text">What did you learn?</label>
-		<textarea id="quick-text" name="chunk" rows="3" placeholder="What did you learn today?"></textarea>
-		<div class="quick-foot">
-			<button class="link-btn" type="submit" name="action" value="add">+ chunk</button>
-			<button class="btn btn-dark btn-sm" type="submit" name="action" value="post">Post</button>
-		</div>
-	</form>
 }
 
 templ emptyFeed(f FeedPage) {

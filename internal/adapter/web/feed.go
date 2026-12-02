@@ -31,12 +31,6 @@ func (s *Server) feedPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if me.CanPost {
-		if f.MyTracks, err = s.tracks.ByOwner(ctx, me.ID); err != nil {
-			s.fail(w, r, err)
-			return
-		}
-	}
 	if len(f.Cards) == 0 {
 		if f.Suggested, err = s.tracks.Recent(ctx, me.ID, 6); err != nil {
 			s.fail(w, r, err)
