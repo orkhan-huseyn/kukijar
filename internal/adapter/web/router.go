@@ -26,30 +26,30 @@ import (
 
 // Deps are wired in main. Auth and Verifier are nil when Supabase isn't configured (sign-in disabled).
 type Deps struct {
-	Cfg      config.Config
-	Pool     *pgxpool.Pool
-	Auth     *auth.Client
-	Verifier *auth.Verifier
-	Users    *users.Service
-	Tracks   *tracks.Service
-	Posts    *posts.Service
-	Media    *media.Service
-	Follows  *follows.Service
+	Cfg       config.Config
+	Pool      *pgxpool.Pool
+	Auth      *auth.Client
+	Verifier  *auth.Verifier
+	Users     *users.Service
+	Tracks    *tracks.Service
+	Posts     *posts.Service
+	Media     *media.Service
+	Follows   *follows.Service
 	Feed      *feed.Service
 	Reactions *reactions.Service
 	Saves     *saves.Service
 }
 
 type Server struct {
-	cfg      config.Config
-	pool     *pgxpool.Pool
-	auth     *auth.Client
-	verifier *auth.Verifier
-	users    *users.Service
-	tracks   *tracks.Service
-	posts    *posts.Service
-	media    *media.Service
-	follows  *follows.Service
+	cfg       config.Config
+	pool      *pgxpool.Pool
+	auth      *auth.Client
+	verifier  *auth.Verifier
+	users     *users.Service
+	tracks    *tracks.Service
+	posts     *posts.Service
+	media     *media.Service
+	follows   *follows.Service
 	feed      *feed.Service
 	reactions *reactions.Service
 	saves     *saves.Service
