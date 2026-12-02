@@ -1,4 +1,4 @@
-.PHONY: dev generate build test migrate
+.PHONY: dev db generate build test migrate
 
 include $(wildcard .env)
 export
@@ -10,7 +10,10 @@ generate:
 migrate:
 	go tool goose -dir migrations postgres "$(DATABASE_URL)" up
 
-dev: generate
+db:
+	docker compose up -d db
+
+dev: db generate
 	go run ./cmd/web
 
 build: generate
