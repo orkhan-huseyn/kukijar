@@ -27,7 +27,20 @@ templ Track(p Page, tp TrackPage) {
 					}
 				</div>
 				if tp.IsOwner {
-					<a class="btn btn-primary" href={ templ.SafeURL("/write?track=" + tp.Track.ID) }>Write in this track</a>
+					<div class="owner-actions">
+						<a class="btn btn-primary" href={ templ.SafeURL("/write?track=" + tp.Track.ID) }>Write in this track</a>
+						<form class="status-form" method="post" action={ templ.SafeURL("/tracks/" + tp.Track.ID + "/status") }>
+							<input type="hidden" name="csrf" value={ p.CSRF }/>
+							<input type="hidden" name="next" value={ "/@" + tp.OwnerHandle + "/" + tp.Track.Slug }/>
+							<label for="status">Status</label>
+							<select id="status" name="status">
+								for _, st := range tracks.Statuses {
+									<option value={ st } selected?={ st == tp.Track.Status }>{ statusLabel(st) }</option>
+								}
+							</select>
+							<button class="btn" type="submit">Save</button>
+						</form>
+					</div>
 				}
 			</section>
 			<div class="stack-list">

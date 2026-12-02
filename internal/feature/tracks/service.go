@@ -137,3 +137,20 @@ func uniqueSlug(ctx context.Context, q *Queries, owner, base string) (string, er
 	}
 	return slug, nil
 }
+
+var Statuses = []string{"active", "paused", "completed"}
+
+// SetStatus marks a track active, paused or completed. Only its owner may change it.
+func (s *Service) SetStatus(ctx context.Context, actor *auth.Actor, id, status string) error {
+	if actor == nil {
+		return apperr.ErrForbidden
+	}
+	if !slices.Contains(Statuses, status) {
+		return apperr.Invalid("status", "Pick active, paused or completed")
+	}
+	n, err := s.q.SetStatus(ctx, SetStatusParams{ID: id, OwnerID: actor.UserID, Status: status})
+	if err == nil && n == 0 {
+		return apperr.ErrNotFound // missing, or someone else's: don't reveal which
+	}
+	return err
+}

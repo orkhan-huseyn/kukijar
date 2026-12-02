@@ -15,6 +15,7 @@ import (
 func (s *Server) trackRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /tracks/new", s.newTrackForm)
 	mux.HandleFunc("POST /tracks", s.createTrack)
+	mux.HandleFunc("POST /tracks/{id}/status", s.trackStatus)
 }
 
 // people serves /@handle and /@handle/track. Go's mux can't match "@" inside a segment, so the
@@ -127,4 +128,16 @@ func (s *Server) createTrack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/@"+userFrom(r.Context()).Handle+"/"+t.Slug, http.StatusSeeOther)
+}
+
+func (s *Server) trackStatus(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	err := s.tracks.SetStatus(r.Context(), auth.ActorFrom(r.Context()), r.PathValue("id"), r.PostFormValue("status"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	http.Redirect(w, r, safeNext(r.PostFormValue("next")), http.StatusSeeOther)
 }

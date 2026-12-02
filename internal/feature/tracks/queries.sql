@@ -35,3 +35,6 @@ WHERE u.handle = $1 AND t.slug = $2;
 
 -- name: GetTrack :one
 SELECT * FROM tracks WHERE id = $1;
+
+-- name: SetStatus :execrows
+UPDATE tracks SET status = $3 WHERE id = $1 AND owner_id = $2;

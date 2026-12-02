@@ -173,6 +173,24 @@ func (q *Queries) ListTracksByOwner(ctx context.Context, ownerID string) ([]List
 	return items, nil
 }
 
+const setStatus = `-- name: SetStatus :execrows
+UPDATE tracks SET status = $3 WHERE id = $1 AND owner_id = $2
+`
+
+type SetStatusParams struct {
+	ID      string
+	OwnerID string
+	Status  string
+}
+
+func (q *Queries) SetStatus(ctx context.Context, arg SetStatusParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setStatus, arg.ID, arg.OwnerID, arg.Status)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const slugsLike = `-- name: SlugsLike :many
 SELECT slug FROM tracks WHERE owner_id = $1 AND (slug = $2 OR slug LIKE $2 || '-%')
 `

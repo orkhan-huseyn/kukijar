@@ -61,6 +61,20 @@ func TestCreate(t *testing.T) {
 		t.Fatalf("by owner: %d", len(list))
 	}
 
+	other := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000009"}
+	if err := s.SetStatus(ctx, other, tr.ID, "paused"); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("stranger paused a track: %v", err)
+	}
+	if err := s.SetStatus(ctx, a, tr.ID, "done"); err == nil {
+		t.Fatal("bad status accepted")
+	}
+	if err := s.SetStatus(ctx, a, tr.ID, "completed"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.BySlug(ctx, "orkan", tr.Slug); got.Status != "completed" {
+		t.Fatalf("status: %s", got.Status)
+	}
+
 	var ve *apperr.ValidationError
 	for _, bad := range []CreateInput{{Title: " "}, {Title: "x", Topics: []string{"a", "b", "c", "d"}}, {Title: "x", Topics: []string{"!!!"}}} {
 		if _, err := s.Create(ctx, a, bad); !errors.As(err, &ve) {

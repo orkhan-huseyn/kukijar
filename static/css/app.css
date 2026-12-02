@@ -305,3 +305,6 @@ label, legend { font-size: 14px; font-weight: 600; }
 .track-side p { margin: 0; font-size: 14px; }
 @media (max-width: 760px) { .thread-head, .thread-body { padding-left: 18px; padding-right: 18px; } .post-aside { max-width: none; } }
 .thread-track .edit-link { font-size: 12px; font-weight: 600; color: var(--violet-link); text-decoration: underline; }
+.owner-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.status-form { display: flex; gap: 8px; align-items: center; }
+.status-form select { height: 40px; border: 1px solid var(--border-strong); border-radius: var(--r-input); padding: 0 10px; font: 500 14px var(--sans); background: var(--card); }
