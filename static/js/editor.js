@@ -24,7 +24,7 @@
     // Same rule as the server: image links don't count toward the 1,000 characters.
     const n = [...e.target.value.replace(/!\[[^\]]*\]\([^)]*\)/g, "")].length;
     const count = e.target.closest(".chunk").querySelector("[data-count]");
-    count.textContent = `${n}/1000`;
+    count.dataset.n = n; // CSS draws the text: changing text here would split native undo into single letters
     count.classList.toggle("over", n > 1000);
   });
 
@@ -135,7 +135,7 @@
       const ta = fresh.querySelector("textarea");
       ta.value = "";
       ta.rows = 4;
-      fresh.querySelector("[data-count]").textContent = "0/1000";
+      fresh.querySelector("[data-count]").dataset.n = 0;
       fresh.querySelector("[data-count]").classList.remove("over");
       chunk.after(fresh);
       focus = ta;

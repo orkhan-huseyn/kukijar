@@ -325,6 +325,7 @@ label, legend { font-size: 14px; font-weight: 600; }
 .tool:disabled { opacity: .35; cursor: default; }
 .tb-bold { font-weight: 700; } .tb-italic { font: italic 500 15px Georgia, serif; } .tb-math { font: 500 17px var(--serif); }
 .count { margin-left: auto; padding: 0 10px; font-size: 12px; color: var(--text-muted); }
+.count::before { content: attr(data-n) "/1000"; }
 .add-chunk { width: 34px; height: 34px; border: 1px solid var(--border-strong); background: var(--card); border-radius: 50%; cursor: pointer; color: var(--ink); font: 500 20px var(--sans); }
 .composer-foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 20px; border-top: 1px solid var(--divider); font-size: 12px; color: var(--text-muted); }
 .thread-chunk { display: flex; }

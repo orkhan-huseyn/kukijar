@@ -139,7 +139,7 @@ templ chunkEditor(p Page, i, n int, text string) {
 					@toolBtn("list", "Bulleted list", "•", "")
 					@toolBtn("image", "Image or diagram", "🖼", "")
 				</div>
-				<span class={ "count", templ.KV("over", posts.TextLength(text) > posts.MaxChunkRunes) } data-count>{ fmt.Sprintf("%d/1000", posts.TextLength(text)) }</span>
+				<span class={ "count", templ.KV("over", posts.TextLength(text) > posts.MaxChunkRunes) } data-count data-n={ fmt.Sprint(posts.TextLength(text)) }></span>
 				// Always rendered so editor.js can add, move and delete chunks without a reload.
 				<button class="tool" type="submit" name="action" value={ fmt.Sprintf("up-%d", i) } aria-label={ fmt.Sprintf("Move chunk %d up", i+1) } disabled?={ i == 0 } hidden?={ n == 1 } data-op="up">↑</button>
 				<button class="tool" type="submit" name="action" value={ fmt.Sprintf("down-%d", i) } aria-label={ fmt.Sprintf("Move chunk %d down", i+1) } disabled?={ i == n-1 } hidden?={ n == 1 } data-op="down">↓</button>
