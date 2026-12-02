@@ -1,0 +1,102 @@
+package posts
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/db/dbtest"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/markdown"
+)
+
+func TestPosts(t *testing.T) {
+	pool := dbtest.Pool(t)
+	ctx := context.Background()
+	us := users.NewService(pool)
+	ts := tracks.NewService(pool, us)
+	s := NewService(pool, us, markdown.New(""))
+
+	a := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
+	b := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000002"}
+	for i, x := range []*auth.Actor{a, b} {
+		if _, err := us.Onboard(ctx, x, users.OnboardInput{Handle: fmt.Sprintf("user%d", i), DisplayName: "U"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Create(ctx, a, CreateInput{Chunks: []string{"hi"}}); !errors.Is(err, apperr.ErrForbidden) {
+		t.Fatalf("reader posted: %v", err)
+	}
+	pool.Exec(ctx, "UPDATE users SET can_post = true, probation = false")
+	tr, _ := ts.Create(ctx, a, tracks.CreateInput{Title: "Inference"})
+	other, _ := ts.Create(ctx, b, tracks.CreateInput{Title: "Theirs"})
+
+	var ve *apperr.ValidationError
+	bad := []CreateInput{
+		{TrackID: tr.ID, Chunks: []string{" ", ""}},
+		{TrackID: tr.ID, Chunks: strings.Split(strings.Repeat("x,", 11), ",")},
+		{TrackID: tr.ID, Chunks: []string{strings.Repeat("é", 1001)}},
+		{TrackID: other.ID, Chunks: []string{"not my track"}},
+	}
+	for _, in := range bad {
+		if _, err := s.Create(ctx, a, in); !errors.As(err, &ve) {
+			t.Errorf("%d chunks: want validation error, got %v", len(in.Chunks), err)
+		}
+	}
+
+	var ids []string
+	for i := 1; i <= 3; i++ {
+		id, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Chunks: []string{fmt.Sprintf("Post **%d**", i), "", "second chunk"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	if _, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Chunks: []string{"4th"}}); !errors.Is(err, apperr.ErrRateLimited) {
+		t.Fatalf("4th post in a day: %v", err)
+	}
+	if left, limit, _ := s.Allowance(ctx, a); left != 0 || limit != 3 {
+		t.Fatalf("allowance %d of %d", left, limit)
+	}
+	pool.Exec(ctx, "UPDATE users SET probation = true WHERE id = $1", b.UserID)
+	if left, limit, _ := s.Allowance(ctx, b); left != 1 || limit != 1 {
+		t.Fatalf("probation allowance %d of %d", left, limit)
+	}
+
+	th, err := s.Get(ctx, ids[1])
+	if err != nil || th.Number != 2 || len(th.Chunks) != 2 || th.Chunks[0].BodyHtml != "<p>Post <strong>2</strong></p>\n" {
+		t.Fatalf("thread: %+v %v", th, err)
+	}
+	if th.Prev == nil || th.Prev.ID != ids[0] || th.Prev.Excerpt != "Post 1" || th.Next == nil || th.Next.ID != ids[2] {
+		t.Fatalf("neighbors: %+v %+v", th.Prev, th.Next)
+	}
+	if _, err := s.Get(ctx, "nope"); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("missing post: %v", err)
+	}
+
+	// Pagination: add older posts directly, then walk the pages.
+	for i := 0; i < 25; i++ {
+		pool.Exec(ctx, `WITH p AS (INSERT INTO posts (id, author_id, track_id, created_at)
+			VALUES ($1, $2, $3, now() - make_interval(days => $4)) RETURNING id)
+			INSERT INTO chunks SELECT id, 1, 'old', '<p>old</p>' FROM p`, fmt.Sprintf("old%02d", i), a.UserID, tr.ID, i+1)
+	}
+	seen, cursor := 0, ""
+	for page := 0; page < 5; page++ {
+		cards, next, err := s.ByTrack(ctx, tr.ID, cursor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen += len(cards)
+		if cursor = next; cursor == "" {
+			break
+		}
+	}
+	if seen != 28 {
+		t.Fatalf("paged through %d posts, want 28", seen)
+	}
+}
