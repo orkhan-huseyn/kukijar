@@ -1,5 +1,7 @@
 package templates
 
+import "strings"
+
 // Viewer is the signed-in user as the chrome needs it; nil when signed out.
 type Viewer struct {
 	Handle string
@@ -17,7 +19,20 @@ type Page struct {
 	CSRF        string
 	Content     bool   // page shows post content: load KaTeX
 	Query       string // search box value
+	OGImage     string // absolute URL of a 1200×630 share card; posts only
+	OGType      string // "article" for posts, else website
 }
+
+// ogTitle drops the " · kukilog" suffix: sites show the name from og:site_name.
+func ogTitle(p Page) string { return strings.TrimSuffix(p.Title, " · kukilog") }
+
+func ogType(p Page) string {
+	if p.OGType != "" {
+		return p.OGType
+	}
+	return "website"
+}
+
 // AssetVersion is appended to static URLs; set by the web package at startup.
 var AssetVersion = "dev"
 
@@ -66,6 +81,25 @@ templ document(p Page) {
 			}
 			if p.Canonical != "" {
 				<link rel="canonical" href={ p.Canonical }/>
+				<meta property="og:url" content={ p.Canonical }/>
+			}
+			<meta property="og:site_name" content="kukilog"/>
+			<meta property="og:type" content={ ogType(p) }/>
+			<meta property="og:title" content={ ogTitle(p) }/>
+			<meta name="twitter:title" content={ ogTitle(p) }/>
+			if p.Description != "" {
+				<meta property="og:description" content={ p.Description }/>
+				<meta name="twitter:description" content={ p.Description }/>
+			}
+			if p.OGImage != "" {
+				<meta property="og:image" content={ p.OGImage }/>
+				<meta property="og:image:width" content="1200"/>
+				<meta property="og:image:height" content="630"/>
+				<meta property="og:image:alt" content={ "Share card: " + ogTitle(p) }/>
+				<meta name="twitter:card" content="summary_large_image"/>
+				<meta name="twitter:image" content={ p.OGImage }/>
+			} else {
+				<meta name="twitter:card" content="summary"/>
 			}
 			<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml"/>
 			<link rel="preload" href="/static/fonts/inter.woff2" as="font" type="font/woff2" crossorigin/>

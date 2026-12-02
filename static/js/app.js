@@ -92,14 +92,14 @@ document.addEventListener("keydown", (e) => {
   e.target.closest("[data-slop-reason]").querySelector("button").click();
 });
 
-// Follow picker: click outside or Esc closes it.
+// Follow picker and share menu: click outside or Esc closes them.
 document.addEventListener("click", (e) => {
-  document.querySelectorAll("details.follow-picker[open]").forEach((d) => {
+  document.querySelectorAll("details.follow-picker[open], details.share[open]").forEach((d) => {
     if (!d.contains(e.target)) d.open = false;
   });
 });
 document.addEventListener("keydown", (e) => {
-  const d = e.key === "Escape" && e.target.closest("details.follow-picker[open]");
+  const d = e.key === "Escape" && e.target.closest("details.follow-picker[open], details.share[open]");
   if (!d) return;
   d.open = false;
   d.querySelector("summary").focus();
@@ -227,3 +227,34 @@ document.addEventListener("click", (e) => {
   pick.dispatchEvent(new Event("input", { bubbles: true }));
 });
 
+// Share menu: Copy link and the phone's share sheet need JS, so they appear only where they work.
+document.querySelectorAll("[data-copy]").forEach((b) => (b.hidden = !navigator.clipboard));
+document.querySelectorAll("[data-native-share]").forEach((b) => (b.hidden = !navigator.share));
+document.addEventListener("click", async (e) => {
+  const menu = e.target.closest("details.share");
+  const item = menu && e.target.closest(".share-opt");
+  if (!item) return;
+  if (item.matches("[data-copy]")) {
+    try {
+      await navigator.clipboard.writeText(item.dataset.copy);
+      toast("Link copied");
+    } catch {
+      toast("Couldn’t copy. Copy the address from the address bar instead.");
+    }
+  } else if (item.matches("[data-native-share]")) {
+    try { await navigator.share({ url: item.dataset.nativeShare }); } catch {} // closing the sheet throws
+  }
+  menu.open = false;
+  menu.querySelector("summary").focus();
+});
+
+// toast is a short status message at the bottom of the screen, like X's "Copied to clipboard".
+function toast(message) {
+  document.querySelector(".toast")?.remove();
+  const t = document.createElement("div");
+  t.className = "toast";
+  t.setAttribute("role", "status");
+  t.textContent = message;
+  document.body.append(t);
+  setTimeout(() => t.remove(), 2500);
+}

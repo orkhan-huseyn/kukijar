@@ -1,0 +1,256 @@
+package sharecard
+
+import (
+	"bytes"
+	_ "embed"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
+	"math"
+	"strconv"
+	"strings"
+	"unicode"
+
+	xdraw "golang.org/x/image/draw"
+	"golang.org/x/image/font"
+	"golang.org/x/image/font/opentype"
+	"golang.org/x/image/math/fixed"
+)
+
+// Inter, from the official release (OFL, see fonts/OFL.txt). Go can't read the site's woff2.
+var (
+	//go:embed fonts/Inter-SemiBold.ttf
+	interSemiBold []byte
+	//go:embed fonts/Inter-ExtraBold.ttf
+	interExtraBold []byte
+)
+
+const (
+	width, height = 1200, 630
+	pad           = 72
+	maxLines      = 4
+)
+
+// Author colors (solid, avatar bg, avatar fg), by the names stored on users.
+var colors = map[string][3]color.RGBA{
+	"violet": {rgb(0x6d5bd0), rgb(0xefecfb), rgb(0x4b3bb0)},
+	"teal":   {rgb(0x0e8a7e), rgb(0xe2f4f1), rgb(0x0a5f57)},
+	"orange": {rgb(0xe0662d), rgb(0xfcebe1), rgb(0x9a3f14)},
+	"blue":   {rgb(0x3b6fd4), rgb(0xe6eefb), rgb(0x234ea0)},
+	"pink":   {rgb(0xc2417a), rgb(0xfae6ef), rgb(0x8c2b59)},
+	"green":  {rgb(0x3f7d20), rgb(0xe8f3e0), rgb(0x2d5a17)},
+}
+
+func rgb(v uint32) color.RGBA { return color.RGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 255} }
+
+var (
+	white = image.NewUniform(color.White)
+	soft  = image.NewUniform(color.NRGBA{255, 255, 255, 220}) // labels: a little quieter than the text
+	semi  = mustFont(interSemiBold)
+	extra = mustFont(interExtraBold)
+)
+
+func mustFont(b []byte) *opentype.Font {
+	f, err := opentype.Parse(b)
+	if err != nil {
+		panic(err)
+	}
+	return f
+}
+
+func face(f *opentype.Font, size float64) font.Face {
+	ff, err := opentype.NewFace(f, &opentype.FaceOptions{Size: size, DPI: 72, Hinting: font.HintingFull})
+	if err != nil {
+		panic(err)
+	}
+	return ff
+}
+
+// card is what the image shows. Photo is nil when the author has none.
+type card struct {
+	Track  string
+	Number int
+	Text   string // first chunk as plain text
+	Name   string
+	Color  string
+	Photo  image.Image
+}
+
+// render draws the 1200×630 share card from the design canvas: the author's color, the track and
+// post number at the top, the opening words in white, the author bottom left and the logo bottom right.
+func render(c card) ([]byte, error) {
+	pal, ok := colors[c.Color]
+	if !ok {
+		pal = colors["violet"]
+	}
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	draw.Draw(img, img.Bounds(), image.NewUniform(pal[0]), image.Point{}, draw.Src)
+
+	label := face(semi, 32)
+	text(img, label, soft, pad, pad+32, fit(label, c.Track+" · #"+strconv.Itoa(c.Number), width-2*pad))
+
+	body := face(semi, 60)
+	for i, line := range wrap(body, c.Text, width-2*pad, maxLines) {
+		text(img, body, white, pad, 210+i*76, line)
+	}
+
+	// Bottom row, centered on y = 522.
+	const av, cy = 72, 522
+	avatar(img, pad, cy-av/2, av, c, pal)
+	name := face(semi, 34)
+	wm := face(extra, 44)
+	wmWidth := tracked(wm, "kukilog", -0.045*44)
+	logoX := width - pad - wmWidth - 12 - 46
+	text(img, name, white, pad+av+20, cy+12, fit(name, c.Name, logoX-(pad+av+20)-24))
+	logo(img, logoX, cy-23, 46)
+	drawTracked(img, wm, white, width-pad-wmWidth, cy+15, "kukilog", -0.045*44)
+
+	var buf bytes.Buffer
+	err := png.Encode(&buf, img)
+	return buf.Bytes(), err
+}
+
+func text(dst draw.Image, f font.Face, src image.Image, x, y int, s string) {
+	d := font.Drawer{Dst: dst, Src: src, Face: f, Dot: fixed.P(x, y)}
+	d.DrawString(s)
+}
+
+// drawable keeps only characters the font has (emoji and rare scripts would draw as boxes).
+func drawable(f font.Face, s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return ' '
+		}
+		if _, ok := f.GlyphAdvance(r); !ok {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+func measure(f font.Face, s string) int { return font.MeasureString(f, s).Ceil() }
+
+// fit cuts s with an ellipsis so it is at most max pixels wide.
+func fit(f font.Face, s string, max int) string {
+	s = strings.Join(strings.Fields(drawable(f, s)), " ")
+	if measure(f, s) <= max {
+		return s
+	}
+	r := []rune(s)
+	for len(r) > 0 && measure(f, string(r)+"…") > max {
+		r = r[:len(r)-1]
+	}
+	return strings.TrimSpace(string(r)) + "…"
+}
+
+// wrap breaks s into at most n lines of max pixels; the last line gets an ellipsis if text is left.
+func wrap(f font.Face, s string, max, n int) []string {
+	var lines []string
+	line := ""
+	words := strings.Fields(drawable(f, s))
+	for i, w := range words {
+		next := strings.TrimSpace(line + " " + w)
+		if measure(f, next) <= max {
+			line = next
+			continue
+		}
+		if line != "" {
+			lines = append(lines, line)
+		}
+		if len(lines) == n {
+			lines[n-1] = fit(f, lines[n-1]+" "+strings.Join(words[i:], " "), max)
+			return lines
+		}
+		line = fit(f, w, max) // a single word wider than the card
+	}
+	if line != "" {
+		lines = append(lines, line)
+	}
+	if len(lines) > n {
+		lines[n-1] = fit(f, strings.Join(lines[n-1:], " "), max)
+		lines = lines[:n]
+	}
+	return lines
+}
+
+// tracked is the width of s drawn with extra spacing between letters (negative tightens).
+func tracked(f font.Face, s string, spacing float64) int {
+	return measure(f, s) + int(math.Round(spacing*float64(len([]rune(s))-1)))
+}
+
+func drawTracked(dst draw.Image, f font.Face, src image.Image, x, y int, s string, spacing float64) {
+	d := font.Drawer{Dst: dst, Src: src, Face: f, Dot: fixed.P(x, y)}
+	for _, r := range s {
+		d.DrawString(string(r))
+		d.Dot.X += fixed.Int26_6(spacing * 64)
+	}
+}
+
+// avatar draws the author's photo in a white-ringed circle, or their initials on their avatar colors.
+func avatar(dst *image.RGBA, x, y, size int, c card, pal [3]color.RGBA) {
+	at := image.Rect(x, y, x+size, y+size)
+	if c.Photo == nil {
+		draw.DrawMask(dst, at, image.NewUniform(pal[1]), image.Point{}, circle(size, float64(size)/2), image.Point{}, draw.Over)
+		f := face(semi, 28)
+		in := initials(c.Name)
+		text(dst, f, image.NewUniform(pal[2]), x+(size-measure(f, in))/2, y+size/2+10, in)
+		return
+	}
+	draw.DrawMask(dst, at, white, image.Point{}, circle(size, float64(size)/2), image.Point{}, draw.Over)
+	const ring = 4
+	inner := size - 2*ring
+	scaled := image.NewRGBA(image.Rect(0, 0, inner, inner))
+	xdraw.CatmullRom.Scale(scaled, scaled.Bounds(), c.Photo, c.Photo.Bounds(), draw.Src, nil)
+	draw.DrawMask(dst, at.Inset(ring), scaled, image.Point{}, circle(inner, float64(inner)/2), image.Point{}, draw.Over)
+}
+
+func initials(name string) string {
+	var out []rune
+	for _, w := range strings.Fields(name) {
+		out = append(out, unicode.ToUpper([]rune(w)[0]))
+		if len(out) == 2 {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return "?"
+	}
+	return string(out)
+}
+
+// coverage antialiases a shape by sampling each pixel 4×4 times.
+func coverage(size int, inside func(x, y float64) bool) *image.Alpha {
+	m := image.NewAlpha(image.Rect(0, 0, size, size))
+	for py := range size {
+		for px := range size {
+			n := 0
+			for sy := range 4 {
+				for sx := range 4 {
+					if inside(float64(px)+(float64(sx)+0.5)/4, float64(py)+(float64(sy)+0.5)/4) {
+						n++
+					}
+				}
+			}
+			m.SetAlpha(px, py, color.Alpha{uint8(n * 255 / 16)})
+		}
+	}
+	return m
+}
+
+func circle(size int, r float64) *image.Alpha {
+	c := float64(size) / 2
+	return coverage(size, func(x, y float64) bool { return (x-c)*(x-c)+(y-c)*(y-c) <= r*r })
+}
+
+// logo draws the simplified white cookie (one bite, two chips), as on the logo canvas.
+func logo(dst *image.RGBA, x, y, size int) {
+	s := float64(size) / 100
+	in := func(px, py, cx, cy, r float64) bool { return (px-cx)*(px-cx)+(py-cy)*(py-cy) <= r*r }
+	box := func(px, py, bx, by, w float64) bool { return px >= bx && px <= bx+w && py >= by && py <= by+w }
+	m := coverage(size, func(px, py float64) bool {
+		px, py = px/s, py/s // into the 0–100 viewBox
+		return in(px, py, 50, 52, 44) && !in(px, py, 90, 14, 17) && !box(px, py, 28, 38, 14) && !box(px, py, 54, 60, 14)
+	})
+	draw.DrawMask(dst, image.Rect(x, y, x+size, y+size), white, image.Point{}, m, image.Point{}, draw.Over)
+}

@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
@@ -46,7 +47,7 @@ func (s *Server) socials(r *http.Request, ids []string) ([]templates.Social, err
 	}
 	out := make([]templates.Social, len(ids))
 	for i, id := range ids {
-		out[i] = templates.Social{PostID: id, Reactions: sums[id], Saved: saved[id], Next: "/p/" + id}
+		out[i] = templates.Social{PostID: id, Reactions: sums[id], Saved: saved[id], Next: "/p/" + id, ShareURL: s.cfg.AppURL + "/p/" + id}
 	}
 	return out, nil
 }
@@ -124,3 +125,24 @@ func (s *Server) savedPage(w http.ResponseWriter, r *http.Request) {
 	s.profile(w, r, userFrom(r.Context()).Handle, true)
 }
 
+// shareCard serves /og/p/{id}.png. Post pages link it with ?v=, which changes whenever the card would,
+// so those URLs can be cached for good; the bare URL (Download share card) is cached briefly.
+func (s *Server) shareCard(w http.ResponseWriter, r *http.Request) {
+	id, ok := strings.CutSuffix(r.PathValue("file"), ".png")
+	if !ok || s.sharecard == nil {
+		s.notFound(w, r)
+		return
+	}
+	png, err := s.sharecard.PNG(r.Context(), id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	if r.URL.Query().Get("v") != "" {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+	}
+	w.Write(png)
+}

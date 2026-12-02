@@ -21,6 +21,7 @@ import (
 	"github.com/orkhan-huseyn/kukilog/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/reactions"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/saves"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/sharecard"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
@@ -72,6 +73,7 @@ func run() error {
 		deps.Reactions = reactions.NewService(pool)
 		deps.Saves = saves.NewService(pool)
 		deps.Discover = discover.NewService(pool)
+		deps.Sharecard = sharecard.NewService(pool, store)
 	}
 	if cfg.SupabaseURL != "" {
 		deps.Auth = auth.NewClient(cfg.SupabaseURL, cfg.SupabaseAnonKey)

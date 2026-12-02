@@ -3,6 +3,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -45,6 +46,29 @@ func (c *Client) Put(ctx context.Context, path, contentType string, body io.Read
 		return "", fmt.Errorf("storage put %s: %d %s", path, res.StatusCode, msg)
 	}
 	return c.PublicPrefix() + path, nil
+}
+
+// ErrNotFound is returned by Get when nothing is stored at the path.
+var ErrNotFound = errors.New("storage: not found")
+
+// Get reads a public file, up to 10 MB.
+func (c *Client) Get(ctx context.Context, path string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.PublicPrefix()+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	switch {
+	case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusBadRequest: // Supabase answers 400 for missing objects
+		return nil, ErrNotFound
+	case res.StatusCode >= 300:
+		return nil, fmt.Errorf("storage get %s: %d", path, res.StatusCode)
+	}
+	return io.ReadAll(io.LimitReader(res.Body, 10<<20))
 }
 
 // Delete removes the file at path.

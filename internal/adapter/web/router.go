@@ -18,6 +18,7 @@ import (
 	"github.com/orkhan-huseyn/kukilog/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/reactions"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/saves"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/sharecard"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
@@ -40,6 +41,7 @@ type Deps struct {
 	Reactions *reactions.Service
 	Saves     *saves.Service
 	Discover  *discover.Service
+	Sharecard *sharecard.Service
 }
 
 type Server struct {
@@ -56,11 +58,12 @@ type Server struct {
 	reactions *reactions.Service
 	saves     *saves.Service
 	discover  *discover.Service
+	sharecard *sharecard.Service
 }
 
 func NewRouter(d Deps) http.Handler {
 	s := &Server{cfg: d.Cfg, pool: d.Pool, auth: d.Auth, verifier: d.Verifier, users: d.Users, tracks: d.Tracks, posts: d.Posts, media: d.Media,
-		follows: d.Follows, feed: d.Feed, reactions: d.Reactions, saves: d.Saves, discover: d.Discover}
+		follows: d.Follows, feed: d.Feed, reactions: d.Reactions, saves: d.Saves, discover: d.Discover, sharecard: d.Sharecard}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", staticHandler()))
@@ -75,6 +78,7 @@ func NewRouter(d Deps) http.Handler {
 	s.followRoutes(mux)
 	s.socialRoutes(mux)
 	s.settingsRoutes(mux)
+	mux.HandleFunc("GET /og/p/{file}", s.shareCard)
 	mux.HandleFunc("GET /explore", s.explore)
 	mux.HandleFunc("GET /t/{topic}", s.topicPage)
 	mux.HandleFunc("GET /{$}", s.home)

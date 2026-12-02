@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/sharecard"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/markdown"
 )
@@ -23,6 +24,8 @@ func (s *Server) postPage(w http.ResponseWriter, r *http.Request) {
 	p.Content = true
 	p.Description = markdown.Excerpt(t.Chunks[0].BodyHtml, 200)
 	p.Canonical = s.cfg.AppURL + "/p/" + t.Post.ID
+	p.OGType = "article"
+	p.OGImage = s.cfg.AppURL + "/og/p/" + t.Post.ID + ".png?v=" + sharecard.Version(t.Post.UpdatedAt, t.Author.ProfileUpdatedAt)
 	st, err := s.follows.Of(r.Context(), auth.ActorFrom(r.Context()), t.Post.AuthorID)
 	if err != nil {
 		s.fail(w, r, err)
@@ -37,5 +40,6 @@ func (s *Server) postPage(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("slop") == "1" { // no-JS fallback: Slop was picked without a reason
 		soc.SlopOpen, soc.Error = true, "Say in a few words why this is slop"
 	}
+	soc.Primary = true
 	s.render(w, r, http.StatusOK, templates.Post(p, t, st.Follows(t.Track.ID), soc))
 }

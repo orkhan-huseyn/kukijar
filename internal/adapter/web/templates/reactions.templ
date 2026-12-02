@@ -1,5 +1,7 @@
 package templates
 
+import "net/url"
+
 import "github.com/orkhan-huseyn/kukilog/internal/feature/reactions"
 
 // Social is the per-post state the card footer and post page need.
@@ -11,6 +13,8 @@ type Social struct {
 	SlopOpen  bool   // show the reason field (no-JS fallback after a missing reason)
 	Error     string // e.g. missing slop reason
 	Next      string // where to return without htmx
+	ShareURL  string // absolute link to the post
+	Primary   bool   // post page: the Share button is the ink one
 }
 
 func reactAria(s Social) string {
@@ -121,7 +125,27 @@ templ PostActions(p Page, s Social) {
 		@ReactBar(p, s)
 		<span class="spacer"></span>
 		@SaveButton(p, s)
+		@ShareMenu(s)
 	</div>
+}
+
+// ShareMenu works like X's and LinkedIn's: copy the link, the phone's share sheet where there is one,
+// straight to LinkedIn or X (where the link unfolds into the share card), or download the card.
+// The LinkedIn, X and download items are plain links, so the menu works without JS.
+templ ShareMenu(s Social) {
+	<details class="share">
+		<summary class={ "tool-btn", templ.KV("share-primary", s.Primary) }>
+			<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"></path></svg>
+			Share
+		</summary>
+		<div class="share-menu" role="menu" aria-label="Share this post">
+			<button class="share-opt" type="button" role="menuitem" data-copy={ s.ShareURL } hidden>Copy link</button>
+			<button class="share-opt" type="button" role="menuitem" data-native-share={ s.ShareURL } hidden>Share via…</button>
+			<a class="share-opt" role="menuitem" href={ templ.SafeURL("https://www.linkedin.com/sharing/share-offsite/?url=" + url.QueryEscape(s.ShareURL)) } target="_blank" rel="noopener noreferrer">Share to LinkedIn</a>
+			<a class="share-opt" role="menuitem" href={ templ.SafeURL("https://x.com/intent/post?url=" + url.QueryEscape(s.ShareURL)) } target="_blank" rel="noopener noreferrer">Share to X</a>
+			<a class="share-opt" role="menuitem" href={ templ.SafeURL("/og/p/" + s.PostID + ".png") } download={ "kukilog-" + s.PostID + ".png" }>Download share card</a>
+		</div>
+	</details>
 }
 
 func isMine(s Social, id string) bool { return s.Reactions.Mine != nil && s.Reactions.Mine.ID == id }
