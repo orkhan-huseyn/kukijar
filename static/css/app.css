@@ -277,3 +277,30 @@ label, legend { font-size: 14px; font-weight: 600; }
   .toolbar { flex-wrap: nowrap; }
   .chunk-rail { width: 32px; } .chunk-rail .avatar { width: 32px; height: 32px; font-size: 11px; }
 }
+
+/* post page */
+.post-layout { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+.post-main { flex: 999 1 560px; min-width: 0; max-width: 720px; display: flex; flex-direction: column; gap: 16px; }
+.back { font-size: 14px; font-weight: 500; color: var(--text-3); text-decoration: none; }
+.thread { background: var(--card); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; }
+.thread-head { border-bottom: 1px solid var(--divider); padding: 22px 28px; display: flex; flex-direction: column; gap: 14px; }
+.thread-track { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.thread-track a { font-size: 15px; font-weight: 600; color: var(--text-2); text-decoration: none; }
+.thread-author { display: flex; align-items: center; gap: 12px; }
+.thread-author > div { display: flex; flex-direction: column; }
+.thread-author a { font-size: 16px; font-weight: 600; color: var(--text); text-decoration: none; }
+.thread-author .muted { font-size: 13px; }
+.avatar-md { width: 44px; height: 44px; font-size: 15px; }
+.thread-body { padding: 8px 28px; }
+.thread-body .thread-chunk { padding: 20px 0; }
+.thread-body .prose { font-size: 17px; line-height: 1.65; }
+.neighbors { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.neighbors a { flex: 1 1 240px; padding: 14px 16px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; text-decoration: none; color: var(--text); display: flex; flex-direction: column; gap: 4px; }
+.neighbors a strong { font-size: 14px; font-weight: 600; }
+.neighbors .next { text-align: right; margin-left: auto; }
+.post-aside { flex: 1 1 260px; max-width: 320px; display: flex; flex-direction: column; gap: 16px; }
+.track-side { display: flex; flex-direction: column; gap: 12px; padding: 18px; }
+.track-side h2 { margin: 0; font-size: 19px; line-height: 1.25; }
+.track-side h2 a { color: var(--text); text-decoration: none; }
+.track-side p { margin: 0; font-size: 14px; }
+@media (max-width: 760px) { .thread-head, .thread-body { padding-left: 18px; padding-right: 18px; } .post-aside { max-width: none; } }

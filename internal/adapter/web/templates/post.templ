@@ -1,0 +1,76 @@
+package templates
+
+import (
+	"fmt"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/posts"
+	"strings"
+	"time"
+)
+
+templ Post(p Page, t *posts.Thread) {
+	@Layout(p) {
+		<div class="post-layout">
+			<div class="post-main">
+				<a class="back" href={ templ.SafeURL(trackURL(t)) }>{ "← " + t.Track.Title }</a>
+				<article class="thread">
+					<header class="thread-head">
+						<div class="thread-track">
+							<a href={ templ.SafeURL(trackURL(t)) }>{ t.Track.Title }</a>
+							<span class="muted small">{ fmt.Sprintf("post %d of this track", t.Number) }</span>
+						</div>
+						<div class="thread-author">
+							<span class={ "avatar", "avatar-md", "c-" + t.Author.Color } aria-hidden="true">{ Initials(t.Author.DisplayName) }</span>
+							<div>
+								<a href={ templ.SafeURL("/@" + t.Author.Handle) }>{ t.Author.DisplayName }</a>
+								<span class="muted">
+									{ "@" + t.Author.Handle } ·
+									<time datetime={ t.Post.CreatedAt.Format(time.RFC3339) }>{ Ago(t.Post.CreatedAt) }</time>
+									{ " · " + readTime(t) }
+								</span>
+							</div>
+						</div>
+					</header>
+					<div class="thread-body">
+						for _, c := range t.Chunks {
+							<section class="thread-chunk" aria-label={ fmt.Sprintf("Part %d", c.Position) }>
+								<span class="chunk-num" aria-hidden="true">{ fmt.Sprint(c.Position) }</span>
+								<div class="prose">
+									@templ.Raw(c.BodyHtml)
+								</div>
+							</section>
+						}
+					</div>
+				</article>
+				<nav class="neighbors" aria-label="More in this track">
+					if t.Prev != nil {
+						<a href={ templ.SafeURL("/p/" + t.Prev.ID) }><span class="muted small">← Previous in track</span><strong>{ t.Prev.Excerpt }</strong></a>
+					}
+					if t.Next != nil {
+						<a class="next" href={ templ.SafeURL("/p/" + t.Next.ID) }><span class="muted small">Next in track →</span><strong>{ t.Next.Excerpt }</strong></a>
+					}
+				</nav>
+			</div>
+			<aside class="post-aside">
+				<div class="card track-side">
+					<h2><a href={ templ.SafeURL(trackURL(t)) }>{ t.Track.Title }</a></h2>
+					if t.Track.Description != "" {
+						<p class="muted">{ t.Track.Description }</p>
+					}
+					<div class="chips">
+						<span class="status">{ statusLabel(t.Track.Status) }</span>
+					</div>
+				</div>
+			</aside>
+		</div>
+	}
+}
+
+func trackURL(t *posts.Thread) string { return "/@" + t.Author.Handle + "/" + t.Track.Slug }
+
+func readTime(t *posts.Thread) string {
+	words := 0
+	for _, c := range t.Chunks {
+		words += len(strings.Fields(c.BodyMd))
+	}
+	return fmt.Sprintf("%d min read", max(1, (words+199)/200))
+}
