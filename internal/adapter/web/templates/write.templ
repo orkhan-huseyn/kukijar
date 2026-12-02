@@ -1,0 +1,140 @@
+package templates
+
+import (
+	"fmt"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
+)
+
+type WritePage struct {
+	Tracks  []tracks.ListTracksByOwnerRow
+	TrackID string
+	Chunks  []string
+	Preview []string // rendered chunks when showing the preview tab
+	Left    int
+	Limit   int
+	Error   string
+}
+
+func (w WritePage) topic() string {
+	for _, t := range w.Tracks {
+		if t.ID == w.TrackID && t.Topics != "" {
+			return "Topic: " + t.Topics
+		}
+	}
+	return ""
+}
+
+templ Write(p Page, w WritePage) {
+	@Layout(p) {
+		<form class="composer" method="post" action="/write" aria-label="New post">
+			<input type="hidden" name="csrf" value={ p.CSRF }/>
+			<div class="composer-top">
+				<a class="icon-round" href="/" aria-label="Close">
+					<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+				</a>
+				<div class="tabs" role="tablist" aria-label="Mode">
+					<button type="submit" role="tab" name="action" value="write" data-tab="write" aria-selected={ fmt.Sprint(w.Preview == nil) }>Write</button>
+					<button type="submit" role="tab" name="action" value="preview" data-tab="preview" aria-selected={ fmt.Sprint(w.Preview != nil) } hx-post="/write/preview" hx-target="#preview" hx-swap="innerHTML">Preview</button>
+				</div>
+				<button class="btn-pill" type="submit" name="action" value="post" disabled?={ w.Left == 0 }>Post</button>
+			</div>
+			<div class="composer-track">
+				<label for="track">Track</label>
+				<select id="track" name="track">
+					for _, t := range w.Tracks {
+						<option value={ t.ID } selected?={ t.ID == w.TrackID } data-topic={ t.Topics }>{ t.Title }</option>
+					}
+					<option value="new">+ Start a new track</option>
+				</select>
+				<span class="muted small" data-topic-label>{ w.topic() }</span>
+			</div>
+			if w.Error != "" {
+				<p class="form-error composer-error" role="alert">{ w.Error }</p>
+			}
+			<div class="composer-chunks" hidden?={ w.Preview != nil } data-pane="write">
+				for i, c := range w.Chunks {
+					@chunkEditor(p, i, len(w.Chunks), c)
+				}
+			</div>
+			<div id="preview" class="composer-preview" hidden?={ w.Preview == nil } data-pane="preview">
+				@PreviewChunks(w.Preview)
+			</div>
+			<div class="composer-foot">
+				<span>Bold, lists, links, quotes, math and code all work · press + to add more</span>
+				if w.Limit > 0 {
+					<span>{ fmt.Sprintf("%d of %d posts left today", w.Left, w.Limit) }</span>
+				}
+			</div>
+		</form>
+		<script src={ asset("/static/js/editor.js") } defer></script>
+	}
+}
+
+templ chunkEditor(p Page, i, n int, text string) {
+	<div class={ "chunk", templ.KV("active", i == n-1) }>
+		<div class="chunk-rail">
+			if p.Viewer != nil {
+				<span class={ "avatar", "c-" + p.Viewer.Color } aria-hidden="true">{ p.Viewer.Initials }</span>
+			}
+			if i < n-1 {
+				<span class="thread-line" aria-hidden="true"></span>
+			}
+		</div>
+		<div class="chunk-main">
+			<label class="sr-only" for={ fmt.Sprintf("chunk-%d", i) }>{ fmt.Sprintf("Chunk %d", i+1) }</label>
+			<textarea
+				id={ fmt.Sprintf("chunk-%d", i) }
+				name="chunk"
+				rows={ fmt.Sprint(max(4, len(text)/60+2)) }
+				maxlength="1000"
+				placeholder={ chunkPlaceholder(i) }
+			>{ text }</textarea>
+			<div class="chunk-tools">
+				<div class="toolbar" role="toolbar" aria-label="Formatting">
+					@toolBtn("bold", "Bold (Ctrl+B)", "B", "tb-bold")
+					@toolBtn("italic", "Italic (Ctrl+I)", "I", "tb-italic")
+					@toolBtn("code", "Inline code", "</>", "")
+					@toolBtn("codeblock", "Code block", "{ }", "")
+					@toolBtn("math", "Math formula", "∑", "tb-math")
+					@toolBtn("quote", "Quote or source", "❝", "")
+					@toolBtn("link", "Link (Ctrl+K)", "🔗", "")
+					@toolBtn("list", "Bulleted list", "•", "")
+				</div>
+				<span class="count" data-count>{ fmt.Sprintf("%d/1000", len([]rune(text))) }</span>
+				if n > 1 {
+					<button class="tool" type="submit" name="action" value={ fmt.Sprintf("up-%d", i) } aria-label={ fmt.Sprintf("Move chunk %d up", i+1) } disabled?={ i == 0 }>↑</button>
+					<button class="tool" type="submit" name="action" value={ fmt.Sprintf("down-%d", i) } aria-label={ fmt.Sprintf("Move chunk %d down", i+1) } disabled?={ i == n-1 }>↓</button>
+					<button class="tool" type="submit" name="action" value={ fmt.Sprintf("del-%d", i) } aria-label={ fmt.Sprintf("Delete chunk %d", i+1) }>✕</button>
+				}
+				if i == n-1 && n < 10 {
+					<button class="add-chunk" type="submit" name="action" value="add" aria-label="Add another chunk to this post">+</button>
+				}
+			</div>
+		</div>
+	</div>
+}
+
+templ toolBtn(op, label, glyph, class string) {
+	<button class={ "tool", class } type="button" data-md={ op } aria-label={ label }><span aria-hidden="true">{ glyph }</span></button>
+}
+
+templ PreviewChunks(chunks []string) {
+	if len(chunks) == 0 {
+		<p class="muted">Nothing to preview yet.</p>
+	}
+	for i, h := range chunks {
+		<section class="thread-chunk">
+			<span class="chunk-num" aria-hidden="true">{ fmt.Sprint(i + 1) }</span>
+			<div class="prose">
+				@templ.Raw(h)
+			</div>
+		</section>
+	}
+}
+
+func chunkPlaceholder(i int) string {
+	if i == 0 {
+		return "What did you learn today?"
+	}
+	return "Keep going…"
+}

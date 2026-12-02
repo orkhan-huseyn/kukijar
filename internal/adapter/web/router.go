@@ -50,6 +50,7 @@ func NewRouter(d Deps) http.Handler {
 	s.onboardingRoutes(mux)
 	s.inviteRoutes(mux)
 	s.trackRoutes(mux)
+	s.writeRoutes(mux)
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("/", s.people)
 	return applog.Requests(s.authenticate(s.csrf(s.loadUser(mux))), s.serverError)

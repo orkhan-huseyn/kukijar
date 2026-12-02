@@ -232,3 +232,48 @@ label, legend { font-size: 14px; font-weight: 600; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .form-card { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; padding: 28px; }
 .form-card p { margin: 0; }
+
+/* composer */
+.composer { max-width: 720px; margin: 0 auto; background: var(--card); border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 8px 32px rgba(0,0,0,.06); }
+.composer-top { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--divider); }
+.icon-round { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--text); }
+.tabs { display: flex; gap: 4px; background: var(--divider); border-radius: 999px; padding: 3px; }
+.tabs button { height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; font: 500 13px var(--sans); color: var(--text); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.btn-pill { height: 38px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--violet); color: #fff; font: 600 14px var(--sans); cursor: pointer; }
+.btn-pill:disabled { background: var(--border); color: var(--text-3); cursor: default; }
+.composer-track { padding: 16px 20px 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--text-muted); }
+.composer-track label { font-weight: 400; font-size: 13px; }
+.composer-track select { height: 34px; border: 0; border-radius: var(--r-chip); padding: 0 10px; font: 600 14px var(--sans); color: var(--text); background: var(--divider); max-width: 100%; }
+.composer-error { padding: 12px 20px 0; }
+.composer-chunks, .composer-preview { padding: 18px 20px 8px; }
+.chunk { display: flex; gap: 12px; }
+.composer.js .chunk:not(.active) { opacity: .55; }
+.composer.js .chunk:not(.active) .toolbar { display: none; }
+.composer:not(.js) .toolbar { display: none; }
+.chunk-rail { display: flex; flex-direction: column; align-items: center; width: 40px; flex: none; }
+.chunk-rail .avatar { width: 40px; height: 40px; }
+.thread-line { flex: 1; width: 2px; background: #e2ddd3; margin-top: 6px; min-height: 16px; }
+.chunk-main { flex: 1; min-width: 0; padding-bottom: 16px; display: flex; flex-direction: column; }
+.chunk textarea { border: 0; resize: vertical; padding: 8px 0; font: 400 16px/1.5 var(--sans); color: var(--text); background: transparent; }
+.chunk textarea:focus { outline: none; }
+.chunk:focus-within textarea:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; border-radius: 6px; }
+.chunk-tools { display: flex; align-items: center; gap: 2px; padding-top: 8px; border-top: 1px solid var(--divider); margin-top: 4px; flex-wrap: wrap; }
+.toolbar { display: flex; gap: 2px; flex: 1; overflow-x: auto; }
+.tool { min-width: 32px; height: 32px; border: 0; background: transparent; border-radius: 6px; cursor: pointer; font: 500 14px var(--sans); color: var(--text-3); }
+.tool:hover { background: var(--divider); }
+.tool:disabled { opacity: .35; cursor: default; }
+.tb-bold { font-weight: 700; } .tb-italic { font: italic 500 15px Georgia, serif; } .tb-math { font: 500 17px var(--serif); }
+.count { margin-left: auto; padding: 0 10px; font-size: 12px; color: var(--text-muted); }
+.add-chunk { width: 34px; height: 34px; border: 1px solid var(--border-strong); background: var(--card); border-radius: 50%; cursor: pointer; color: var(--violet); font: 500 20px var(--sans); }
+.composer-foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 20px; border-top: 1px solid var(--divider); font-size: 12px; color: var(--text-muted); }
+.thread-chunk { display: flex; gap: 18px; padding: 16px 0; border-bottom: 1px solid var(--divider); }
+.thread-chunk:last-child { border-bottom: 0; }
+.chunk-num { flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--divider); color: var(--text-3); font: 600 13px var(--sans); display: flex; align-items: center; justify-content: center; }
+.thread-chunk .prose { flex: 1; min-width: 0; }
+@media (max-width: 760px) {
+  .composer { border-radius: 14px; }
+  .tool { min-width: 44px; height: 44px; }
+  .toolbar { flex-wrap: nowrap; }
+  .chunk-rail { width: 32px; } .chunk-rail .avatar { width: 32px; height: 32px; font-size: 11px; }
+}
