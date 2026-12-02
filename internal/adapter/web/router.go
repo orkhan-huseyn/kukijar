@@ -87,7 +87,9 @@ func NewRouter(d Deps) http.Handler {
 }
 
 // healthz stays cheap; ?db=1 also pings Postgres so the daily cron keeps Supabase awake.
+// X-App-Version tells the deploy workflow when the new commit is the one answering.
 func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("X-App-Version", s.cfg.Version)
 	if r.URL.Query().Get("db") == "1" {
 		if s.pool == nil {
 			http.Error(w, "no database", http.StatusServiceUnavailable)

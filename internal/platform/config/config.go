@@ -18,6 +18,7 @@ type Config struct {
 	CronSecret       string
 	MagicLinkEnabled bool
 	OriginSecret     string
+	Version          string // commit being served; the deploy workflow sets APP_VERSION
 }
 
 func Load() (Config, error) {
@@ -33,6 +34,7 @@ func Load() (Config, error) {
 		CronSecret:       os.Getenv("CRON_SECRET"),
 		MagicLinkEnabled: os.Getenv("MAGIC_LINK_ENABLED") == "true",
 		OriginSecret:     os.Getenv("ORIGIN_SECRET"),
+		Version:          os.Getenv("APP_VERSION"),
 	}
 	if c.AppURL == "" {
 		return c, fmt.Errorf("APP_URL is required")

@@ -47,10 +47,24 @@ Other commands: `make generate` (templ + sqlc), `make build`, `make migrate`
 
 ## Deploy
 
-Railway builds the `Dockerfile` on every push to `main` (`railway.json` sets the `/healthz` check
-and restart-on-failure). Set the same environment variables there, with `APP_URL` = the Railway
-domain. The GitHub Actions `cron` workflow (keeps Supabase awake, runs daily jobs) is manual-only
-for now; it needs the repo variable `APP_URL` and secret `CRON_SECRET`, then its schedule can go back on.
+Deploys are manual: GitHub → Actions → **deploy** → Run workflow. The job runs the tests, copies the
+app's settings from the repo's secrets and variables to Railway, builds this commit on Railway, and
+waits until `APP_URL/healthz?db=1` serves it (the `X-App-Version` header). Pushing to `main` deploys
+nothing. `railway.json` sets the `/healthz` check, restart-on-failure and the EU West region.
+
+One-time setup:
+
+1. Railway: a project with an **empty** service named `web` (don't connect the GitHub repo, or every
+   push deploys). Generate its domain (port 8080) and create a project token for `production`.
+2. GitHub → Settings → Secrets and variables → Actions:
+   - Secrets: `RAILWAY_TOKEN`, `DATABASE_URL` (Supabase session pooler, port 5432), `SUPABASE_ANON_KEY`,
+     `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_COOKIE_SECRET`, `CRON_SECRET` (`openssl rand -hex 32` each).
+   - Variables: `APP_URL` (the Railway domain), `SUPABASE_URL`; optional `RAILWAY_SERVICE` (default `web`),
+     `SUPABASE_STORAGE_BUCKET` (default `media`), `MAGIC_LINK_ENABLED` (default `false`).
+3. Supabase → Authentication → URL configuration: Site URL = `APP_URL`, redirect URL `{APP_URL}/auth/callback`.
+
+The `cron` workflow (keeps Supabase awake, runs daily jobs) is manual-only for now and uses the same
+`APP_URL` and `CRON_SECRET`.
 
 ## Layout
 
