@@ -307,6 +307,7 @@ label, legend { font-size: 14px; font-weight: 600; }
 .composer:not(.js) .toolbar { display: none; }
 .chunk-rail { display: flex; flex-direction: column; align-items: center; width: 40px; flex: none; }
 .chunk-rail .avatar { width: 40px; height: 40px; }
+.thread-line { flex: 1; width: 2px; background: #e2ddd3; margin-top: 6px; min-height: 16px; }
 .chunk-main { flex: 1; min-width: 0; padding-bottom: 16px; display: flex; flex-direction: column; }
 .chunk textarea { field-sizing: content; min-height: 6lh; border: 0; resize: vertical; padding: 8px 0; font: 400 16px/1.5 var(--sans); color: var(--text); background: transparent; }
 .chunk textarea:focus { outline: none; }
