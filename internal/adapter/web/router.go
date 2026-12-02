@@ -74,6 +74,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.HandleFunc("POST /uploads", s.upload)
 	s.followRoutes(mux)
 	s.socialRoutes(mux)
+	s.settingsRoutes(mux)
 	mux.HandleFunc("GET /explore", s.explore)
 	mux.HandleFunc("GET /t/{topic}", s.topicPage)
 	mux.HandleFunc("GET /{$}", s.home)

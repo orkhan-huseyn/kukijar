@@ -14,6 +14,9 @@ type ProfilePage struct {
 	Tracks    []tracks.ListTracksByOwnerRow
 	IsMe      bool
 	Follow    follows.State
+	Tab       string // own profile: "" (tracks) or "saved"
+	Saved     []Card
+	Next      string // cursor for older saved posts
 }
 
 templ Profile(p Page, pr ProfilePage) {
@@ -35,67 +38,108 @@ templ Profile(p Page, pr ProfilePage) {
 			</div>
 			if pr.IsMe {
 				<div class="me-actions">
-					if pr.User.CanPost {
-						<a class="btn btn-primary" href="/tracks/new">New track</a>
-					}
-					<form method="post" action="/logout">
-						<input type="hidden" name="csrf" value={ p.CSRF }/>
-						<button class="link-btn" type="submit">Sign out</button>
-					</form>
+					<a class="btn btn-outline" href="/settings">
+						<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4Z"></path><path d="m13.5 6.5 4 4"></path></svg>
+						Edit profile
+					</a>
 				</div>
 			} else if !pr.IsMe && len(pr.Tracks) > 0 {
 				@FollowPicker(p, pr.User.DisplayName, pr.User.ID, pr.Tracks, pr.Follow, "/@"+pr.User.Handle)
 			}
 		</section>
-		<section class="profile-tracks" aria-labelledby="tracks-h">
+		if pr.IsMe {
+			<nav class="profile-tabs" aria-label="Your profile">
+				<div class="profile-tabs-links">
+					<a href={ templ.SafeURL("/@" + pr.User.Handle) } aria-current={ ariaCurrent(pr.Tab == "") }>Tracks</a>
+					<a href={ templ.SafeURL("/@" + pr.User.Handle + "?tab=saved") } aria-current={ ariaCurrent(pr.Tab == "saved") }>
+						Saved
+						<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+					</a>
+				</div>
+				if pr.Tab == "saved" {
+					<span class="muted">Only you can see what you save</span>
+				} else if pr.User.CanPost {
+					<a class="btn btn-sm" href="/tracks/new">
+						@plusIcon("14")
+						New track
+					</a>
+				}
+			</nav>
+		} else {
 			<div class="section-head">
-				<h2 id="tracks-h">Tracks</h2>
+				<h2>Tracks</h2>
 				<span class="muted">Follow a whole person or just the tracks you care about</span>
 			</div>
-			if len(pr.Tracks) == 0 {
-				<p class="empty">
-					if pr.IsMe && pr.User.CanPost {
-						You haven’t started a track yet. <a href="/tracks/new">Start one</a>{ " for the first thing you’re learning." }
-					} else if pr.IsMe {
-						You can read, follow, react and save. Posting opens with an invite from a member.
-					} else {
-						{ pr.User.DisplayName } hasn’t started a track yet.
-					}
-				</p>
-			} else {
-				<div class="track-grid">
-					for _, t := range pr.Tracks {
-						<article class="track-card">
-							<div class="track-card-head">
-								<div class="track-card-top">
-									if t.Topics == "" {
-										<span class="muted small">No topic</span>
-									} else {
-										<a class="muted small" href={ templ.SafeURL("/t/" + tracks.Slugify(firstTopic(t.Topics))) }>{ firstTopic(t.Topics) }</a>
-									}
-									<span class="status">{ statusLabel(t.Status) }</span>
-								</div>
-								<a class="track-title" href={ templ.SafeURL("/@" + pr.User.Handle + "/" + t.Slug) }>{ t.Title }</a>
-								@ActivityStrip(t.Weeks)
-							</div>
-							<p class="track-latest">
-								if t.LatestHtml == "" {
-									No posts yet
-								} else {
-									Latest: <span>{ markdown.Excerpt(t.LatestHtml, 90) }</span>
-								}
-							</p>
-							if !pr.IsMe {
-								<div class="track-card-foot">
-									@FollowTrack(p, t.ID, pr.Follow.Follows(t.ID), "/@"+pr.User.Handle)
-								</div>
-							}
-						</article>
-					}
-				</div>
-			}
-		</section>
+		}
+		if pr.Tab == "saved" {
+			<section class="stack-list saved-list" aria-label="Saved posts">
+				if len(pr.Saved) == 0 {
+					<div class="empty">
+						<strong>Nothing saved yet</strong>
+						<p>Press Save on any post and it will wait for you here.</p>
+					</div>
+				}
+				for _, c := range pr.Saved {
+					@PostCard(p, c)
+				}
+				if pr.Next != "" {
+					<a class="btn older" href={ templ.SafeURL("/@" + pr.User.Handle + "?tab=saved&cursor=" + pr.Next) }>Older</a>
+				}
+			</section>
+		} else {
+			@profileTracks(p, pr)
+		}
 	}
+}
+
+templ profileTracks(p Page, pr ProfilePage) {
+	<section class="profile-tracks" aria-label="Tracks">
+		if len(pr.Tracks) == 0 {
+			<p class="empty">
+				if pr.IsMe && pr.User.CanPost {
+					You haven’t started a track yet. <a href="/tracks/new">Start one</a>{ " for the first thing you’re learning." }
+				} else if pr.IsMe {
+					You can read, follow, react and save. Posting opens with an invite from a member.
+				} else {
+					{ pr.User.DisplayName } hasn’t started a track yet.
+				}
+			</p>
+		} else {
+			<div class="track-grid">
+				for _, t := range pr.Tracks {
+					<article class="track-card">
+						<div class="track-card-head">
+							<div class="track-card-top">
+								if t.Topics == "" {
+									<span class="muted small">No topic</span>
+								} else {
+									<a class="muted small" href={ templ.SafeURL("/t/" + tracks.Slugify(firstTopic(t.Topics))) }>{ firstTopic(t.Topics) }</a>
+								}
+								<span class="status">{ statusLabel(t.Status) }</span>
+							</div>
+							<a class="track-title" href={ templ.SafeURL("/@" + pr.User.Handle + "/" + t.Slug) }>{ t.Title }</a>
+							<span class="strip-row">
+								@ActivityStrip(t.Weeks)
+								<span class="muted small" aria-hidden="true">{ stripLabel(t.Weeks) }</span>
+							</span>
+						</div>
+						<p class="track-latest">
+							if t.LatestHtml == "" {
+								No posts yet
+							} else {
+								Latest: <span>{ markdown.Excerpt(t.LatestHtml, 90) }</span>
+							}
+						</p>
+						if !pr.IsMe {
+							<div class="track-card-foot">
+								@FollowTrack(p, t.ID, pr.Follow.Follows(t.ID), "/@"+pr.User.Handle)
+							</div>
+						}
+					</article>
+				}
+			</div>
+		}
+	</section>
 }
 
 func firstTopic(topics string) string {

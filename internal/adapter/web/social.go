@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"net/url"
 
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
@@ -121,17 +122,9 @@ func (s *Server) savedPage(w http.ResponseWriter, r *http.Request) {
 	if !s.requireUser(w, r) {
 		return
 	}
-	items, next, err := s.feed.Saved(r.Context(), auth.ActorFrom(r.Context()), r.URL.Query().Get("cursor"))
-	if err != nil {
-		s.fail(w, r, err)
-		return
+	u := "/@" + userFrom(r.Context()).Handle + "?tab=saved"
+	if c := r.URL.Query().Get("cursor"); c != "" {
+		u += "&cursor=" + url.QueryEscape(c)
 	}
-	cards := feedCards(items)
-	if err := s.decorate(r, cards); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	p := s.page(r, "Saved · kukilog", "saved")
-	p.Content = true
-	s.render(w, r, http.StatusOK, templates.Saved(p, cards, next))
+	http.Redirect(w, r, u, http.StatusSeeOther)
 }

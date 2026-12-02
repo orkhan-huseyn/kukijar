@@ -91,3 +91,28 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault(); // implicit submit would pick the tray's first button
   e.target.closest("[data-slop-reason]").querySelector("button").click();
 });
+
+// Follow picker: click outside or Esc closes it.
+document.addEventListener("click", (e) => {
+  document.querySelectorAll("details.follow-picker[open]").forEach((d) => {
+    if (!d.contains(e.target)) d.open = false;
+  });
+});
+document.addEventListener("keydown", (e) => {
+  const d = e.key === "Escape" && e.target.closest("details.follow-picker[open]");
+  if (!d) return;
+  d.open = false;
+  d.querySelector("summary").focus();
+});
+
+// Edit profile: keep the preview in step with the name and color fields.
+document.addEventListener("input", (e) => {
+  const form = e.target.closest("[data-profile-form]");
+  if (!form) return;
+  const name = form.elements.display_name.value.trim().replace(/\s+/g, " ");
+  const initials = name.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
+  const avatar = form.querySelector("[data-preview-avatar]");
+  avatar.textContent = initials;
+  avatar.className = "avatar avatar-sm c-" + (form.elements.color.value || "violet");
+  form.querySelector("[data-preview-name]").textContent = name || "Your name";
+});

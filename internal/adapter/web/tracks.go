@@ -59,9 +59,23 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, handle string) 
 	}
 	active := ""
 	if pr.IsMe {
-		active = "tracks"
+		active = "me"
+		if r.URL.Query().Get("tab") == "saved" {
+			active, pr.Tab = "saved", "saved"
+			items, next, err := s.feed.Saved(r.Context(), auth.ActorFrom(r.Context()), r.URL.Query().Get("cursor"))
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			pr.Saved, pr.Next = feedCards(items), next
+			if err := s.decorate(r, pr.Saved); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+		}
 	}
 	p := s.page(r, u.DisplayName+" (@"+u.Handle+") · kukilog", active)
+	p.Content = pr.Tab == "saved"
 	p.Description = u.DisplayName + " is learning in public on kukilog."
 	p.Canonical = s.cfg.AppURL + "/@" + u.Handle
 	s.render(w, r, http.StatusOK, templates.Profile(p, pr))

@@ -12,7 +12,7 @@ type Page struct {
 	Title       string
 	Description string
 	Canonical   string
-	Active      string // feed | explore | tracks | saved | me
+	Active      string // feed | explore | saved | me
 	Viewer      *Viewer
 	CSRF        string
 	Content     bool   // page shows post content: load KaTeX
@@ -23,6 +23,14 @@ type Page struct {
 var AssetVersion = "dev"
 
 func asset(path string) string { return path + "?v=" + AssetVersion }
+
+// onProfile marks the top bar avatar on the viewer's own profile, either tab.
+func onProfile(p Page) string {
+	if p.Active == "me" || p.Active == "saved" {
+		return "page"
+	}
+	return ""
+}
 
 func current(p Page, tab string) string {
 	if p.Active == tab {
@@ -104,9 +112,6 @@ templ topBar(p Page) {
 			<nav class="nav" aria-label="Main">
 				<a href="/" aria-current={ current(p, "feed") }>Feed</a>
 				<a href="/explore" aria-current={ current(p, "explore") }>Explore</a>
-				if p.Viewer != nil {
-					<a href={ templ.URL("/@" + p.Viewer.Handle) } aria-current={ current(p, "tracks") }>My tracks</a>
-				}
 			</nav>
 			<form class="search" action="/explore" method="get" role="search">
 				@searchIcon("16")
@@ -118,7 +123,7 @@ templ topBar(p Page) {
 				Write
 			</a>
 			if p.Viewer != nil {
-				<a class={ "avatar", "c-" + p.Viewer.Color } href={ templ.URL("/@" + p.Viewer.Handle) } aria-label="Your profile">{ p.Viewer.Initials }</a>
+				<a class={ "avatar", "c-" + p.Viewer.Color } href={ templ.URL("/@" + p.Viewer.Handle) } aria-label="Your profile, tracks and saved posts" aria-current={ onProfile(p) }>{ p.Viewer.Initials }</a>
 			} else {
 				<a class="btn" href="/login">Sign in</a>
 			}

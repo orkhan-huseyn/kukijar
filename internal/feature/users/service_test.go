@@ -61,3 +61,27 @@ func TestOnboard(t *testing.T) {
 		t.Errorf("nil actor: %v", err)
 	}
 }
+
+func TestUpdateProfile(t *testing.T) {
+	s := NewService(dbtest.Pool(t))
+	ctx := context.Background()
+	a := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
+	if _, err := s.UpdateProfile(ctx, a, ProfileInput{DisplayName: "A", Color: "teal"}); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("no profile yet: %v", err)
+	}
+	s.Onboard(ctx, a, OnboardInput{Handle: "amira", DisplayName: "Amira", Color: "violet"})
+	for _, in := range []ProfileInput{{DisplayName: "  ", Color: "teal"}, {DisplayName: "A", Color: "red"},
+		{DisplayName: "A", Color: "teal", Bio: string(make([]rune, 161))}} {
+		var ve *apperr.ValidationError
+		if _, err := s.UpdateProfile(ctx, a, in); !errors.As(err, &ve) {
+			t.Errorf("%+v: want validation error, got %v", in, err)
+		}
+	}
+	u, err := s.UpdateProfile(ctx, a, ProfileInput{DisplayName: " Amira   Haddad ", Bio: " Ottoman records \n", Color: "orange"})
+	if err != nil || u.DisplayName != "Amira Haddad" || u.Bio != "Ottoman records" || u.Color != "orange" || u.Handle != "amira" {
+		t.Fatalf("update: %+v %v", u, err)
+	}
+	if _, err := s.UpdateProfile(ctx, nil, ProfileInput{}); !errors.Is(err, apperr.ErrForbidden) {
+		t.Fatalf("signed out: %v", err)
+	}
+}

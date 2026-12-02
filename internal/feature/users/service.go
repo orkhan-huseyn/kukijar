@@ -112,3 +112,31 @@ func (s *Service) ByHandle(ctx context.Context, handle string) (*User, error) {
 	}
 	return &u, err
 }
+
+type ProfileInput struct {
+	DisplayName string
+	Bio         string
+	Color       string
+}
+
+// UpdateProfile changes the actor's name, bio and color. Handles can't change yet.
+func (s *Service) UpdateProfile(ctx context.Context, actor *auth.Actor, in ProfileInput) (*User, error) {
+	if actor == nil {
+		return nil, apperr.ErrForbidden
+	}
+	name := strings.Join(strings.Fields(in.DisplayName), " ")
+	bio := strings.TrimSpace(in.Bio)
+	switch {
+	case name == "" || utf8.RuneCountInString(name) > 50:
+		return nil, apperr.Invalid("display_name", "Enter a name up to 50 characters. It can be your real name or what people call you.")
+	case utf8.RuneCountInString(bio) > 160:
+		return nil, apperr.Invalid("bio", "Keep your bio under 160 characters")
+	case !slices.Contains(Colors, in.Color):
+		return nil, apperr.Invalid("color", "Pick one of the colors")
+	}
+	u, err := s.q.UpdateProfile(ctx, UpdateProfileParams{ID: actor.UserID, DisplayName: name, Bio: bio, Color: in.Color})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, apperr.ErrNotFound
+	}
+	return &u, err
+}

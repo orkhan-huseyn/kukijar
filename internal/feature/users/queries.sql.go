@@ -204,6 +204,42 @@ func (q *Queries) SpendInvite(ctx context.Context, id string) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const updateProfile = `-- name: UpdateProfile :one
+UPDATE users SET display_name = $2, bio = $3, color = $4 WHERE id = $1 RETURNING id, handle, display_name, bio, color, invited_by, trust, can_post, probation, invites_left, is_moderator, created_at
+`
+
+type UpdateProfileParams struct {
+	ID          string
+	DisplayName string
+	Bio         string
+	Color       string
+}
+
+func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (User, error) {
+	row := q.db.QueryRow(ctx, updateProfile,
+		arg.ID,
+		arg.DisplayName,
+		arg.Bio,
+		arg.Color,
+	)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Handle,
+		&i.DisplayName,
+		&i.Bio,
+		&i.Color,
+		&i.InvitedBy,
+		&i.Trust,
+		&i.CanPost,
+		&i.Probation,
+		&i.InvitesLeft,
+		&i.IsModerator,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const useInvite = `-- name: UseInvite :exec
 UPDATE invites SET used_by = $2, used_at = now() WHERE code = $1
 `

@@ -1,0 +1,121 @@
+package templates
+
+import "strings"
+
+type ProfileForm struct {
+	Handle      string
+	DisplayName string
+	Bio         string
+	Color       string
+	Colors      []string
+	Saved       bool // just saved: show the confirmation
+	Errors      map[string]string
+}
+
+func colorName(c string) string { return strings.ToUpper(c[:1]) + c[1:] }
+
+templ EditProfile(p Page, f ProfileForm) {
+	@Layout(p) {
+		<div class="settings">
+			<div class="settings-head">
+				<div>
+					<h1>Edit profile</h1>
+					<p class="muted">This is how people see you next to your posts and tracks.</p>
+				</div>
+				<a class="quiet-link" href={ templ.SafeURL("/@" + f.Handle) }>View your profile</a>
+			</div>
+			<form class="settings-card" method="post" action="/settings" novalidate data-profile-form>
+				<input type="hidden" name="csrf" value={ p.CSRF }/>
+				<div class="settings-body">
+					<div class="field">
+						<label for="display_name">Display name</label>
+						<input
+							class="input"
+							id="display_name"
+							name="display_name"
+							autocomplete="name"
+							maxlength="50"
+							value={ f.DisplayName }
+							aria-describedby="name-help"
+							if f.Errors["display_name"] != "" {
+								aria-invalid="true"
+							}
+						/>
+						if f.Errors["display_name"] != "" {
+							<span class="form-error" id="name-help">{ f.Errors["display_name"] }</span>
+						} else {
+							<span class="hint" id="name-help">Up to 50 characters. Shown above your posts.</span>
+						}
+					</div>
+					<div class="field">
+						<label for="bio">Bio <span class="muted">(optional)</span></label>
+						<textarea
+							class="input textarea"
+							id="bio"
+							name="bio"
+							rows="3"
+							maxlength="160"
+							aria-describedby="bio-help"
+							if f.Errors["bio"] != "" {
+								aria-invalid="true"
+							}
+						>{ f.Bio }</textarea>
+						if f.Errors["bio"] != "" {
+							<span class="form-error" id="bio-help">{ f.Errors["bio"] }</span>
+						} else {
+							<span class="hint" id="bio-help">Up to 160 characters. What you’re learning, or where you’re coming from.</span>
+						}
+					</div>
+					<div class="field">
+						<label for="handle">Username</label>
+						<div class="input input-wrap locked">
+							<span aria-hidden="true">{ "@" }</span>
+							<input id="handle" value={ f.Handle } readonly aria-describedby="handle-help"/>
+							<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+						</div>
+						<span class="hint" id="handle-help">{ "Your profile link is kukilog/@" + f.Handle + ". Usernames can’t be changed yet." }</span>
+					</div>
+					<fieldset class="field colors">
+						<legend>Your color</legend>
+						<div class="swatches">
+							for _, c := range f.Colors {
+								<label class={ "swatch", "c-" + c }>
+									<input type="radio" name="color" value={ c } checked?={ c == f.Color }/>
+									<span class="sr-only">{ colorName(c) }</span>
+								</label>
+							}
+						</div>
+						if f.Errors["color"] != "" {
+							<span class="form-error">{ f.Errors["color"] }</span>
+						} else {
+							<span class="hint">Used for your initials avatar, your share cards and the dot next to your tracks.</span>
+						}
+					</fieldset>
+					<div class="field">
+						<span class="section-label">Preview</span>
+						<div class="settings-preview" aria-hidden="true">
+							<span class={ "avatar", "avatar-sm", "c-" + f.Color } data-preview-avatar>{ Initials(f.DisplayName) }</span>
+							<strong data-preview-name>{ f.DisplayName }</strong>
+							<span class="muted">{ "@" + f.Handle + " · 2h" }</span>
+						</div>
+					</div>
+				</div>
+				<div class="settings-foot">
+					<span class="success" role="status">
+						if f.Saved {
+							✓ Changes saved
+						}
+					</span>
+					<button class="btn btn-dark" type="submit">Save changes</button>
+				</div>
+			</form>
+			<div class="settings-signout">
+				<span class="muted">Signed in</span>
+				<form method="post" action="/logout">
+					<input type="hidden" name="csrf" value={ p.CSRF }/>
+					<button class="btn" type="submit">Sign out</button>
+				</form>
+			</div>
+		</div>
+	}
+}

@@ -489,3 +489,31 @@ label, legend { font-size: 14px; font-weight: 600; }
   .explore-main { flex-basis: calc(100% - 48px); }
   .explore-row form, .explore-row > .btn { margin-left: 48px; }
 }
+
+/* own profile: tracks and saved tabs */
+.profile-tabs { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--border); margin-bottom: 18px; }
+.profile-tabs-links { display: flex; gap: 24px; }
+.profile-tabs-links a { height: 44px; margin-bottom: -1px; display: inline-flex; align-items: center; gap: 6px; border-bottom: 2px solid transparent; color: var(--text-muted); font-size: 15px; font-weight: 600; text-decoration: none; }
+.profile-tabs-links a[aria-current="page"] { color: var(--text); border-bottom-color: var(--text-strong); }
+.profile-tabs .btn-sm, .profile-tabs > .muted { margin-bottom: 8px; }
+.btn-sm { height: 36px; padding: 0 14px; font-size: 14px; }
+.saved-list { max-width: 720px; }
+.empty strong { color: var(--text); }
+.empty p { margin: 4px 0 0; font-size: 14px; }
+.strip-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.topbar .avatar[aria-current="page"] { box-shadow: 0 0 0 2px var(--bg-header), 0 0 0 4px var(--text-strong); }
+
+/* edit profile */
+.settings { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+.settings-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.settings-head p { margin: 6px 0 0; }
+.settings-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card); }
+.settings-body { padding: 24px; display: flex; flex-direction: column; gap: 24px; }
+.textarea { height: auto; padding: 12px 14px; line-height: 1.5; resize: vertical; }
+.input-wrap.locked { gap: 8px; background: var(--bg); border-color: var(--border); color: var(--text-muted); }
+.input-wrap.locked input { color: var(--text-2); }
+.settings-preview { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 18px; border: 1px solid var(--border); border-radius: var(--r-card); }
+.settings-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--divider); }
+.settings-foot .success { margin: 0; font-size: 14px; }
+.settings-signout { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px; }
+.btn-outline { border-color: var(--text-strong); color: var(--text-strong); background: var(--card); text-decoration: none; }
