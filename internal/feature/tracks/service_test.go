@@ -1,0 +1,70 @@
+package tracks
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/db/dbtest"
+)
+
+func TestSlugify(t *testing.T) {
+	for in, want := range map[string]string{
+		"Learning Inference Engineering": "learning-inference-engineering",
+		"  C++ & Rust!! ":                "c-rust",
+		"Учу корейский":                  "",
+	} {
+		if got := Slugify(in); got != want {
+			t.Errorf("Slugify(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestCreate(t *testing.T) {
+	pool := dbtest.Pool(t)
+	ctx := context.Background()
+	us := users.NewService(pool)
+	s := NewService(pool, us)
+	a := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
+	if _, err := us.Onboard(ctx, a, users.OnboardInput{Handle: "orkan", DisplayName: "Orkan"}); err != nil {
+		t.Fatal(err)
+	}
+
+	in := CreateInput{Title: " Learning  Inference ", Description: "Serving LLMs", Topics: []string{"Inference Engineering", "GPUs", "GPUs"}}
+	if _, err := s.Create(ctx, a, in); !errors.Is(err, apperr.ErrForbidden) {
+		t.Fatalf("user without posting rights created a track: %v", err)
+	}
+	pool.Exec(ctx, "UPDATE users SET can_post = true WHERE id = $1", a.UserID)
+
+	tr, err := s.Create(ctx, a, in)
+	if err != nil || tr.Slug != "learning-inference" || tr.Title != "Learning Inference" || tr.Status != "active" {
+		t.Fatalf("create: %+v %v", tr, err)
+	}
+	again, _ := s.Create(ctx, a, in)
+	third, _ := s.Create(ctx, a, in)
+	if again.Slug != "learning-inference-2" || third.Slug != "learning-inference-3" {
+		t.Fatalf("slugs: %s %s", again.Slug, third.Slug)
+	}
+
+	got, err := s.BySlug(ctx, "ORKAN", "learning-inference")
+	if err != nil || got.Topics != "GPUs, Inference Engineering" {
+		t.Fatalf("by slug: %+v %v", got, err)
+	}
+	if _, err := s.BySlug(ctx, "orkan", "nope"); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("missing track: %v", err)
+	}
+	list, _ := s.ByOwner(ctx, a.UserID)
+	if len(list) != 3 {
+		t.Fatalf("by owner: %d", len(list))
+	}
+
+	var ve *apperr.ValidationError
+	for _, bad := range []CreateInput{{Title: " "}, {Title: "x", Topics: []string{"a", "b", "c", "d"}}, {Title: "x", Topics: []string{"!!!"}}} {
+		if _, err := s.Create(ctx, a, bad); !errors.As(err, &ve) {
+			t.Errorf("%+v: want validation error, got %v", bad, err)
+		}
+	}
+}

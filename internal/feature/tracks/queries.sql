@@ -1,0 +1,37 @@
+-- name: CreateTrack :one
+INSERT INTO tracks (id, owner_id, slug, title, description)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING *;
+
+-- name: SlugsLike :many
+SELECT slug FROM tracks WHERE owner_id = $1 AND (slug = $2 OR slug LIKE $2 || '-%');
+
+-- name: UpsertTopic :one
+INSERT INTO topics (slug, name) VALUES ($1, $2)
+ON CONFLICT (slug) DO UPDATE SET slug = EXCLUDED.slug
+RETURNING id;
+
+-- name: AddTrackTopic :exec
+INSERT INTO track_topics (track_id, topic_id) VALUES ($1, $2) ON CONFLICT DO NOTHING;
+
+-- name: ListTracksByOwner :many
+SELECT t.*,
+       coalesce((SELECT string_agg(tp.name, ', ' ORDER BY tp.name)
+                 FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
+                 WHERE tt.track_id = t.id), '')::text AS topics,
+       coalesce((SELECT c.body_html FROM posts p JOIN chunks c ON c.post_id = p.id AND c.position = 1
+                 WHERE p.track_id = t.id ORDER BY p.created_at DESC LIMIT 1), '')::text AS latest_html
+FROM tracks t
+WHERE t.owner_id = $1
+ORDER BY (t.status = 'active') DESC, t.created_at DESC;
+
+-- name: GetTrackBySlug :one
+SELECT t.*,
+       coalesce((SELECT string_agg(tp.name, ', ' ORDER BY tp.name)
+                 FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
+                 WHERE tt.track_id = t.id), '')::text AS topics
+FROM tracks t JOIN users u ON u.id = t.owner_id
+WHERE u.handle = $1 AND t.slug = $2;
+
+-- name: GetTrack :one
+SELECT * FROM tracks WHERE id = $1;

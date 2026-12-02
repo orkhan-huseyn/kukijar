@@ -1,0 +1,139 @@
+// Package tracks holds learning journeys: each post belongs to exactly one of its author's tracks.
+package tracks
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/oklog/ulid/v2"
+
+	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
+)
+
+type Service struct {
+	pool  *pgxpool.Pool
+	q     *Queries
+	users *users.Service
+}
+
+func NewService(pool *pgxpool.Pool, u *users.Service) *Service {
+	return &Service{pool: pool, q: New(pool), users: u}
+}
+
+type CreateInput struct {
+	Title       string
+	Description string
+	Topics      []string // up to 3 names
+}
+
+// Create starts a track for an actor who can post.
+func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput) (*Track, error) {
+	if err := s.mustPost(ctx, actor); err != nil {
+		return nil, err
+	}
+	title := strings.Join(strings.Fields(in.Title), " ")
+	desc := strings.TrimSpace(in.Description)
+	var topics []string
+	for _, t := range in.Topics {
+		if t = strings.Join(strings.Fields(t), " "); t != "" && !slices.Contains(topics, t) {
+			topics = append(topics, t)
+		}
+	}
+	switch {
+	case title == "" || utf8.RuneCountInString(title) > 80:
+		return nil, apperr.Invalid("title", "Give the track a name up to 80 characters")
+	case utf8.RuneCountInString(desc) > 280:
+		return nil, apperr.Invalid("description", "Keep the description under 280 characters")
+	case len(topics) > 3:
+		return nil, apperr.Invalid("topics", "Pick up to 3 topics")
+	}
+	for _, t := range topics {
+		if utf8.RuneCountInString(t) > 40 || Slugify(t) == "" {
+			return nil, apperr.Invalid("topics", "Topics are short names like “Inference Engineering”")
+		}
+	}
+
+	var tr Track
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		slug, err := uniqueSlug(ctx, q, actor.UserID, Slugify(title))
+		if err != nil {
+			return err
+		}
+		tr, err = q.CreateTrack(ctx, CreateTrackParams{ID: ulid.Make().String(), OwnerID: actor.UserID,
+			Slug: slug, Title: title, Description: desc})
+		if err != nil {
+			return err
+		}
+		for _, t := range topics {
+			id, err := q.UpsertTopic(ctx, UpsertTopicParams{Slug: Slugify(t), Name: t})
+			if err != nil {
+				return err
+			}
+			if err := q.AddTrackTopic(ctx, AddTrackTopicParams{TrackID: tr.ID, TopicID: id}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return &tr, err
+}
+
+func (s *Service) mustPost(ctx context.Context, actor *auth.Actor) error {
+	if actor == nil {
+		return apperr.ErrForbidden
+	}
+	u, err := s.users.Get(ctx, actor.UserID)
+	if errors.Is(err, apperr.ErrNotFound) || (err == nil && !u.CanPost) {
+		return apperr.ErrForbidden
+	}
+	return err
+}
+
+// ByOwner lists a person's tracks, active first.
+func (s *Service) ByOwner(ctx context.Context, ownerID string) ([]ListTracksByOwnerRow, error) {
+	return s.q.ListTracksByOwner(ctx, ownerID)
+}
+
+func (s *Service) BySlug(ctx context.Context, handle, slug string) (*GetTrackBySlugRow, error) {
+	t, err := s.q.GetTrackBySlug(ctx, GetTrackBySlugParams{Handle: handle, Slug: slug})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, apperr.ErrNotFound
+	}
+	return &t, err
+}
+
+var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
+
+// Slugify keeps ASCII letters and digits joined by hyphens, at most 60 characters.
+func Slugify(s string) string {
+	s = strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(s), "-"), "-")
+	if len(s) > 60 {
+		s = strings.TrimRight(s[:60], "-")
+	}
+	return s
+}
+
+func uniqueSlug(ctx context.Context, q *Queries, owner, base string) (string, error) {
+	if base == "" {
+		base = "track" // shortcut: non-Latin titles get "track", "track-2"…; transliterate if that annoys people
+	}
+	taken, err := q.SlugsLike(ctx, SlugsLikeParams{OwnerID: owner, Slug: base})
+	if err != nil {
+		return "", err
+	}
+	slug := base
+	for n := 2; slices.Contains(taken, slug); n++ {
+		slug = fmt.Sprintf("%s-%d", base, n)
+	}
+	return slug, nil
+}
