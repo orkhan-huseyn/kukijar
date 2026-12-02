@@ -16,6 +16,9 @@ Or run everything in containers: `docker compose up --build`.
 
 Tests need a Postgres; `make test` uses the compose one. Each test gets its own schema.
 
+Demo data: `make seed` adds people, tracks and posts across fields, and makes every local account
+follow some of them (it refuses to run against a non-local database).
+
 Other commands: `make generate` (templ + sqlc), `make build`, `make migrate`
 (the app also migrates itself on startup).
 

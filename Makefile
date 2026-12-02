@@ -1,4 +1,4 @@
-.PHONY: dev db generate build test migrate
+.PHONY: dev db generate build test migrate seed
 
 include $(wildcard .env)
 export
@@ -21,3 +21,7 @@ build: generate
 
 test: generate db
 	TEST_DATABASE_URL=postgres://kukilog:kukilog@localhost:5432/kukilog?sslmode=disable go test ./...
+
+# Demo people, tracks and posts for local development (refuses non-local databases).
+seed: db
+	go run ./cmd/seed
