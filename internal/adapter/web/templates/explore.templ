@@ -5,6 +5,8 @@ import (
 	"github.com/orkhan-huseyn/kukilog/internal/feature/discover"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/markdown"
+	"net/url"
+	"unicode/utf8"
 	"strings"
 )
 
@@ -143,39 +145,91 @@ templ pageSearch(p Page) {
 	</form>
 }
 
+var kindLabels = map[string]string{"": "All", "tracks": "Tracks", "kukis": "Kukis", "people": "People", "topics": "Topics"}
+
+func searchURL(q, kind string) string {
+	v := url.Values{"q": {q}}
+	if kind != "" {
+		v.Set("type", kind)
+	}
+	return "/explore?" + v.Encode()
+}
+
 templ Search(p Page, q string, res discover.Results) {
 	@Layout(p) {
-		<div class="explore">
-			<header class="explore-head">
-				<h1>{ "Results for “" + q + "”" }</h1>
+		<div class="explore results">
+			<div class="results-bar">
 				@pageSearch(p)
-			</header>
+				<a class="m-only" href="/explore">Cancel</a>
+			</div>
+			<h1 class="results-title">{ "Results for “" + q + "”" }</h1>
+			<div class="profile-tabs">
+				<nav class="profile-tabs-links" aria-label="Result type">
+					for _, k := range append([]string{""}, discover.Kinds...) {
+						<a href={ templ.SafeURL(searchURL(q, k)) } aria-current={ ariaCurrent(res.Kind == k) }>{ kindLabels[k] }</a>
+					}
+				</nav>
+				<span class="muted">Best match first · tracks ranked by effort, not popularity</span>
+			</div>
 			if res.Empty() {
-				<p class="empty">Nothing matches that. Try a shorter word, or <a href="/explore">browse Explore</a>.</p>
+				<section class="results-empty" role="status">
+					<h2>{ "Nothing matches “" + q + "”" }</h2>
+					<p>Try a shorter word, a different spelling, or the broader subject (“inference” instead of “vLLM 0.6 paged attention”).</p>
+					if len(res.Suggest) > 0 {
+						<div class="chips">
+							for _, t := range res.Suggest {
+								<a class="pill" href={ templ.SafeURL("/t/" + t.Slug) }>{ t.Name }</a>
+							}
+						</div>
+					}
+					<a href="/explore">Browse all tracks in Explore</a>
+				</section>
 			}
 			if len(res.Topics) > 0 {
 				<section aria-labelledby="r-topics">
-					<h2 class="section-label" id="r-topics">Topics</h2>
-					<div class="chips">
+					@resultsHead("r-topics", "Topics", "", q, res.Kind)
+					<div class="topic-results">
 						for _, t := range res.Topics {
-							<a class="chip" href={ templ.SafeURL("/t/" + t.Slug) }>{ t.Name }</a>
+							<a class="topic-result" href={ templ.SafeURL("/t/" + t.Slug) }>
+								<span class="topic-hash" aria-hidden="true">#</span>
+								<span>
+									<strong>
+										@marked(t.Name, q)
+									</strong>
+									<span>{ fmt.Sprintf("%d learning this", t.Learners) }</span>
+								</span>
+							</a>
 						}
 					</div>
 				</section>
 			}
 			if len(res.Tracks) > 0 {
 				<section aria-labelledby="r-tracks">
-					<h2 class="section-label" id="r-tracks">Tracks</h2>
-					<ul class="suggest">
+					@resultsHead("r-tracks", "Tracks", "tracks", q, res.Kind)
+					<ul class="explore-list results-card">
 						for _, t := range res.Tracks {
-							<li>
-								<span class={ "avatar", "avatar-sm", "c-" + t.Color } aria-hidden="true">
+							<li class="explore-row">
+								<span class={ "avatar", "avatar-tile", "c-" + t.Color } aria-hidden="true">
 									@face(t.DisplayName, t.AvatarPath)
 								</span>
-								<span>
-									<a href={ templ.SafeURL("/@" + t.Handle + "/" + t.Slug) }>{ t.Title }</a>
-									<span class="muted">{ t.DisplayName + " · " + statusLabel(t.Status) }</span>
-								</span>
+								<div class="explore-main">
+									<div class="explore-head-line">
+										<a class="explore-title" href={ templ.SafeURL("/@" + t.Handle + "/" + t.Slug) }>
+											@marked(t.Title, q)
+										</a>
+										<a class="explore-by d-only" href={ templ.SafeURL("/@" + t.Handle) }>{ "by " + t.DisplayName }</a>
+										<span class="muted d-only">{ "· " + statusLabel(t.Status) }</span>
+										<span class="track-meta m-only">{ fmt.Sprintf("%s · %s · %d %s", t.DisplayName, statusLabel(t.Status), t.Posts, plural(int(t.Posts), "kuki", "kukis")) }</span>
+									</div>
+									@TopicChips(t.Topics, "topics-line")
+								</div>
+								<div class="explore-stats d-only">
+									@ActivityStrip(t.Weeks)
+									<span>{ fmt.Sprintf("%d %s", t.Posts, plural(int(t.Posts), "kuki", "kukis")) }<span class="d-only">{ " on this track" }</span></span>
+								</div>
+								if !t.Mine {
+									@FollowTrack(p, t.ID, t.Following, searchURL(q, res.Kind))
+								}
 							</li>
 						}
 					</ul>
@@ -183,22 +237,131 @@ templ Search(p Page, q string, res discover.Results) {
 			}
 			if len(res.People) > 0 {
 				<section aria-labelledby="r-people">
-					<h2 class="section-label" id="r-people">People</h2>
-					<ul class="suggest">
+					@resultsHead("r-people", "People", "people", q, res.Kind)
+					<div class="people-results">
 						for _, u := range res.People {
-							<li>
-								<span class={ "avatar", "avatar-sm", "c-" + u.Color } aria-hidden="true">
+							<a class="person-result" href={ templ.SafeURL("/@" + u.Handle) }>
+								<span class={ "avatar", "c-" + u.Color } aria-hidden="true">
 									@face(u.DisplayName, u.AvatarPath)
 								</span>
-								<span>
-									<a href={ templ.SafeURL("/@" + u.Handle) }>{ u.DisplayName }</a>
-									<span class="muted">{ "@" + u.Handle }</span>
+								<span class="person-text">
+									<strong>
+										@marked(u.DisplayName, q)
+										<span class="muted">
+											{ "@" }
+											@marked(u.Handle, q)
+										</span>
+									</strong>
+									if u.Bio != "" {
+										<span class="person-bio">
+											@marked(u.Bio, q)
+										</span>
+									}
+									<span class="muted d-only">{ fmt.Sprintf("%d %s", u.Tracks, plural(int(u.Tracks), "track", "tracks")) }</span>
 								</span>
-							</li>
+							</a>
 						}
-					</ul>
+					</div>
+				</section>
+			}
+			if len(res.Kukis) > 0 {
+				<section aria-labelledby="r-kukis">
+					@resultsHead("r-kukis", "Kukis", "kukis", q, res.Kind)
+					for _, k := range res.Kukis {
+						<article class="kuki-result">
+							<div class="kuki-result-head d-only">
+								<span class={ "avatar", "avatar-solid", "c-" + k.Color } aria-hidden="true">
+									@face(k.DisplayName, k.AvatarPath)
+								</span>
+								<strong>{ k.DisplayName }</strong>
+								<span class="muted">{ Ago(k.CreatedAt) }</span>
+								<span class="chip">{ k.TrackTitle }</span>
+							</div>
+							<span class="kuki-result-meta m-only"><strong>{ k.DisplayName }</strong>{ " · " + k.TrackTitle + " · " + Ago(k.CreatedAt) }</span>
+							<p>
+								@marked(snippet(k.BodyHtml, q), q)
+							</p>
+							if k.Position > 1 {
+								<span class="kuki-chunk">{ fmt.Sprintf("Match in chunk %d", k.Position) }</span>
+							}
+							<a class="card-link" href={ templ.SafeURL("/p/" + k.ID) } aria-label={ "Open " + k.DisplayName + "’s kuki in " + k.TrackTitle }></a>
+						</article>
+					}
 				</section>
 			}
 		</div>
 	}
+}
+
+// snippet is the chunk as plain text, cut to about 220 characters around the first match of q.
+func snippet(html, q string) string {
+	text := []rune(markdown.Excerpt(html, 1<<30))
+	if len(text) <= 220 {
+		return string(text)
+	}
+	start, plain := 0, string(text)
+	low := strings.ToLower(plain)
+	if i := strings.Index(low, strings.ToLower(strings.TrimSpace(q))); i > 0 && len(low) == len(plain) {
+		start = max(0, utf8.RuneCountInString(plain[:i])-60)
+	}
+	end := min(len(text), start+220)
+	out := strings.TrimSpace(string(text[start:end]))
+	if start > 0 {
+		out = "…" + out
+	}
+	if end < len(text) {
+		out += "…"
+	}
+	return out
+}
+
+// resultsHead is a result section's label, with a link to its own tab when showing All.
+templ resultsHead(id, label, kind, q, current string) {
+	<div class="results-head">
+		<h2 class="section-label" id={ id }>{ label }</h2>
+		if current == "" && kind != "" {
+			<a href={ templ.SafeURL(searchURL(q, kind)) }>{ "All " + strings.ToLower(label) }</a>
+		}
+	</div>
+}
+
+// marked shows s with each case-insensitive occurrence of q in <mark>.
+templ marked(s, q string) {
+	for _, part := range highlight(s, q) {
+		if part.hit {
+			<mark>{ part.text }</mark>
+		} else {
+			{ part.text }
+		}
+	}
+}
+
+type hlPart struct {
+	text string
+	hit  bool
+}
+
+// highlight splits s around case-insensitive matches of q.
+func highlight(s, q string) []hlPart {
+	q = strings.ToLower(strings.TrimSpace(q))
+	low := strings.ToLower(s)
+	if q == "" || len(low) != len(s) { // shortcut: no highlight when lowercasing changes byte lengths (rare scripts)
+		return []hlPart{{s, false}}
+	}
+	var out []hlPart
+	for {
+		i := strings.Index(low, q)
+		if i < 0 {
+			break
+		}
+		if i > 0 {
+			out = append(out, hlPart{s[:i], false})
+		}
+		out = append(out, hlPart{s[i : i+len(q)], true})
+		s, low = s[i+len(q):], low[i+len(q):]
+	}
+	if s != "" {
+		out = append(out, hlPart{s, false})
+	}
+	return out
 }

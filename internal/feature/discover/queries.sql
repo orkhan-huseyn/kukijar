@@ -60,23 +60,65 @@ LIMIT sqlc.arg(lim);
 SELECT * FROM topics WHERE slug = $1;
 
 -- name: SearchTracks :many
-SELECT t.slug, t.title, t.status, u.handle, u.display_name, u.color, u.avatar_path
+-- Tracks whose title or a topic contains q: title matches first, then by effort (weeks with a post), then newest.
+SELECT t.id, t.slug, t.title, t.status, u.handle, u.display_name, u.color, u.avatar_path,
+       coalesce((SELECT string_agg(tp.name, ', ' ORDER BY tp.name)
+                 FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
+                 WHERE tt.track_id = t.id), '')::text AS topics,
+       array(SELECT DISTINCT floor(extract(epoch FROM now() - p.created_at) / 604800)::int
+             FROM posts p WHERE p.track_id = t.id AND p.created_at > now() - interval '12 weeks')::int[] AS weeks,
+       (SELECT count(*) FROM posts p WHERE p.track_id = t.id)::int AS posts,
+       t.owner_id = sqlc.arg(viewer)::uuid AS mine,
+       EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = sqlc.arg(viewer)::uuid AND f.author_id = t.owner_id
+               AND (f.track_id IS NULL OR f.track_id = t.id)) AS following
 FROM tracks t JOIN users u ON u.id = t.owner_id
-WHERE NOT u.probation AND strpos(lower(t.title), lower(sqlc.arg(q)::text)) > 0
-ORDER BY strpos(lower(t.title), lower(sqlc.arg(q)::text)), t.created_at DESC
+WHERE NOT u.probation
+  AND (strpos(lower(t.title), lower(sqlc.arg(q)::text)) > 0 OR EXISTS (
+      SELECT 1 FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
+      WHERE tt.track_id = t.id AND strpos(lower(tp.name), lower(sqlc.arg(q)::text)) > 0))
+ORDER BY strpos(lower(t.title), lower(sqlc.arg(q)::text)) = 0,
+         (SELECT count(DISTINCT floor(extract(epoch FROM now() - p.created_at) / 604800)) FROM posts p
+          WHERE p.track_id = t.id AND p.created_at > now() - interval '12 weeks') DESC,
+         t.created_at DESC
 LIMIT sqlc.arg(lim);
 
 -- name: SearchTopics :many
-SELECT tp.slug, tp.name FROM topics tp
+-- learners counts people off probation, as Explore does.
+SELECT tp.slug, tp.name,
+       (SELECT count(DISTINCT t.owner_id) FROM track_topics tt
+        JOIN tracks t ON t.id = tt.track_id JOIN users u ON u.id = t.owner_id
+        WHERE tt.topic_id = tp.id AND NOT u.probation)::int AS learners
+FROM topics tp
 WHERE strpos(lower(tp.name), lower(sqlc.arg(q)::text)) > 0
 ORDER BY strpos(lower(tp.name), lower(sqlc.arg(q)::text)), tp.name
 LIMIT sqlc.arg(lim);
 
 -- name: SearchPeople :many
--- People are findable by name even on probation; only their tracks stay off Explore.
-SELECT handle, display_name, color, avatar_path FROM users
-WHERE strpos(lower(display_name), lower(sqlc.arg(q)::text)) > 0 OR strpos(lower(handle::text), lower(sqlc.arg(q)::text)) > 0
-ORDER BY display_name
+-- People are findable by name, handle or bio even on probation; only their tracks stay off Explore.
+-- Name and handle matches come before bio-only ones.
+SELECT u.handle, u.display_name, u.bio, u.color, u.avatar_path,
+       (SELECT count(*) FROM tracks t WHERE t.owner_id = u.id)::int AS tracks
+FROM users u
+WHERE strpos(lower(u.display_name), lower(sqlc.arg(q)::text)) > 0 OR strpos(lower(u.handle::text), lower(sqlc.arg(q)::text)) > 0
+   OR strpos(lower(u.bio), lower(sqlc.arg(q)::text)) > 0
+ORDER BY strpos(lower(u.display_name), lower(sqlc.arg(q)::text)) = 0 AND strpos(lower(u.handle::text), lower(sqlc.arg(q)::text)) = 0,
+         u.display_name
+LIMIT sqlc.arg(lim);
+
+-- name: SearchKukis :many
+-- Kukis with a chunk containing q, newest first; the row carries the first matching chunk.
+-- Like the public feed: authors on probation stay off, and so do folded kukis.
+-- shortcut: substring scan over every chunk, no index; move to full-text search (tsvector + GIN) when it gets slow.
+SELECT p.id, p.created_at, u.handle, u.display_name, u.color, u.avatar_path,
+       t.title AS track_title, t.slug AS track_slug, c.position, c.body_html
+FROM posts p
+JOIN users u ON u.id = p.author_id
+JOIN tracks t ON t.id = p.track_id
+JOIN LATERAL (SELECT ch.position, ch.body_html FROM chunks ch
+              WHERE ch.post_id = p.id AND strpos(lower(ch.body_md), lower(sqlc.arg(q)::text)) > 0
+              ORDER BY ch.position LIMIT 1) c ON true
+WHERE NOT u.probation AND NOT p.folded
+ORDER BY p.created_at DESC, p.id DESC
 LIMIT sqlc.arg(lim);
 
 -- name: TopTopics :many

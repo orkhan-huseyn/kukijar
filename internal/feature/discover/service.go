@@ -56,16 +56,27 @@ func (s *Service) Topic(ctx context.Context, slug string) (*Topic, error) {
 	return &t, err
 }
 
+// Kinds are the search tabs after "All" (""), in display order.
+var Kinds = []string{"tracks", "kukis", "people", "topics"}
+
 type Results struct {
-	Tracks []SearchTracksRow
-	Topics []SearchTopicsRow
-	People []SearchPeopleRow
+	Kind    string // "" for All
+	Tracks  []SearchTracksRow
+	Topics  []SearchTopicsRow
+	People  []SearchPeopleRow
+	Kukis   []SearchKukisRow
+	Suggest []TopTopicsRow // when nothing matches: topics to try instead
 }
 
-func (r Results) Empty() bool { return len(r.Tracks)+len(r.Topics)+len(r.People) == 0 }
+func (r Results) Empty() bool { return len(r.Tracks)+len(r.Topics)+len(r.People)+len(r.Kukis) == 0 }
 
-// Search finds tracks, topics and people whose names contain q, ignoring case.
-func (s *Service) Search(ctx context.Context, q string) (r Results, err error) {
+// Search finds tracks (by title or topic), topics (by name), people (by name, handle or bio)
+// and kukis (by text) containing q, ignoring case. kind "" searches all four; one of Kinds searches only that, with a longer list.
+func (s *Service) Search(ctx context.Context, actor *auth.Actor, q, kind string) (r Results, err error) {
+	if kind != "" && !slices.Contains(Kinds, kind) {
+		return r, apperr.ErrNotFound
+	}
+	r.Kind = kind
 	q = strings.TrimSpace(q)
 	if q == "" {
 		return r, nil
@@ -73,13 +84,36 @@ func (s *Service) Search(ctx context.Context, q string) (r Results, err error) {
 	if rs := []rune(q); len(rs) > 100 {
 		q = string(rs[:100])
 	}
-	if r.Tracks, err = s.q.SearchTracks(ctx, SearchTracksParams{Q: q, Lim: searchSize}); err != nil {
-		return r, err
+	viewer, lim := nobody, int32(searchSize)
+	if actor != nil {
+		viewer = actor.UserID
 	}
-	if r.Topics, err = s.q.SearchTopics(ctx, SearchTopicsParams{Q: q, Lim: searchSize}); err != nil {
-		return r, err
+	if kind != "" {
+		lim = listSize
 	}
-	r.People, err = s.q.SearchPeople(ctx, SearchPeopleParams{Q: q, Lim: searchSize})
+	if kind == "" || kind == "tracks" {
+		if r.Tracks, err = s.q.SearchTracks(ctx, SearchTracksParams{Viewer: viewer, Q: q, Lim: lim}); err != nil {
+			return r, err
+		}
+	}
+	if kind == "" || kind == "topics" {
+		if r.Topics, err = s.q.SearchTopics(ctx, SearchTopicsParams{Q: q, Lim: lim}); err != nil {
+			return r, err
+		}
+	}
+	if kind == "" || kind == "people" {
+		if r.People, err = s.q.SearchPeople(ctx, SearchPeopleParams{Q: q, Lim: lim}); err != nil {
+			return r, err
+		}
+	}
+	if kind == "" || kind == "kukis" {
+		if r.Kukis, err = s.q.SearchKukis(ctx, SearchKukisParams{Q: q, Lim: lim}); err != nil {
+			return r, err
+		}
+	}
+	if r.Empty() {
+		r.Suggest, err = s.q.TopTopics(ctx, 4)
+	}
 	return r, err
 }
 

@@ -156,10 +156,80 @@ func (q *Queries) GetTopic(ctx context.Context, slug string) (Topic, error) {
 	return i, err
 }
 
+const searchKukis = `-- name: SearchKukis :many
+SELECT p.id, p.created_at, u.handle, u.display_name, u.color, u.avatar_path,
+       t.title AS track_title, t.slug AS track_slug, c.position, c.body_html
+FROM posts p
+JOIN users u ON u.id = p.author_id
+JOIN tracks t ON t.id = p.track_id
+JOIN LATERAL (SELECT ch.position, ch.body_html FROM chunks ch
+              WHERE ch.post_id = p.id AND strpos(lower(ch.body_md), lower($1::text)) > 0
+              ORDER BY ch.position LIMIT 1) c ON true
+WHERE NOT u.probation AND NOT p.folded
+ORDER BY p.created_at DESC, p.id DESC
+LIMIT $2
+`
+
+type SearchKukisParams struct {
+	Q   string
+	Lim int32
+}
+
+type SearchKukisRow struct {
+	ID          string
+	CreatedAt   time.Time
+	Handle      string
+	DisplayName string
+	Color       string
+	AvatarPath  *string
+	TrackTitle  string
+	TrackSlug   string
+	Position    int32
+	BodyHtml    string
+}
+
+// Kukis with a chunk containing q, newest first; the row carries the first matching chunk.
+// Like the public feed: authors on probation stay off, and so do folded kukis.
+// shortcut: substring scan over every chunk, no index; move to full-text search (tsvector + GIN) when it gets slow.
+func (q *Queries) SearchKukis(ctx context.Context, arg SearchKukisParams) ([]SearchKukisRow, error) {
+	rows, err := q.db.Query(ctx, searchKukis, arg.Q, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SearchKukisRow
+	for rows.Next() {
+		var i SearchKukisRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.Handle,
+			&i.DisplayName,
+			&i.Color,
+			&i.AvatarPath,
+			&i.TrackTitle,
+			&i.TrackSlug,
+			&i.Position,
+			&i.BodyHtml,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchPeople = `-- name: SearchPeople :many
-SELECT handle, display_name, color, avatar_path FROM users
-WHERE strpos(lower(display_name), lower($1::text)) > 0 OR strpos(lower(handle::text), lower($1::text)) > 0
-ORDER BY display_name
+SELECT u.handle, u.display_name, u.bio, u.color, u.avatar_path,
+       (SELECT count(*) FROM tracks t WHERE t.owner_id = u.id)::int AS tracks
+FROM users u
+WHERE strpos(lower(u.display_name), lower($1::text)) > 0 OR strpos(lower(u.handle::text), lower($1::text)) > 0
+   OR strpos(lower(u.bio), lower($1::text)) > 0
+ORDER BY strpos(lower(u.display_name), lower($1::text)) = 0 AND strpos(lower(u.handle::text), lower($1::text)) = 0,
+         u.display_name
 LIMIT $2
 `
 
@@ -171,11 +241,14 @@ type SearchPeopleParams struct {
 type SearchPeopleRow struct {
 	Handle      string
 	DisplayName string
+	Bio         string
 	Color       string
 	AvatarPath  *string
+	Tracks      int32
 }
 
-// People are findable by name even on probation; only their tracks stay off Explore.
+// People are findable by name, handle or bio even on probation; only their tracks stay off Explore.
+// Name and handle matches come before bio-only ones.
 func (q *Queries) SearchPeople(ctx context.Context, arg SearchPeopleParams) ([]SearchPeopleRow, error) {
 	rows, err := q.db.Query(ctx, searchPeople, arg.Q, arg.Lim)
 	if err != nil {
@@ -188,8 +261,10 @@ func (q *Queries) SearchPeople(ctx context.Context, arg SearchPeopleParams) ([]S
 		if err := rows.Scan(
 			&i.Handle,
 			&i.DisplayName,
+			&i.Bio,
 			&i.Color,
 			&i.AvatarPath,
+			&i.Tracks,
 		); err != nil {
 			return nil, err
 		}
@@ -202,7 +277,11 @@ func (q *Queries) SearchPeople(ctx context.Context, arg SearchPeopleParams) ([]S
 }
 
 const searchTopics = `-- name: SearchTopics :many
-SELECT tp.slug, tp.name FROM topics tp
+SELECT tp.slug, tp.name,
+       (SELECT count(DISTINCT t.owner_id) FROM track_topics tt
+        JOIN tracks t ON t.id = tt.track_id JOIN users u ON u.id = t.owner_id
+        WHERE tt.topic_id = tp.id AND NOT u.probation)::int AS learners
+FROM topics tp
 WHERE strpos(lower(tp.name), lower($1::text)) > 0
 ORDER BY strpos(lower(tp.name), lower($1::text)), tp.name
 LIMIT $2
@@ -214,10 +293,12 @@ type SearchTopicsParams struct {
 }
 
 type SearchTopicsRow struct {
-	Slug string
-	Name string
+	Slug     string
+	Name     string
+	Learners int32
 }
 
+// learners counts people off probation, as Explore does.
 func (q *Queries) SearchTopics(ctx context.Context, arg SearchTopicsParams) ([]SearchTopicsRow, error) {
 	rows, err := q.db.Query(ctx, searchTopics, arg.Q, arg.Lim)
 	if err != nil {
@@ -227,7 +308,7 @@ func (q *Queries) SearchTopics(ctx context.Context, arg SearchTopicsParams) ([]S
 	var items []SearchTopicsRow
 	for rows.Next() {
 		var i SearchTopicsRow
-		if err := rows.Scan(&i.Slug, &i.Name); err != nil {
+		if err := rows.Scan(&i.Slug, &i.Name, &i.Learners); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -239,19 +320,36 @@ func (q *Queries) SearchTopics(ctx context.Context, arg SearchTopicsParams) ([]S
 }
 
 const searchTracks = `-- name: SearchTracks :many
-SELECT t.slug, t.title, t.status, u.handle, u.display_name, u.color, u.avatar_path
+SELECT t.id, t.slug, t.title, t.status, u.handle, u.display_name, u.color, u.avatar_path,
+       coalesce((SELECT string_agg(tp.name, ', ' ORDER BY tp.name)
+                 FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
+                 WHERE tt.track_id = t.id), '')::text AS topics,
+       array(SELECT DISTINCT floor(extract(epoch FROM now() - p.created_at) / 604800)::int
+             FROM posts p WHERE p.track_id = t.id AND p.created_at > now() - interval '12 weeks')::int[] AS weeks,
+       (SELECT count(*) FROM posts p WHERE p.track_id = t.id)::int AS posts,
+       t.owner_id = $1::uuid AS mine,
+       EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = $1::uuid AND f.author_id = t.owner_id
+               AND (f.track_id IS NULL OR f.track_id = t.id)) AS following
 FROM tracks t JOIN users u ON u.id = t.owner_id
-WHERE NOT u.probation AND strpos(lower(t.title), lower($1::text)) > 0
-ORDER BY strpos(lower(t.title), lower($1::text)), t.created_at DESC
-LIMIT $2
+WHERE NOT u.probation
+  AND (strpos(lower(t.title), lower($2::text)) > 0 OR EXISTS (
+      SELECT 1 FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
+      WHERE tt.track_id = t.id AND strpos(lower(tp.name), lower($2::text)) > 0))
+ORDER BY strpos(lower(t.title), lower($2::text)) = 0,
+         (SELECT count(DISTINCT floor(extract(epoch FROM now() - p.created_at) / 604800)) FROM posts p
+          WHERE p.track_id = t.id AND p.created_at > now() - interval '12 weeks') DESC,
+         t.created_at DESC
+LIMIT $3
 `
 
 type SearchTracksParams struct {
-	Q   string
-	Lim int32
+	Viewer string
+	Q      string
+	Lim    int32
 }
 
 type SearchTracksRow struct {
+	ID          string
 	Slug        string
 	Title       string
 	Status      string
@@ -259,10 +357,16 @@ type SearchTracksRow struct {
 	DisplayName string
 	Color       string
 	AvatarPath  *string
+	Topics      string
+	Weeks       []int32
+	Posts       int32
+	Mine        bool
+	Following   bool
 }
 
+// Tracks whose title or a topic contains q: title matches first, then by effort (weeks with a post), then newest.
 func (q *Queries) SearchTracks(ctx context.Context, arg SearchTracksParams) ([]SearchTracksRow, error) {
-	rows, err := q.db.Query(ctx, searchTracks, arg.Q, arg.Lim)
+	rows, err := q.db.Query(ctx, searchTracks, arg.Viewer, arg.Q, arg.Lim)
 	if err != nil {
 		return nil, err
 	}
@@ -271,6 +375,7 @@ func (q *Queries) SearchTracks(ctx context.Context, arg SearchTracksParams) ([]S
 	for rows.Next() {
 		var i SearchTracksRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.Slug,
 			&i.Title,
 			&i.Status,
@@ -278,6 +383,11 @@ func (q *Queries) SearchTracks(ctx context.Context, arg SearchTracksParams) ([]S
 			&i.DisplayName,
 			&i.Color,
 			&i.AvatarPath,
+			&i.Topics,
+			&i.Weeks,
+			&i.Posts,
+			&i.Mine,
+			&i.Following,
 		); err != nil {
 			return nil, err
 		}

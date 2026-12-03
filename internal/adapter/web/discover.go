@@ -12,7 +12,7 @@ import (
 func (s *Server) explore(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")
 	if q != "" {
-		res, err := s.discover.Search(r.Context(), q)
+		res, err := s.discover.Search(r.Context(), auth.ActorFrom(r.Context()), q, r.URL.Query().Get("type"))
 		if err != nil {
 			s.fail(w, r, err)
 			return

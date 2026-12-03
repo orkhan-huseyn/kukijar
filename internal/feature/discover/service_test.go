@@ -84,16 +84,42 @@ func TestExploreAndSearch(t *testing.T) {
 		t.Errorf("ann sees her own track: %s", got)
 	}
 
-	res, err := s.Search(ctx, " COINS T")
+	res, err := s.Search(ctx, &auth.Actor{UserID: id(4)}, " COINS T", "")
 	if err != nil || len(res.Tracks) != 3 || len(res.People) != 0 {
 		t.Fatalf("search tracks: %+v %v", res, err)
 	}
-	res, _ = s.Search(ctx, "cyd")
-	if len(res.People) != 1 || len(res.Tracks) != 0 {
+	if r := res.Tracks[0]; r.ID != "ta" || len(r.Weeks) != 5 || r.Posts != 5 || !r.Following || r.Mine || r.Topics != "Numismatics" {
+		t.Errorf("most consistent first, with its details: %+v", r)
+	}
+	res, _ = s.Search(ctx, nil, "cyd", "")
+	if len(res.People) != 1 || len(res.Tracks) != 0 || res.People[0].Tracks != 1 {
 		t.Fatalf("search people: %+v", res)
 	}
-	res, _ = s.Search(ctx, "gpu")
-	if len(res.Topics) != 1 || res.Topics[0].Slug != "gpus" {
+	res, _ = s.Search(ctx, &auth.Actor{UserID: id(2)}, "gpu", "")
+	if len(res.Topics) != 1 || res.Topics[0].Slug != "gpus" || res.Topics[0].Learners != 1 {
 		t.Fatalf("search topics: %+v", res)
+	}
+	if len(res.Tracks) != 1 || res.Tracks[0].ID != "tb2" || !res.Tracks[0].Mine {
+		t.Fatalf("tracks match by topic: %+v", res.Tracks)
+	}
+	res, _ = s.Search(ctx, nil, "gpu", "people")
+	if !res.Empty() || len(res.Suggest) == 0 {
+		t.Fatalf("one kind only, with suggestions when empty: %+v", res)
+	}
+	exec(`UPDATE users SET bio = 'Collects old GPUs' WHERE id = $1`, id(5))
+	if res, _ = s.Search(ctx, nil, "gpus", "people"); len(res.People) != 1 || res.People[0].Handle != "eda" {
+		t.Fatalf("people by bio: %+v", res.People)
+	}
+	exec(`INSERT INTO chunks (post_id, position, body_md, body_html) VALUES
+		('pa0', 1, 'intro', '<p>intro</p>'), ('pa0', 2, 'A Roman Denarius', '<p>A Roman Denarius</p>'),
+		('pb', 1, 'denarius too', '<p>denarius too</p>'), ('pc', 1, 'denarius again', '<p>denarius again</p>')`)
+	exec(`INSERT INTO posts (id, author_id, track_id, folded) VALUES ('pf', $1, 'ta', true)`, id(1))
+	exec(`INSERT INTO chunks (post_id, position, body_md, body_html) VALUES ('pf', 1, 'folded denarius', '<p>x</p>')`)
+	res, _ = s.Search(ctx, nil, "DENARIUS", "kukis")
+	if len(res.Kukis) != 2 || res.Kukis[0].ID != "pb" || res.Kukis[1].ID != "pa0" || res.Kukis[1].Position != 2 {
+		t.Fatalf("kukis: newest first, first matching chunk, no probation or folded: %+v", res.Kukis)
+	}
+	if _, err = s.Search(ctx, nil, "x", "posts"); err == nil {
+		t.Error("unknown kind should be not found")
 	}
 }
