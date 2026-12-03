@@ -21,7 +21,33 @@ type Card struct {
 	Social       Social
 }
 
+// PostCard shows a folded post collapsed to one line until the reader opens it.
 templ PostCard(p Page, c Card) {
+	if c.Folded {
+		<details class="fold-card">
+			<summary aria-label={ "Folded kuki by " + c.AuthorName + ". Show it" }>
+				<span class="fold-icon" aria-hidden="true">
+					@foldIcon("16")
+				</span>
+				<span class="fold-line when-closed">
+					<strong>Folded by readers<span class="d-only">.</span></strong>
+					<span class="d-only">{ "A kuki from " + c.AuthorName + " in " + c.TrackTitle + " · " + Ago(c.At) }</span>
+					<span class="m-only">{ c.AuthorName + " · " + c.TrackTitle + " · " + Ago(c.At) }</span>
+				</span>
+				<span class="fold-line when-open">Folded by readers. Shown because you opened it.</span>
+				<span class="fold-toggle" aria-hidden="true">
+					<span class="when-closed">Show</span><span class="when-open">Fold</span>
+					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>
+				</span>
+			</summary>
+			@postCard(p, c)
+		</details>
+	} else {
+		@postCard(p, c)
+	}
+}
+
+templ postCard(p Page, c Card) {
 	<article class="post-card">
 		<a class="card-link" href={ templ.SafeURL("/p/" + c.ID) } aria-label={ "Open the full kuki by " + c.AuthorName }></a>
 		<div class="post-card-body">
@@ -37,18 +63,9 @@ templ PostCard(p Page, c Card) {
 				</span>
 				<a class="chip above" href={ templ.SafeURL(c.TrackURL) }>{ c.TrackTitle }</a>
 			</div>
-			if c.Folded {
-				<details class="folded">
-					<summary>Folded by readers · <span class="show">Show</span></summary>
-					<div class="prose">
-						@templ.Raw(c.HTML)
-					</div>
-				</details>
-			} else {
-				<div class="prose">
-					@templ.Raw(c.HTML)
-				</div>
-			}
+			<div class="prose">
+				@templ.Raw(c.HTML)
+			</div>
 		</div>
 		if c.SavedAt.IsZero() {
 			<div class="card-foot above">

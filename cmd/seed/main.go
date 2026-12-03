@@ -59,6 +59,7 @@ var people = []person{
 	{"5eed0000-0000-0000-0000-000000000003", "lena", "Lena Park", "blue", "Museum volunteer. Coins, catalogues and the people who struck them."},
 	{"5eed0000-0000-0000-0000-000000000004", "meichen", "Mei Chen", "pink", "Learning Korean one grammar point a day."},
 	{"5eed0000-0000-0000-0000-000000000005", "priya", "Priya Nair", "green", "Backend engineer reading Designing Data-Intensive Applications slowly."},
+	{"5eed0000-0000-0000-0000-000000000007", "jweber", "Jonas Weber", "orange", "Backend developer picking up Rust."},
 }
 
 var tracksSeed = []track{
@@ -68,6 +69,7 @@ var tracksSeed = []track{
 	{"seed-trk-coins", "lena", "byzantine-coins", "Reading Byzantine coins", "Dating and attributing coins from a museum's uncatalogued drawer.", "active", []string{"Numismatics", "Byzantine history"}, 45},
 	{"seed-trk-korean", "meichen", "learning-korean", "Learning Korean", "Grammar points, mistakes and the sentences that finally clicked.", "active", []string{"Korean"}, 30},
 	{"seed-trk-ddia", "priya", "reading-ddia", "Reading DDIA", "One chapter at a time, with notes on what surprised me.", "paused", []string{"Distributed systems"}, 90},
+	{"seed-trk-rust", "jweber", "learning-rust", "Learning Rust", "The borrow checker and me.", "active", []string{"Rust"}, 20},
 }
 
 var postsSeed = []post{
@@ -114,6 +116,21 @@ var postsSeed = []post{
 		"Chapter 5: leaderless replication needs quorums. With $n$ replicas, writes to $w$ and reads from $r$ overlap when $w + r > n$, so a read always sees at least one fresh copy.",
 		"What surprised me: even with $w + r > n$ you can read stale data during sloppy quorums and hinted handoff. Quorums are a probability tool, not a guarantee.",
 	}},
+	// Folded by readers: see slopSeed.
+	{"seed-post-13", "seed-trk-rust", 3, []string{
+		"10 Rust tips every senior engineer needs to know this year. Number 7 will change how you write code forever. A thread.",
+		"Tip 1: use iterators. Tip 2: prefer Option over null. Tip 3: clone less. Tip 4: borrow instead of moving. Tip 5 to 10 in the next chunk.",
+		"Follow me for more tips like these. Save this for later.",
+	}},
+}
+
+// Slop votes with their reasons; three of them fold the post when it's first seeded.
+var slopSeed = map[string]map[string]string{
+	"seed-post-13": {
+		"orkan": "No real work here: a list of tips with no code of yours behind them.",
+		"truiz": "The first chunk is a teaser. Tell us what you learned instead.",
+		"lena":  "Tip 4 is the Rust book’s example, word for word.",
+	},
 }
 
 // follows the seed gives every real (non-seed) local user, so the feed has something in it.
@@ -122,6 +139,7 @@ var demoFollows = []struct{ author, track string }{
 	{"truiz", ""}, // all tracks
 	{"lena", "seed-trk-coins"},
 	{"meichen", "seed-trk-korean"},
+	{"jweber", ""},
 }
 
 func seed(ctx context.Context, pool *pgxpool.Pool) error {
@@ -174,6 +192,20 @@ func seed(ctx context.Context, pool *pgxpool.Pool) error {
 			VALUES ($1, $2, $3, $4, $4) ON CONFLICT DO NOTHING`, p.id, owners[p.track], p.track, at)
 		if err != nil {
 			return err
+		}
+		voted := 0
+		for handle, reason := range slopSeed[p.id] {
+			v, err := pool.Exec(ctx, `INSERT INTO reactions (user_id, post_id, kind, slop_reason, weight, created_at)
+				VALUES ($1, $2, 'slop', $3, 1, $4) ON CONFLICT DO NOTHING`, ids[handle], p.id, reason, at.Add(time.Hour))
+			if err != nil {
+				return err
+			}
+			voted += int(v.RowsAffected())
+		}
+		if voted >= 3 { // folds as the reactions service would; an edit later reopens it
+			if _, err := pool.Exec(ctx, `UPDATE posts SET folded = true WHERE id = $1`, p.id); err != nil {
+				return err
+			}
 		}
 		if tag.RowsAffected() == 0 {
 			continue // already seeded

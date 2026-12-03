@@ -12,8 +12,8 @@ import (
 )
 
 func TestSummarize(t *testing.T) {
-	got := summarize(map[string]float32{"insight": 1, "real": 2.5, "learned": 1, "curious": 0.3})
-	if len(got.Top) != 3 || got.Top[0].ID != "real" || got.Top[1].ID != "insight" || got.Top[2].ID != "learned" || got.Text != "Mostly real work" {
+	got := summarize(map[string]float32{"insight": 1, "sweet": 2.5, "learned": 1, "curious": 0.3})
+	if len(got.Top) != 3 || got.Top[0].ID != "sweet" || got.Top[1].ID != "insight" || got.Top[2].ID != "learned" || got.Text != "Mostly sweet" {
 		t.Fatalf("summary: %+v", got)
 	}
 	if empty := summarize(map[string]float32{}); empty.Text != "" || len(empty.Top) != 0 {
@@ -40,7 +40,7 @@ func TestReactAndFold(t *testing.T) {
 	}
 
 	var ve *apperr.ValidationError
-	if err := s.React(ctx, author, "p1", "real", ""); !errors.As(err, &ve) {
+	if err := s.React(ctx, author, "p1", "sweet", ""); !errors.As(err, &ve) {
 		t.Fatalf("author reacted to own post: %v", err)
 	}
 	if err := s.React(ctx, users[1], "p1", "slop", "bad"); !errors.As(err, &ve) {
@@ -49,7 +49,7 @@ func TestReactAndFold(t *testing.T) {
 	if err := s.React(ctx, users[1], "p1", "nope", ""); !errors.As(err, &ve) {
 		t.Fatalf("unknown kind: %v", err)
 	}
-	if err := s.React(ctx, users[1], "missing", "real", ""); !errors.Is(err, apperr.ErrNotFound) {
+	if err := s.React(ctx, users[1], "missing", "sweet", ""); !errors.Is(err, apperr.ErrNotFound) {
 		t.Fatalf("missing post: %v", err)
 	}
 
@@ -63,9 +63,9 @@ func TestReactAndFold(t *testing.T) {
 	if !folded() {
 		t.Fatal("3 of 3 slop should fold")
 	}
-	// A trusted reader's Real work outweighs the slop: unfolds.
+	// A trusted reader's Sweet outweighs the slop: unfolds.
 	pool.Exec(ctx, `UPDATE users SET trust = 2.0 WHERE id = $1`, users[4].UserID)
-	s.React(ctx, users[4], "p1", "real", "")
+	s.React(ctx, users[4], "p1", "sweet", "")
 	s.React(ctx, users[3], "p1", "insight", "") // changing a reaction replaces it
 	if folded() {
 		t.Fatal("slop 2 of 5 should not fold")
@@ -75,7 +75,7 @@ func TestReactAndFold(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := sums["p1"]; got.Text != "Mostly real work" || len(got.Top) != 2 || got.Mine == nil || got.Mine.ID != "real" {
+	if got := sums["p1"]; got.Text != "Mostly sweet" || len(got.Top) != 2 || got.Mine == nil || got.Mine.ID != "sweet" {
 		t.Fatalf("summary: %+v", got)
 	}
 	if got := sums["p2"]; got.Text != "" || got.Mine != nil {

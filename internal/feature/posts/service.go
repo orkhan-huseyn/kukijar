@@ -159,15 +159,16 @@ func (s *Service) prepare(in []string) (chunks, rendered []string, err error) {
 }
 
 // Update replaces a post's chunks. Only its author may edit; edits don't count against the daily limit.
-func (s *Service) Update(ctx context.Context, actor *auth.Actor, id string, in []string) error {
+// Editing a folded post reopens it (reopened is true) and clears its Slop: new reactions decide.
+func (s *Service) Update(ctx context.Context, actor *auth.Actor, id string, in []string) (reopened bool, err error) {
 	if actor == nil {
-		return apperr.ErrForbidden
+		return false, apperr.ErrForbidden
 	}
 	chunks, rendered, err := s.prepare(in)
 	if err != nil {
-		return err
+		return false, err
 	}
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		author, err := q.GetPostAuthor(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -186,6 +187,16 @@ func (s *Service) Update(ctx context.Context, actor *auth.Actor, id string, in [
 				return err
 			}
 		}
+		n, err := q.Reopen(ctx, id)
+		if err != nil {
+			return err
+		}
+		if reopened = n > 0; reopened {
+			if err := q.DeleteSlop(ctx, id); err != nil {
+				return err
+			}
+		}
 		return q.TouchPost(ctx, id)
 	})
+	return reopened, err
 }

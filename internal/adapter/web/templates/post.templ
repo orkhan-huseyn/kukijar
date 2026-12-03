@@ -3,22 +3,39 @@ package templates
 import (
 	"fmt"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/posts"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/reactions"
 	"strings"
 	"time"
 )
 
-templ Post(p Page, t *posts.Thread, following bool, social Social) {
+// PostFold is what the author sees about a fold on their own kuki.
+type PostFold struct {
+	Reasons  []reactions.Reason // set when the kuki is folded
+	Reopened bool               // just edited out of a fold
+}
+
+templ Post(p Page, t *posts.Thread, following bool, social Social, fold PostFold) {
 	@Layout(p) {
 		<div class="post-layout">
 			<a class="back" href="/">← Back to feed</a>
 			<div class="post-main">
+				if isAuthor(p, t) && t.Post.Folded {
+					@foldBox(t, fold.Reasons)
+				} else if isAuthor(p, t) && fold.Reopened {
+					<section class="card reopened" role="status">
+						<span class="reopened-icon" aria-hidden="true">
+							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+						</span>
+						<p><strong>Edited and open again.</strong> <span class="muted">It’s back in your followers’ feeds. New reactions decide whether it stays open.</span></p>
+					</section>
+				}
 				<article class="thread">
 					<header class="thread-head">
 						<div class="thread-track">
 							<a href={ templ.SafeURL(trackURL(t)) }>{ t.Track.Title }</a>
 							<span class="muted small">
 								{ fmt.Sprintf("kuki %d on this track", t.Number) }
-								if p.Viewer != nil && p.Viewer.Handle == t.Author.Handle {
+								if isAuthor(p, t) {
 									· <a class="edit-link" href={ templ.SafeURL("/p/" + t.Post.ID + "/edit") }>Edit</a>
 								}
 							</span>
@@ -35,9 +52,12 @@ templ Post(p Page, t *posts.Thread, following bool, social Social) {
 									{ " · " + readTime(t) }
 								</span>
 							</div>
+							if t.Post.Folded {
+								<span class="folded-pill">Folded</span>
+							}
 						</div>
 					</header>
-					if t.Post.Folded {
+					if t.Post.Folded && !isAuthor(p, t) {
 						<p class="folded-note">Folded by readers. It stays readable here.</p>
 					}
 					<div class="thread-body">
@@ -91,6 +111,59 @@ templ Post(p Page, t *posts.Thread, following bool, social Social) {
 		</div>
 	}
 }
+
+// foldBox tells the author why readers folded their kuki and how it opens again. Only they see it.
+templ foldBox(t *posts.Thread, reasons []reactions.Reason) {
+	<section class="card fold-box" aria-labelledby="fold-title">
+		<div class="fold-box-head">
+			<span class="fold-icon" aria-hidden="true">
+				@foldIcon("18")
+			</span>
+			<h2 id="fold-title">Readers folded this kuki</h2>
+			<span class="fold-private" title="Only you and moderators see this box">
+				@lockIcon("13")
+				Only you
+			</span>
+		</div>
+		<p class="d-only">It stays in your track and on your profile. In feeds it shows collapsed, and it’s left out of Explore and topic pages. Nothing is deleted.</p>
+		<p class="m-only">It stays in your track, collapsed in feeds and left out of Explore. Nothing is deleted.</p>
+		if len(reasons) > 0 {
+			<div class="fold-section">
+				<h3 class="section-label">What readers said</h3>
+				<ul class="fold-reasons">
+					for _, r := range reasons {
+						<li>
+							<q>{ r.Text }</q>
+							<span class="muted small d-only">{ "A reader · " + Ago(r.At) }</span>
+						</li>
+					}
+				</ul>
+				<p class="muted small">Readers who sent reasons stay anonymous to you.</p>
+			</div>
+		}
+		<div class="fold-section">
+			<h3 class="section-label d-only">How it opens again</h3>
+			<p class="d-only">Edit it to show your own work: code you wrote, a mistake you made, a source you read. After an edit it opens in your followers’ feeds again, and new reactions decide whether it stays open.</p>
+			<p class="m-only">Edit it to show your own work. After an edit it opens in your followers’ feeds again, and new reactions decide whether it stays open.</p>
+		</div>
+		<div>
+			<a class="btn btn-primary fold-edit" href={ templ.SafeURL("/p/" + t.Post.ID + "/edit") }>
+				<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"></path></svg>
+				Edit kuki
+			</a>
+		</div>
+		<p class="fold-foot muted small">
+			A fold lowers your trust a little<span class="d-only">; steady posting brings it back</span>.
+			<a href={ templ.SafeURL("/@" + t.Author.Handle) }>See your standing →</a>
+		</p>
+	</section>
+}
+
+templ foldIcon(size string) {
+	<svg width={ size } height={ size } viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 19h16M8 9l4 3 4-3M8 15l4-3 4 3"></path></svg>
+}
+
+func isAuthor(p Page, t *posts.Thread) bool { return p.Viewer != nil && p.Viewer.Handle == t.Author.Handle }
 
 func postsLabel(n int) string {
 	return fmt.Sprintf("%d %s on this track", n, plural(n, "kuki", "kukis"))

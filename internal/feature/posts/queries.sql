@@ -69,3 +69,10 @@ WHERE p.track_id = $1
 GROUP BY p.id
 ORDER BY p.created_at DESC, p.id DESC
 LIMIT 20;
+
+-- name: Reopen :execrows
+-- An edit reopens a folded post; its Slop votes were about the old version, so new reactions decide.
+UPDATE posts SET folded = false WHERE id = $1 AND folded;
+
+-- name: DeleteSlop :exec
+DELETE FROM reactions WHERE post_id = $1 AND kind = 'slop';

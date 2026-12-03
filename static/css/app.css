@@ -550,7 +550,7 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .react-btn:hover { background: var(--divider); }
 .react-btn.picked { width: 38px; height: 38px; padding: 0; font-size: 20px; }
 .r-insight { background: #fff3d6; border-color: #e8b93a; } .r-dope { background: #fde6dc; border-color: #e88a5c; }
-.r-real { background: #e3f4e8; border-color: #5fb184; } .r-curious { background: #efecfb; border-color: #9d8fe6; }
+.r-sweet { background: #f7ecdf; border-color: #c9965f; } .r-curious { background: #efecfb; border-color: #9d8fe6; }
 .r-learned { background: #e6eefb; border-color: #7fa2e0; } .r-slop { background: #efede8; border-color: #8a8478; }
 .tray { position: absolute; left: 0; bottom: 46px; z-index: 10; display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; background: var(--card);
   border: 1px solid var(--border); border-radius: 22px; box-shadow: 0 12px 32px rgba(26,26,26,.16); }
@@ -576,15 +576,63 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .tool-btn { height: 36px; padding: 0 12px; border: 0; background: transparent; border-radius: var(--r-btn); cursor: pointer; color: var(--text-3);
   display: inline-flex; align-items: center; gap: 6px; font: 500 13px var(--sans); text-decoration: none; }
 .tool-btn:hover { background: var(--divider); }
-.folded summary { cursor: pointer; font-size: 14px; color: var(--text-muted); list-style: none; }
-.folded summary .show { text-decoration: underline; color: var(--text-3); }
-.folded[open] summary { margin-bottom: 10px; }
+/* folded kuki: one line in feeds until opened */
+.fold-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card); }
+.fold-card > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; font-size: 14px; line-height: 1.45; color: var(--text-3); border-radius: var(--r-card); }
+.fold-card > summary::-webkit-details-marker { display: none; }
+.fold-card > summary strong { color: var(--text); font-weight: 600; }
+.fold-line { flex: 1; min-width: 0; }
+.fold-icon { width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--divider); color: var(--text-3); display: inline-flex; align-items: center; justify-content: center; }
+.fold-toggle { flex: none; height: 34px; padding: 0 12px; border-radius: var(--r-btn); color: var(--text-2); font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+.fold-card > summary:hover .fold-toggle { background: var(--divider); color: var(--text); }
+.fold-card .when-open, .fold-card[open] .when-closed { display: none; }
+.fold-card[open] .when-open { display: inline; }
+.fold-card[open] .fold-line.when-open { display: block; }
+.fold-card[open] > summary { padding: 8px 12px 8px 16px; gap: 10px; font-size: 13px; border-bottom: 1px solid var(--divider); border-radius: var(--r-card) var(--r-card) 0 0; }
+.fold-card[open] .fold-icon { width: auto; height: auto; background: none; }
+.fold-card[open] .fold-toggle { height: 30px; padding: 0 10px; }
+.fold-card[open] .fold-toggle svg { transform: rotate(180deg); }
+.fold-card > .post-card, .fold-card > .post-card:hover { border: 0; border-radius: 0 0 var(--r-card) var(--r-card); box-shadow: none; }
+.fold-card:hover { border-color: var(--border-strong); }
+/* on your own folded kuki */
+.folded-pill { margin-left: auto; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border-strong); font-size: 12px; font-weight: 500; color: var(--text-3); }
+.fold-box { padding: 20px 22px; display: flex; flex-direction: column; gap: 16px; }
+.fold-box p { margin: 0; font-size: 15px; line-height: 1.6; color: var(--text-2); }
+.fold-box-head { display: flex; align-items: center; gap: 12px; }
+.fold-box .fold-icon { width: 36px; height: 36px; }
+.fold-box h2 { margin: 0; flex: 1; font-size: 18px; font-weight: 650; }
+.fold-box h3 { margin: 0; font-size: 12px; }
+.fold-private { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--text-3); }
+.fold-section { display: flex; flex-direction: column; gap: 10px; }
+.fold-section > p.small, .fold-box .fold-foot { font-size: 13px; color: var(--text-muted); }
+.fold-reasons { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.fold-reasons li { padding: 12px 14px; border-radius: 12px; background: var(--bg-header); border: 1px solid var(--divider); display: flex; flex-direction: column; gap: 4px; }
+.fold-reasons q { font: italic 16px/1.5 var(--serif); color: var(--text); }
+.fold-foot { padding-top: 12px; border-top: 1px solid var(--divider); }
+.reopened { padding: 16px 20px; display: flex; align-items: center; gap: 12px; }
+.reopened p { margin: 0; flex: 1; font-size: 15px; line-height: 1.5; }
+.reopened-icon { width: 32px; height: 32px; flex: none; border-radius: 50%; background: #e3f4e8; color: var(--success); display: inline-flex; align-items: center; justify-content: center; }
+@media (max-width: 760px) {
+  .fold-card { border-radius: 14px; }
+  .fold-card > summary { padding: 6px 4px 6px 14px; gap: 10px; font-size: 13px; line-height: 1.4; }
+  .fold-card > summary strong { display: block; }
+  .fold-card .fold-icon { width: 28px; height: 28px; }
+  .fold-card .fold-icon svg { width: 14px; height: 14px; }
+  .fold-toggle, .fold-card[open] .fold-toggle { height: 44px; }
+  .fold-card[open] > summary { padding: 0 4px 0 14px; font-size: 12px; }
+  .fold-card[open] .fold-icon { display: none; }
+  .fold-box { padding: 16px; gap: 14px; }
+  .fold-box h2 { font-size: 16px; }
+  .fold-box p { font-size: 14px; }
+  .fold-reasons li { padding: 10px 12px; }
+  .fold-reasons q { font-size: 15px; }
+  .fold-edit { width: 100%; height: 48px; justify-content: center; }
+}
 .folded-note { margin: 0; padding: 10px 28px; font-size: 13px; color: var(--text-muted); background: var(--bg-header); border-bottom: 1px solid var(--divider); }
 @media (max-width: 760px) {
   .tray-opt { width: 46px; min-height: 44px; } .tray-label { display: none; }
   .tool-btn, .react-btn { min-height: 44px; }
 }
-.folded summary { position: relative; z-index: 1; }
 .count.over { color: var(--error); font-weight: 600; }
 
 /* hover feedback: show what is clickable */
@@ -603,7 +651,6 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .nav a:hover { color: var(--text); }
 .who a:hover, .thread-author a:hover, .thread-track a:hover, .back:hover, .track-side h2 a:hover { text-decoration: underline; }
 .composer-track select:hover { background-color: var(--border); }
-.folded summary:hover .show { color: var(--text); }
 
 /* explore, topic pages and search */
 .explore { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }

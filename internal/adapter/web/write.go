@@ -176,9 +176,13 @@ func (s *Server) editSubmit(w http.ResponseWriter, r *http.Request) {
 	wp := composerForm(r)
 	wp.PostID, wp.TrackTitle = r.PathValue("id"), r.PostFormValue("track_title")
 	if r.PostFormValue("action") == "post" {
-		err := s.posts.Update(r.Context(), auth.ActorFrom(r.Context()), wp.PostID, wp.Chunks)
+		reopened, err := s.posts.Update(r.Context(), auth.ActorFrom(r.Context()), wp.PostID, wp.Chunks)
 		if err == nil {
-			http.Redirect(w, r, "/p/"+wp.PostID, http.StatusSeeOther)
+			next := "/p/" + wp.PostID
+			if reopened {
+				next += "?reopened=1"
+			}
+			http.Redirect(w, r, next, http.StatusSeeOther)
 			return
 		}
 		if wp.Error = composerError(err); wp.Error == "" {

@@ -7,6 +7,7 @@ package reactions
 
 import (
 	"context"
+	"time"
 )
 
 const delete = `-- name: Delete :exec
@@ -80,6 +81,35 @@ type SetFoldedParams struct {
 func (q *Queries) SetFolded(ctx context.Context, arg SetFoldedParams) error {
 	_, err := q.db.Exec(ctx, setFolded, arg.ID, arg.Folded)
 	return err
+}
+
+const slopReasons = `-- name: SlopReasons :many
+SELECT slop_reason, created_at FROM reactions WHERE post_id = $1 AND kind = 'slop' ORDER BY created_at
+`
+
+type SlopReasonsRow struct {
+	SlopReason *string
+	CreatedAt  time.Time
+}
+
+func (q *Queries) SlopReasons(ctx context.Context, postID string) ([]SlopReasonsRow, error) {
+	rows, err := q.db.Query(ctx, slopReasons, postID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SlopReasonsRow
+	for rows.Next() {
+		var i SlopReasonsRow
+		if err := rows.Scan(&i.SlopReason, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const trust = `-- name: Trust :one

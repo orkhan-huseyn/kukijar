@@ -139,10 +139,10 @@ templ Invites(p Page, pg InvitesPage) {
 					<section class="empty inv-none">
 						if !pg.CanPost || pg.Probation {
 							<strong>Not yet</strong>
-							<p>Once three established members mark your kukis as Real work, you get 2 invites.</p>
+							<p>Once your probation ends, you get 2 invites.</p>
 						} else {
 							<strong>No invites left</strong>
-							<p>You earn more when readers mark your kukis as Real work. Cancelling a pending invite also gives it back.</p>
+							<p>You earn more when readers value your kukis: good reactions and saves. Cancelling a pending invite also gives it back.</p>
 						}
 					</section>
 				}
@@ -216,7 +216,7 @@ templ Invites(p Page, pg InvitesPage) {
 					</ul>
 					<p class="m-only inv-aside-text">{ "Their profile shows “Invited by " + p.Viewer.Name + "”. They start on probation like everyone, and moderators can see who invited whom." }</p>
 				</section>
-				<p class="hint d-only">You earn more invites when readers mark your kukis as Real work. You’ll get a notification.</p>
+				<p class="hint d-only">You earn more invites when readers value your kukis: good reactions and saves. You’ll get a notification.</p>
 			</aside>
 		</div>
 	}

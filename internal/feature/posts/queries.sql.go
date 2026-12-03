@@ -59,6 +59,15 @@ func (q *Queries) DeleteChunks(ctx context.Context, postID string) error {
 	return err
 }
 
+const deleteSlop = `-- name: DeleteSlop :exec
+DELETE FROM reactions WHERE post_id = $1 AND kind = 'slop'
+`
+
+func (q *Queries) DeleteSlop(ctx context.Context, postID string) error {
+	_, err := q.db.Exec(ctx, deleteSlop, postID)
+	return err
+}
+
 const getPost = `-- name: GetPost :one
 SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, tracks.id, tracks.owner_id, tracks.slug, tracks.title, tracks.description, tracks.status, tracks.created_at,
        (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id AND p2.created_at <= posts.created_at)::int AS number,
@@ -348,6 +357,19 @@ func (q *Queries) Neighbor(ctx context.Context, arg NeighborParams) (NeighborRow
 	var i NeighborRow
 	err := row.Scan(&i.ID, &i.BodyHtml)
 	return i, err
+}
+
+const reopen = `-- name: Reopen :execrows
+UPDATE posts SET folded = false WHERE id = $1 AND folded
+`
+
+// An edit reopens a folded post; its Slop votes were about the old version, so new reactions decide.
+func (q *Queries) Reopen(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, reopen, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const touchPost = `-- name: TouchPost :exec

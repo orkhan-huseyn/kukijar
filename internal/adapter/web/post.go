@@ -42,5 +42,15 @@ func (s *Server) postPage(w http.ResponseWriter, r *http.Request) {
 		soc.SlopOpen, soc.Error = true, "Say in a few words why this is slop"
 	}
 	soc.Primary = true
-	s.render(w, r, http.StatusOK, templates.Post(p, t, st.Follows(t.Track.ID), soc))
+	var fold templates.PostFold
+	if me != nil && me.ID == t.Post.AuthorID {
+		fold.Reopened = r.URL.Query().Get("reopened") == "1"
+		if t.Post.Folded {
+			if fold.Reasons, err = s.reactions.SlopReasons(r.Context(), auth.ActorFrom(r.Context()), t.Post.ID); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+		}
+	}
+	s.render(w, r, http.StatusOK, templates.Post(p, t, st.Follows(t.Track.ID), soc, fold))
 }

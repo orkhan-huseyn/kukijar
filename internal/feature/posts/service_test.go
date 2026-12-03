@@ -133,13 +133,13 @@ func TestUpdateAndImageCap(t *testing.T) {
 		t.Fatalf("4 images: %v", err)
 	}
 
-	if err := s.Update(ctx, b, id, []string{"hijack"}); !errors.Is(err, apperr.ErrForbidden) {
+	if _, err := s.Update(ctx, b, id, []string{"hijack"}); !errors.Is(err, apperr.ErrForbidden) {
 		t.Fatalf("other user edited: %v", err)
 	}
-	if err := s.Update(ctx, a, "nope", []string{"x"}); !errors.Is(err, apperr.ErrNotFound) {
+	if _, err := s.Update(ctx, a, "nope", []string{"x"}); !errors.Is(err, apperr.ErrNotFound) {
 		t.Fatalf("missing post: %v", err)
 	}
-	if err := s.Update(ctx, a, id, []string{"Fixed **typo**", "", "new chunk"}); err != nil {
+	if reopened, err := s.Update(ctx, a, id, []string{"Fixed **typo**", "", "new chunk"}); err != nil || reopened {
 		t.Fatal(err)
 	}
 	th, _ := s.Get(ctx, id)
@@ -148,6 +148,19 @@ func TestUpdateAndImageCap(t *testing.T) {
 	}
 	if left, _, _ := s.Allowance(ctx, a); left != 2 {
 		t.Fatalf("edit counted against the limit: %d left", left)
+	}
+
+	// Editing a folded kuki reopens it and drops its Slop; other reactions stay.
+	pool.Exec(ctx, "UPDATE posts SET folded = true WHERE id = $1", id)
+	pool.Exec(ctx, `INSERT INTO reactions (user_id, post_id, kind, slop_reason, weight) VALUES ($1, $2, 'slop', 'just filler', 1)`, b.UserID, id)
+	if reopened, err := s.Update(ctx, a, id, []string{"Now with my own code"}); err != nil || !reopened {
+		t.Fatalf("reopened %v: %v", reopened, err)
+	}
+	var folded bool
+	var slops int
+	pool.QueryRow(ctx, `SELECT folded, (SELECT count(*) FROM reactions WHERE post_id = $1) FROM posts WHERE id = $1`, id).Scan(&folded, &slops)
+	if folded || slops != 0 {
+		t.Fatalf("after reopening: folded %v, %d slop", folded, slops)
 	}
 }
 

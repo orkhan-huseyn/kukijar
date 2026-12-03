@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -22,9 +23,9 @@ type Kind struct {
 
 // Kinds in tray order; Slop is last and set apart in the UI.
 var Kinds = []Kind{
+	{"sweet", "🍪", "Sweet"},
 	{"insight", "💡", "Insightful"},
-	{"dope", "🔥", "Dope work"},
-	{"real", "🛠️", "Real work"},
+	{"dope", "🔥", "Dope"},
 	{"curious", "👀", "Interesting"},
 	{"learned", "🧠", "Learned this"},
 	{"slop", "🗑️", "Slop"},
@@ -120,10 +121,40 @@ func refold(ctx context.Context, q *Queries, postID string) error {
 	return q.SetFolded(ctx, SetFoldedParams{ID: postID, Folded: total >= foldMinWeight && slop > foldShare*total})
 }
 
+// Reason is one reader's word on why a post is slop. Who sent it never leaves this package.
+type Reason struct {
+	Text string
+	At   time.Time
+}
+
+// SlopReasons are for the post's author only (moderators come later).
+func (s *Service) SlopReasons(ctx context.Context, actor *auth.Actor, postID string) ([]Reason, error) {
+	if actor == nil {
+		return nil, apperr.ErrForbidden
+	}
+	author, err := s.q.PostAuthor(ctx, postID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, apperr.ErrNotFound
+	} else if err != nil {
+		return nil, err
+	}
+	if author != actor.UserID {
+		return nil, apperr.ErrForbidden
+	}
+	rows, err := s.q.SlopReasons(ctx, postID)
+	out := make([]Reason, 0, len(rows))
+	for _, r := range rows {
+		if r.SlopReason != nil {
+			out = append(out, Reason{Text: *r.SlopReason, At: r.CreatedAt})
+		}
+	}
+	return out, err
+}
+
 // Summary is what readers see under a post. It has no numbers by design.
 type Summary struct {
 	Top  []Kind // up to 3, heaviest first, never Slop
-	Text string // "Mostly real work"; empty when there are no reactions
+	Text string // "Mostly sweet"; empty when there are no reactions
 	Mine *Kind  // the viewer's own reaction
 }
 

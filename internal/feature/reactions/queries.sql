@@ -23,3 +23,6 @@ SELECT post_id, kind FROM reactions WHERE user_id = $1 AND post_id = ANY(sqlc.ar
 
 -- name: SetFolded :exec
 UPDATE posts SET folded = $2 WHERE id = $1;
+
+-- name: SlopReasons :many
+SELECT slop_reason, created_at FROM reactions WHERE post_id = $1 AND kind = 'slop' ORDER BY created_at;

@@ -32,7 +32,7 @@ func TestProbation(t *testing.T) {
 
 	exec(`INSERT INTO tracks (id, owner_id, slug, title) VALUES ('t', $1, 't', 'T')`, id(2))
 	exec(`INSERT INTO posts (id, author_id, track_id, created_at) VALUES ('a', $1, 't', now() - interval '8 days'), ('b', $1, 't', now())`, id(2))
-	exec(`INSERT INTO reactions (user_id, post_id, kind, weight) VALUES ($1, 'a', 'insight', 1), ($2, 'a', 'real', 1), ($3, 'b', 'curious', 1)`, id(1), id(3), id(4))
+	exec(`INSERT INTO reactions (user_id, post_id, kind, weight) VALUES ($1, 'a', 'insight', 1), ($2, 'a', 'sweet', 1), ($3, 'b', 'curious', 1)`, id(1), id(3), id(4))
 	exec(`INSERT INTO reactions (user_id, post_id, kind, slop_reason, weight) VALUES ($1, 'b', 'slop', 'filler text', 1)`, id(5))
 	if p, _ = s.Probation(ctx, id(2)); p != (Probation{People: 2, Posts: 2}) {
 		t.Fatalf("inviter and slop must not count: %+v", p)
