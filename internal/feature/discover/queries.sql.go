@@ -31,8 +31,8 @@ WITH learners AS (
                      WHERE p.track_id = t.id ORDER BY p.created_at DESC LIMIT 1), '')::text AS latest_html,
            (SELECT count(DISTINCT f.follower_id) FROM follows f
             WHERE f.author_id = t.owner_id AND (f.track_id IS NULL OR f.track_id = t.id)
-              AND f.follower_id IN (SELECT m.author_id FROM follows m WHERE m.follower_id = $2::uuid))::int AS network,
-           EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = $2::uuid AND f.author_id = t.owner_id
+              AND f.follower_id IN (SELECT m.author_id FROM follows m WHERE m.follower_id = $3::uuid))::int AS network,
+           EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = $3::uuid AND f.author_id = t.owner_id
                    AND (f.track_id IS NULL OR f.track_id = t.id)) AS following,
            -- the topic shown on the row: the page's topic if it has it, else its first by name
            (SELECT tt.topic_id FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id WHERE tt.track_id = t.id
@@ -40,6 +40,7 @@ WITH learners AS (
     FROM tracks t
     JOIN users u ON u.id = t.owner_id
     WHERE NOT u.probation
+      AND t.owner_id <> $3::uuid
       AND ($4::text = '' OR EXISTS (
           SELECT 1 FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
           WHERE tt.track_id = t.id AND tp.slug = $4::text))
@@ -54,7 +55,7 @@ LEFT JOIN learners l ON l.topic_id = r.topic_id
 WHERE CASE $1::text
         WHEN 'consistent' THEN cardinality(r.weeks) > 0
         WHEN 'saved' THEN r.saves > 0
-        WHEN 'network' THEN r.network > 0 AND r.owner_id <> $2::uuid
+        WHEN 'network' THEN r.network > 0
         ELSE true END
 ORDER BY CASE $1::text
            WHEN 'consistent' THEN cardinality(r.weeks)
@@ -62,13 +63,13 @@ ORDER BY CASE $1::text
            WHEN 'network' THEN r.network
            ELSE 0 END DESC,
          r.created_at DESC
-LIMIT $3
+LIMIT $2
 `
 
 type ExploreParams struct {
 	Sort   string
-	Viewer string
 	Lim    int32
+	Viewer string
 	Topic  string
 }
 
@@ -95,13 +96,14 @@ type ExploreRow struct {
 	Others      int32
 }
 
-// Tracks for Explore and topic pages, best first by the chosen sort. Authors on probation stay off.
+// Tracks for Explore and topic pages, best first by the chosen sort. Authors on probation stay off,
+// and so do the viewer's own tracks.
 // weeks lists which of the last 12 weeks (0 = this week) had a post.
 func (q *Queries) Explore(ctx context.Context, arg ExploreParams) ([]ExploreRow, error) {
 	rows, err := q.db.Query(ctx, explore,
 		arg.Sort,
-		arg.Viewer,
 		arg.Lim,
+		arg.Viewer,
 		arg.Topic,
 	)
 	if err != nil {

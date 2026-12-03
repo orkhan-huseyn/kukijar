@@ -13,7 +13,6 @@ type ExplorePage struct {
 	Topic *discover.Topic // nil on /explore
 	Base  string          // /explore or /t/{slug}
 	Rows  []discover.ExploreRow
-	MyID  string
 }
 
 var sortLabels = map[string]string{"consistent": "Most consistent", "saved": "Most saved", "network": "Your network", "new": "Newest"}
@@ -84,9 +83,7 @@ templ exploreRow(p Page, ep ExplorePage, r discover.ExploreRow) {
 			@ActivityStrip(r.Weeks)
 			<span>{ fmt.Sprintf("%d %s", r.Posts, plural(int(r.Posts), "kuki", "kukis")) }<span class="d-only">{ trackStats(r.Saved) }</span></span>
 		</div>
-		if r.OwnerID != ep.MyID {
-			@FollowTrack(p, r.ID, r.Following, ep.Base+"?sort="+ep.Sort)
-		}
+		@FollowTrack(p, r.ID, r.Following, ep.Base+"?sort="+ep.Sort)
 	</li>
 }
 

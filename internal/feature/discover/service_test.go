@@ -80,6 +80,9 @@ func TestExploreAndSearch(t *testing.T) {
 	if rows[1].Following != true {
 		t.Errorf("di follows tb: %+v", rows[1])
 	}
+	if got := fmt.Sprint(ids("consistent", "", &auth.Actor{UserID: id(1)})); got != "[tb]" {
+		t.Errorf("ann sees her own track: %s", got)
+	}
 
 	res, err := s.Search(ctx, " COINS T")
 	if err != nil || len(res.Tracks) != 3 || len(res.People) != 0 {

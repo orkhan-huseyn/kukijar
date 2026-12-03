@@ -49,9 +49,6 @@ func (s *Server) exploreList(w http.ResponseWriter, r *http.Request, topic *disc
 		s.fail(w, r, err)
 		return
 	}
-	if me := userFrom(r.Context()); me != nil {
-		ep.MyID = me.ID
-	}
 	p := s.page(r, title, "explore")
 	p.Canonical = s.cfg.AppURL + r.URL.Path // "/" when this is the signed-out home
 	p.Description = "Follow what people learn, not everything they post."

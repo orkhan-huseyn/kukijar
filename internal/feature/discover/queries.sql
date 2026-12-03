@@ -1,5 +1,6 @@
 -- name: Explore :many
--- Tracks for Explore and topic pages, best first by the chosen sort. Authors on probation stay off.
+-- Tracks for Explore and topic pages, best first by the chosen sort. Authors on probation stay off,
+-- and so do the viewer's own tracks.
 -- weeks lists which of the last 12 weeks (0 = this week) had a post.
 WITH learners AS (
     SELECT tt.topic_id, count(DISTINCT t2.owner_id)::int AS n
@@ -30,6 +31,7 @@ WITH learners AS (
     FROM tracks t
     JOIN users u ON u.id = t.owner_id
     WHERE NOT u.probation
+      AND t.owner_id <> sqlc.arg(viewer)::uuid
       AND (sqlc.arg(topic)::text = '' OR EXISTS (
           SELECT 1 FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
           WHERE tt.track_id = t.id AND tp.slug = sqlc.arg(topic)::text))
@@ -44,7 +46,7 @@ LEFT JOIN learners l ON l.topic_id = r.topic_id
 WHERE CASE sqlc.arg(sort)::text
         WHEN 'consistent' THEN cardinality(r.weeks) > 0
         WHEN 'saved' THEN r.saves > 0
-        WHEN 'network' THEN r.network > 0 AND r.owner_id <> sqlc.arg(viewer)::uuid
+        WHEN 'network' THEN r.network > 0
         ELSE true END
 ORDER BY CASE sqlc.arg(sort)::text
            WHEN 'consistent' THEN cardinality(r.weeks)
