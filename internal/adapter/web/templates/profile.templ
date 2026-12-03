@@ -122,7 +122,12 @@ templ profileTracks(p Page, pr ProfilePage) {
 								} else {
 									<a class="muted small" href={ templ.SafeURL("/t/" + tracks.Slugify(firstTopic(t.Topics))) }>{ firstTopic(t.Topics) }</a>
 								}
-								<span class="status">{ statusLabel(t.Status) }</span>
+								<span class="track-card-meta">
+									<span class="status">{ statusLabel(t.Status) }</span>
+									<a class="track-rss" href={ templ.SafeURL("/@" + pr.User.Handle + "/" + t.Slug + "/rss.xml") } aria-label={ "RSS feed for " + t.Title } title="RSS feed">
+										<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"></path><circle cx="6" cy="18" r="1.2"></circle></svg>
+									</a>
+								</span>
 							</div>
 							<a class="track-title" href={ templ.SafeURL("/@" + pr.User.Handle + "/" + t.Slug) }>{ t.Title }</a>
 						</div>
@@ -138,14 +143,11 @@ templ profileTracks(p Page, pr ProfilePage) {
 								@ActivityStrip(t.Weeks)
 								<span class="muted small" aria-hidden="true">{ fmt.Sprintf("%d %s on this track · last 12 weeks", t.RecentPosts, plural(int(t.RecentPosts), "kuki", "kukis")) }</span>
 							</span>
-							<div class="track-actions">
-								if !pr.IsMe {
+							if !pr.IsMe {
+								<div class="track-actions">
 									@FollowTrack(p, t.ID, pr.Follow.Follows(t.ID), "/@"+pr.User.Handle)
-								}
-								<a class="btn btn-rss" href={ templ.SafeURL("/@" + pr.User.Handle + "/" + t.Slug + "/rss.xml") } aria-label={ "RSS feed for " + t.Title } title="RSS feed">
-									<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"></path><circle cx="6" cy="18" r="1.2"></circle></svg>
-								</a>
-							</div>
+								</div>
+							}
 						</div>
 					</article>
 				}
