@@ -830,7 +830,6 @@ label, legend { font-size: 14px; font-weight: 600; }
 .want-post { margin-top: 16px; padding: 16px; border-radius: 14px; background: var(--card); border: 1px dashed #c9c2b4; display: flex; flex-direction: column; gap: 10px; }
 .want-post strong { font-size: 14px; font-weight: 600; }
 .want-post p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-2); }
-.want-post .btn { justify-content: center; height: 36px; }
 .welcome { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card); padding: 22px 24px; display: flex; flex-direction: column; gap: 12px; }
 .welcome h1 { font-size: 26px; line-height: 1.2; font-weight: 700; color: var(--ink); }
 .welcome p { margin: 0; font-size: 15px; line-height: 1.55; color: var(--text-2); }
