@@ -17,7 +17,7 @@ templ Post(p Page, t *posts.Thread, following bool, social Social) {
 						<div class="thread-track">
 							<a href={ templ.SafeURL(trackURL(t)) }>{ t.Track.Title }</a>
 							<span class="muted small">
-								{ fmt.Sprintf("post %d of this track", t.Number) }
+								{ fmt.Sprintf("kuki %d on this track", t.Number) }
 								if p.Viewer != nil && p.Viewer.Handle == t.Author.Handle {
 									· <a class="edit-link" href={ templ.SafeURL("/p/" + t.Post.ID + "/edit") }>Edit</a>
 								}
@@ -92,7 +92,7 @@ templ Post(p Page, t *posts.Thread, following bool, social Social) {
 	}
 }
 
-func postsLabel(n int) string { return fmt.Sprintf("%d %s", n, plural(n, "post", "posts")) }
+func postsLabel(n int) string { return fmt.Sprintf("%d %s", n, plural(n, "kuki", "kukis")) }
 
 func plural(n int, one, many string) string {
 	if n == 1 {

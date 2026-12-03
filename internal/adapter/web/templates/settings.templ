@@ -21,7 +21,7 @@ func colorName(c string) string { return strings.ToUpper(c[:1]) + c[1:] }
 
 const (
 	photoHelp   = "JPEG, PNG or WebP, up to 5 MB. We crop it to a square. Without a photo, your initials are shown on your color."
-	photoHelpOn = "Shown on your profile, posts and in the top bar."
+	photoHelpOn = "Shown on your profile, kukis and in the top bar."
 	colorHelp   = "Used for your initials avatar, your share cards and the dot next to your tracks."
 	colorHelpOn = "Used for your share cards and the dot next to your tracks. Your photo replaces the initials."
 )
@@ -33,7 +33,7 @@ templ EditProfile(p Page, f ProfileForm) {
 			<div class="settings-head">
 				<div>
 					<h1>Edit profile</h1>
-					<p class="muted">This is how people see you next to your posts and tracks.</p>
+					<p class="muted">This is how people see you next to your kukis and tracks.</p>
 				</div>
 				<a class="quiet-link" href={ templ.SafeURL("/@" + f.Handle) }>View your profile</a>
 			</div>
@@ -104,7 +104,7 @@ templ EditProfile(p Page, f ProfileForm) {
 						if f.Errors["display_name"] != "" {
 							<span class="form-error" id="name-help">{ f.Errors["display_name"] }</span>
 						} else {
-							<span class="hint" id="name-help">Up to 50 characters. Shown above your posts.</span>
+							<span class="hint" id="name-help">Up to 50 characters. Shown above your kukis.</span>
 						}
 					</div>
 					<div class="field">

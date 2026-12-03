@@ -35,7 +35,7 @@ func NewService(pool *pgxpool.Pool, store Store) *Service {
 
 // Version changes whenever a post's card would look different; put it in card URLs so sites refetch.
 func Version(postUpdated, profileUpdated time.Time) string {
-	return fmt.Sprintf("%d-%d", postUpdated.Unix(), profileUpdated.Unix())
+	return fmt.Sprintf("j%d-%d", postUpdated.Unix(), profileUpdated.Unix()) // "j": kukijar logo, redraws older cards
 }
 
 // PNG returns a post's share card, drawing and caching it on first use.

@@ -34,9 +34,9 @@ func (w WritePage) closeURL() string {
 
 func (w WritePage) label() string {
 	if w.PostID != "" {
-		return "Edit post"
+		return "Edit kuki"
 	}
-	return "New post"
+	return "Post a kuki"
 }
 
 func (w WritePage) topic() string {
@@ -100,7 +100,7 @@ templ Write(p Page, w WritePage) {
 			<div class="composer-foot">
 				<span>Bold, lists, links, quotes, math and code all work · press + to add more</span>
 				if w.Limit > 0 {
-					<span>{ fmt.Sprintf("%d of %d posts left today", w.Left, w.Limit) }</span>
+					<span>{ fmt.Sprintf("%d of %d kukis left today", w.Left, w.Limit) }</span>
 				}
 			</div>
 		</form>
@@ -139,7 +139,7 @@ templ chunkEditor(p Page, i, n int, text string) {
 				<button class="tool" type="submit" name="action" value={ fmt.Sprintf("up-%d", i) } aria-label={ fmt.Sprintf("Move chunk %d up", i+1) } disabled?={ i == 0 } hidden?={ n == 1 } data-op="up">↑</button>
 				<button class="tool" type="submit" name="action" value={ fmt.Sprintf("down-%d", i) } aria-label={ fmt.Sprintf("Move chunk %d down", i+1) } disabled?={ i == n-1 } hidden?={ n == 1 } data-op="down">↓</button>
 				<button class="tool" type="submit" name="action" value={ fmt.Sprintf("del-%d", i) } aria-label={ fmt.Sprintf("Delete chunk %d", i+1) } hidden?={ n == 1 } data-op="del">✕</button>
-				<button class="add-chunk" type="submit" name="action" value="add" aria-label="Add another chunk to this post" hidden?={ i != n-1 || n >= posts.MaxChunks } data-op="add">+</button>
+				<button class="add-chunk" type="submit" name="action" value="add" aria-label="Add another chunk to this kuki" hidden?={ i != n-1 || n >= posts.MaxChunks } data-op="add">+</button>
 			</div>
 		</div>
 	</div>

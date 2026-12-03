@@ -76,7 +76,7 @@ func (s *Service) React(ctx context.Context, actor *auth.Actor, postID, kind, re
 			return err
 		}
 		if author == actor.UserID {
-			return apperr.Invalid("kind", "You can’t react to your own post")
+			return apperr.Invalid("kind", "You can’t react to your own kuki")
 		}
 		trust, err := q.Trust(ctx, actor.UserID)
 		if errors.Is(err, pgx.ErrNoRows) {

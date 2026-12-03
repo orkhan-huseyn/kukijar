@@ -78,10 +78,10 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 			s.requireUser(w, r)
 			return
 		}
-		s.render(w, r, http.StatusForbidden, templates.Message(s.page(r, "Not allowed · kukilog", ""),
+		s.render(w, r, http.StatusForbidden, templates.Message(s.page(r, "Not allowed · kukijar", ""),
 			"You can’t do that yet.", "Posting opens with an invite from a member."))
 	case errors.Is(err, apperr.ErrRateLimited):
-		s.render(w, r, http.StatusTooManyRequests, templates.Message(s.page(r, "Slow down · kukilog", ""),
+		s.render(w, r, http.StatusTooManyRequests, templates.Message(s.page(r, "Slow down · kukijar", ""),
 			"That’s all for today.", "You’ve used today’s posts. Come back tomorrow."))
 	default:
 		logErr(r, "request failed", err)

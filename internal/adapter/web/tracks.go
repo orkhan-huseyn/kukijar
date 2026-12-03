@@ -79,9 +79,9 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, handle string, 
 			}
 		}
 	}
-	p := s.page(r, u.DisplayName+" (@"+u.Handle+") · kukilog", active)
+	p := s.page(r, u.DisplayName+" (@"+u.Handle+") · kukijar", active)
 	p.Content = pr.Tab == "saved"
-	p.Description = u.DisplayName + " is learning in public on kukilog."
+	p.Description = u.DisplayName + " is learning in public on kukijar."
 	p.Canonical = s.cfg.AppURL + "/@" + u.Handle
 	s.render(w, r, http.StatusOK, templates.Profile(p, pr))
 }
@@ -122,7 +122,7 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, handle, slug 
 		s.fail(w, r, err)
 		return
 	}
-	p := s.page(r, t.Title+" · "+owner.DisplayName+" · kukilog", "")
+	p := s.page(r, t.Title+" · "+owner.DisplayName+" · kukijar", "")
 	p.Content, p.Description, p.Canonical = true, t.Description, s.cfg.AppURL+url
 	p.RSS = s.cfg.AppURL + url + "/rss.xml"
 	s.render(w, r, http.StatusOK, templates.Track(p, tp))
@@ -137,7 +137,7 @@ func (s *Server) newTrackForm(w http.ResponseWriter, r *http.Request) {
 	if !s.requireUser(w, r) {
 		return
 	}
-	s.render(w, r, http.StatusOK, templates.NewTrack(s.page(r, "Start a track · kukilog", ""),
+	s.render(w, r, http.StatusOK, templates.NewTrack(s.page(r, "Start a track · kukijar", ""),
 		templates.TrackForm{Next: safeNext(r.URL.Query().Get("next"))}))
 }
 
@@ -153,7 +153,7 @@ func (s *Server) createTrack(w http.ResponseWriter, r *http.Request) {
 	var ve *apperr.ValidationError
 	if errors.As(err, &ve) {
 		f.Errors = map[string]string{ve.Field: ve.Msg}
-		s.render(w, r, http.StatusUnprocessableEntity, templates.NewTrack(s.page(r, "Start a track · kukilog", ""), f))
+		s.render(w, r, http.StatusUnprocessableEntity, templates.NewTrack(s.page(r, "Start a track · kukijar", ""), f))
 		return
 	} else if err != nil {
 		s.fail(w, r, err)

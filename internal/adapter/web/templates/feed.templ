@@ -74,7 +74,7 @@ templ Feed(p Page, f FeedPage) {
 					@PostCard(p, c)
 				}
 				if f.Next != "" {
-					<a class="btn older" href={ templ.SafeURL(filterURL(f.Active) + sep(f.Active) + "cursor=" + f.Next) }>Older posts</a>
+					<a class="btn older" href={ templ.SafeURL(filterURL(f.Active) + sep(f.Active) + "cursor=" + f.Next) }>Older kukis</a>
 				}
 				if len(f.Cards) > 0 {
 					<p class="feed-note">Newest first, only from tracks you follow.</p>
@@ -129,9 +129,9 @@ templ prompt(p Page, pr follows.PendingPromptsRow, compact bool) {
 templ emptyFeed(f FeedPage) {
 	<div class="empty">
 		if len(f.Followed) == 0 {
-			<p><strong>Your feed is empty.</strong> Follow a few tracks and their new posts show up here.</p>
+			<p><strong>Your feed is empty.</strong> Follow a few tracks and their new kukis show up here.</p>
 		} else {
-			<p>No posts here yet.</p>
+			<p>No kukis here yet.</p>
 		}
 		if len(f.Suggested) > 0 {
 			<ul class="suggest">

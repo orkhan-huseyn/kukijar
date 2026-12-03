@@ -23,7 +23,7 @@ type Card struct {
 
 templ PostCard(p Page, c Card) {
 	<article class="post-card">
-		<a class="card-link" href={ templ.SafeURL("/p/" + c.ID) } aria-label={ "Open the full post by " + c.AuthorName }></a>
+		<a class="card-link" href={ templ.SafeURL("/p/" + c.ID) } aria-label={ "Open the full kuki by " + c.AuthorName }></a>
 		<div class="post-card-body">
 			<div class="post-meta">
 				<span class={ "avatar", "avatar-sm", "c-" + c.AuthorColor } aria-hidden="true">
@@ -61,7 +61,7 @@ templ PostCard(p Page, c Card) {
 					<input type="hidden" name="csrf" value={ p.CSRF }/>
 					<input type="hidden" name="next" value="/saved"/>
 					<input type="hidden" name="on" value="0"/>
-					<button class="tool-btn saved-btn" type="submit" aria-pressed="true" aria-label={ "Saved. Remove " + c.AuthorName + "’s post from saved" }>
+					<button class="tool-btn saved-btn" type="submit" aria-pressed="true" aria-label={ "Saved. Remove " + c.AuthorName + "’s kuki from saved" }>
 						@bookmark(true)
 						Saved
 					</button>

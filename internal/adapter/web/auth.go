@@ -40,7 +40,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int, st templates.LoginState) {
 	st.Enabled = s.auth != nil
 	st.MagicLink = s.cfg.MagicLinkEnabled
-	s.render(w, r, status, templates.Login(s.page(r, "Sign in · kukilog", ""), st))
+	s.render(w, r, status, templates.Login(s.page(r, "Sign in · kukijar", ""), st))
 }
 
 // startPKCE stores the verifier and return path in short-lived cookies and returns the challenge.
@@ -80,7 +80,7 @@ func (s *Server) authMagic(w http.ResponseWriter, r *http.Request) {
 		s.renderLogin(w, r, http.StatusBadGateway, st)
 		return
 	}
-	s.render(w, r, http.StatusOK, templates.CheckInbox(s.page(r, "Check your inbox · kukilog", ""),
+	s.render(w, r, http.StatusOK, templates.CheckInbox(s.page(r, "Check your inbox · kukijar", ""),
 		st.Email, st.Next, r.PostFormValue("resend") == "1"))
 }
 

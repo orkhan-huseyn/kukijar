@@ -85,7 +85,7 @@ func (s *Server) handleErr(r *http.Request, handle string) string {
 }
 
 func (s *Server) renderWelcome(w http.ResponseWriter, r *http.Request, status int, f templates.OnboardingForm) {
-	s.render(w, r, status, templates.Welcome(s.page(r, "Welcome · kukilog", ""), f))
+	s.render(w, r, status, templates.Welcome(s.page(r, "Welcome · kukijar", ""), f))
 }
 
 // suggestHandle uses GitHub's username, or for Google and email users the part of the email before @.

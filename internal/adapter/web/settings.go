@@ -36,7 +36,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	f := s.profileForm(r)
 	f.Saved = r.URL.Query().Get("saved") == "1"
-	s.render(w, r, http.StatusOK, templates.EditProfile(s.page(r, "Edit profile · kukilog", "me"), f))
+	s.render(w, r, http.StatusOK, templates.EditProfile(s.page(r, "Edit profile · kukijar", "me"), f))
 }
 
 // saveSettings takes the whole Edit profile form, photo included, so it works without JS.
@@ -67,7 +67,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 	var ve *apperr.ValidationError
 	if errors.As(err, &ve) {
 		f.Errors = map[string]string{ve.Field: ve.Msg}
-		s.render(w, r, http.StatusUnprocessableEntity, templates.EditProfile(s.page(r, "Edit profile · kukilog", "me"), f))
+		s.render(w, r, http.StatusUnprocessableEntity, templates.EditProfile(s.page(r, "Edit profile · kukijar", "me"), f))
 		return
 	} else if err != nil {
 		s.fail(w, r, err)

@@ -122,7 +122,7 @@ func (s *Server) renderWrite(w http.ResponseWriter, r *http.Request, status int,
 		return
 	}
 	if wp.PostID != "" { // editing: the track is fixed and edits don't use the daily allowance
-		p := s.page(r, "Edit post · kukilog", "")
+		p := s.page(r, "Edit kuki · kukijar", "")
 		p.Content = true
 		s.render(w, r, status, templates.Write(p, wp))
 		return
@@ -142,7 +142,7 @@ func (s *Server) renderWrite(w http.ResponseWriter, r *http.Request, status int,
 		s.fail(w, r, err)
 		return
 	}
-	p := s.page(r, "Write · kukilog", "")
+	p := s.page(r, "Write · kukijar", "")
 	p.Content = true
 	s.render(w, r, status, templates.Write(p, wp))
 }

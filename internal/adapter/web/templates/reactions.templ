@@ -138,12 +138,12 @@ templ ShareMenu(s Social) {
 			<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"></path></svg>
 			Share
 		</summary>
-		<div class="share-menu" role="menu" aria-label="Share this post">
+		<div class="share-menu" role="menu" aria-label="Share this kuki">
 			<button class="share-opt" type="button" role="menuitem" data-copy={ s.ShareURL } hidden>Copy link</button>
 			<button class="share-opt" type="button" role="menuitem" data-native-share={ s.ShareURL } hidden>Share via…</button>
 			<a class="share-opt" role="menuitem" href={ templ.SafeURL("https://www.linkedin.com/sharing/share-offsite/?url=" + url.QueryEscape(s.ShareURL)) } target="_blank" rel="noopener noreferrer">Share to LinkedIn</a>
 			<a class="share-opt" role="menuitem" href={ templ.SafeURL("https://x.com/intent/post?url=" + url.QueryEscape(s.ShareURL)) } target="_blank" rel="noopener noreferrer">Share to X</a>
-			<a class="share-opt" role="menuitem" href={ templ.SafeURL("/og/p/" + s.PostID + ".png") } download={ "kukilog-" + s.PostID + ".png" }>Download share card</a>
+			<a class="share-opt" role="menuitem" href={ templ.SafeURL("/og/p/" + s.PostID + ".png") } download={ "kukijar-" + s.PostID + ".png" }>Download share card</a>
 		</div>
 	</details>
 }

@@ -57,7 +57,7 @@ func (s *Server) trackRSS(w http.ResponseWriter, r *http.Request, handle, slug s
 	trackURL := s.cfg.AppURL + "/@" + owner.Handle + "/" + t.Slug
 	desc := t.Description
 	if desc == "" {
-		desc = owner.DisplayName + " is learning " + t.Title + " on kukilog."
+		desc = owner.DisplayName + " is learning " + t.Title + " on kukijar."
 	}
 	f := rssFeed{Version: "2.0", Atom: "http://www.w3.org/2005/Atom", Channel: rssChannel{
 		Title:       t.Title + " · " + owner.DisplayName,

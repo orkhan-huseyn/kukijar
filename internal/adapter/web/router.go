@@ -112,20 +112,20 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		if userFrom(r.Context()) != nil {
 			s.feedPage(w, r)
 		} else {
-			s.exploreList(w, r, nil, "/explore", "kukilog · follow what people learn")
+			s.exploreList(w, r, nil, "/explore", "kukijar · follow what people learn")
 		}
 		return
 	}
-	s.render(w, r, http.StatusOK, templates.Home(s.page(r, "kukilog", "feed")))
+	s.render(w, r, http.StatusOK, templates.Home(s.page(r, "kukijar", "feed")))
 }
 
 func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, http.StatusNotFound, templates.Message(s.page(r, "Not found · kukilog", ""),
+	s.render(w, r, http.StatusNotFound, templates.Message(s.page(r, "Not found · kukijar", ""),
 		"We couldn't find that page.", "It may have been moved or deleted."))
 }
 
 func (s *Server) serverError(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, http.StatusInternalServerError, templates.Message(s.page(r, "Error · kukilog", ""),
+	s.render(w, r, http.StatusInternalServerError, templates.Message(s.page(r, "Error · kukijar", ""),
 		"Something went wrong on our side.", "Please try again in a moment."))
 }
 

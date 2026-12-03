@@ -18,8 +18,8 @@ templ Login(p Page, st LoginState) {
 	@AuthLayout(p) {
 		<section class="auth-card" aria-labelledby="signin-h">
 			<div class="auth-head">
-				<h1 id="signin-h">Sign in to kukilog</h1>
-				<p>Follow what people learn, react and save posts. New here? Signing in creates your account.</p>
+				<h1 id="signin-h">Sign in to kukijar</h1>
+				<p>Follow what people learn, react and save kukis. New here? Signing in creates your account.</p>
 			</div>
 			if !st.Enabled {
 				<p role="alert">Sign-in isn't set up on this server yet.</p>
@@ -102,7 +102,7 @@ templ CheckInbox(p Page, email, next string, resent bool) {
 			<a href={ templ.URL("/login?next=" + url.QueryEscape(next)) }>Use a different email</a>
 		</section>
 		<div class="auth-help">
-			<p><strong>Can’t find it?</strong> Look in spam or promotions, or search for “kukilog”.</p>
+			<p><strong>Can’t find it?</strong> Look in spam or promotions, or search for “kukijar”.</p>
 			<p><strong>Link expired or already used?</strong> Ask for a new one with Resend.</p>
 		</div>
 	}
@@ -190,7 +190,7 @@ templ Welcome(p Page, f OnboardingForm) {
 			</fieldset>
 			<button class="btn-auth btn-primary" type="submit">Continue to your feed</button>
 		</form>
-		<p class="auth-foot">You can read, follow, react and save right away. To post your own learnings you’ll need an invite.</p>
+		<p class="auth-foot">You can read, follow, react and save right away. To post your own kukis you’ll need an invite.</p>
 	}
 }
 

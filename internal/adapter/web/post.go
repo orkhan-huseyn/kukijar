@@ -20,7 +20,7 @@ func (s *Server) postPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	excerpt := markdown.Excerpt(t.Chunks[0].BodyHtml, 70)
-	p := s.page(r, excerpt+" · "+t.Author.DisplayName+" · kukilog", "")
+	p := s.page(r, excerpt+" · "+t.Author.DisplayName+" · kukijar", "")
 	p.Content = true
 	p.Description = markdown.Excerpt(t.Chunks[0].BodyHtml, 200)
 	p.Canonical = s.cfg.AppURL + "/p/" + t.Post.ID

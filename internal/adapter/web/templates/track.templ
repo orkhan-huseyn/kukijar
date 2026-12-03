@@ -62,7 +62,7 @@ templ Track(p Page, tp TrackPage) {
 				if tp.IsOwner {
 					<a class="new-post" href={ templ.SafeURL("/write?track=" + tp.Track.ID) }>
 						<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"></path><path d="m14 8 3 3"></path></svg>
-						New post
+						New kuki
 					</a>
 				} else {
 					<div class="track-follow">
@@ -72,13 +72,13 @@ templ Track(p Page, tp TrackPage) {
 			</section>
 			<div class="stack-list">
 				if len(tp.Cards) == 0 {
-					<p class="empty">No posts in this track yet.</p>
+					<p class="empty">No kukis in this track yet.</p>
 				}
 				for _, c := range tp.Cards {
 					@PostCard(p, c)
 				}
 				if tp.Next != "" {
-					<a class="btn" href={ templ.SafeURL("?cursor=" + tp.Next) }>Older posts</a>
+					<a class="btn" href={ templ.SafeURL("?cursor=" + tp.Next) }>Older kukis</a>
 				}
 			</div>
 		</div>
@@ -99,7 +99,7 @@ templ NewTrack(p Page, f TrackForm) {
 			<input type="hidden" name="csrf" value={ p.CSRF }/>
 			<input type="hidden" name="next" value={ f.Next }/>
 			<h1>Start a track</h1>
-			<p class="muted">A track is one thing you’re learning. Every post belongs to one.</p>
+			<p class="muted">A track is one thing you’re learning. Every kuki belongs to one.</p>
 			@textField("title", "Name", f.Title, f.Errors["title"], "e.g. Learning Inference Engineering")
 			@textField("description", "What is it about? (optional)", f.Description, f.Errors["description"], "")
 			@textField("topics", "Topics (optional, up to 3, separated by commas)", f.Topics, f.Errors["topics"], "e.g. Inference Engineering, GPUs")

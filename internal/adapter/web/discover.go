@@ -17,12 +17,12 @@ func (s *Server) explore(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		p := s.page(r, q+" · Search · kukilog", "explore")
+		p := s.page(r, q+" · Search · kukijar", "explore")
 		p.Query = q
 		s.render(w, r, http.StatusOK, templates.Search(p, q, res))
 		return
 	}
-	s.exploreList(w, r, nil, "/explore", "Explore · kukilog")
+	s.exploreList(w, r, nil, "/explore", "Explore · kukijar")
 }
 
 // topicPage serves /t/{topic}: Explore limited to one topic.
@@ -32,7 +32,7 @@ func (s *Server) topicPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.exploreList(w, r, t, "/t/"+t.Slug, t.Name+" · kukilog")
+	s.exploreList(w, r, t, "/t/"+t.Slug, t.Name+" · kukijar")
 }
 
 func (s *Server) exploreList(w http.ResponseWriter, r *http.Request, topic *discover.Topic, base, title string) {
@@ -56,7 +56,7 @@ func (s *Server) exploreList(w http.ResponseWriter, r *http.Request, topic *disc
 	p.Canonical = s.cfg.AppURL + r.URL.Path // "/" when this is the signed-out home
 	p.Description = "Follow what people learn, not everything they post."
 	if topic != nil {
-		p.Description = "People learning " + topic.Name + " in public on kukilog."
+		p.Description = "People learning " + topic.Name + " in public on kukijar."
 	}
 	s.render(w, r, http.StatusOK, templates.Explore(p, ep))
 }

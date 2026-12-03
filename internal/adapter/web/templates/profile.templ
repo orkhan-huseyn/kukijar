@@ -77,11 +77,11 @@ templ Profile(p Page, pr ProfilePage) {
 			</div>
 		}
 		if pr.Tab == "saved" {
-			<section class="stack-list saved-list" role="tabpanel" aria-label="Saved posts">
+			<section class="stack-list saved-list" role="tabpanel" aria-label="Saved kukis">
 				if len(pr.Saved) == 0 {
 					<div class="empty">
 						<strong>Nothing saved yet.</strong>
-						<p>Press Save on any post and it will wait for you here.</p>
+						<p>Press Save on any kuki and it will wait for you here.</p>
 					</div>
 				}
 				for _, c := range pr.Saved {
@@ -130,7 +130,7 @@ templ profileTracks(p Page, pr ProfilePage) {
 						</div>
 						<p class="track-latest">
 							if t.LatestHtml == "" {
-								No posts yet
+								No kukis yet
 							} else {
 								Latest: <span>{ markdown.Excerpt(t.LatestHtml, 90) }</span>
 							}

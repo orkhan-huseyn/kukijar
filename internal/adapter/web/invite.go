@@ -60,7 +60,7 @@ func (s *Server) renderInvite(w http.ResponseWriter, r *http.Request, status int
 	if u := userFrom(r.Context()); u != nil {
 		pg.CanPost = u.CanPost
 	}
-	s.render(w, r, status, templates.Invite(s.page(r, inv.Inviter.DisplayName+" invited you · kukilog", ""), pg))
+	s.render(w, r, status, templates.Invite(s.page(r, inv.Inviter.DisplayName+" invited you · kukijar", ""), pg))
 }
 
 func (s *Server) myInviteRoutes(mux *http.ServeMux) {
@@ -147,5 +147,5 @@ func (s *Server) renderInvites(w http.ResponseWriter, r *http.Request, status in
 		}
 		pg.Invites = append(pg.Invites, ir)
 	}
-	s.render(w, r, status, templates.Invites(s.page(r, "Invite someone · kukilog", "me"), pg))
+	s.render(w, r, status, templates.Invites(s.page(r, "Invite someone · kukijar", "me"), pg))
 }

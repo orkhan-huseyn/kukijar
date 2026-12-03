@@ -37,7 +37,7 @@ func (s *Server) feedPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	p := s.page(r, "Feed · kukilog", "feed")
+	p := s.page(r, "Feed · kukijar", "feed")
 	p.Content = true
 	s.render(w, r, http.StatusOK, templates.Feed(p, f))
 }
@@ -51,7 +51,7 @@ func (s *Server) followingPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, templates.Following(s.page(r, "What you follow · kukilog", ""), list))
+	s.render(w, r, http.StatusOK, templates.Following(s.page(r, "What you follow · kukijar", ""), list))
 }
 
 func feedCards(items []feed.Item) []templates.Card {

@@ -138,7 +138,7 @@ func (s *Service) prepare(in []string) (chunks, rendered []string, err error) {
 	case len(chunks) == 0:
 		return nil, nil, apperr.Invalid("chunks", "Write something first")
 	case len(chunks) > MaxChunks:
-		return nil, nil, apperr.Invalid("chunks", "A post can have up to 10 chunks")
+		return nil, nil, apperr.Invalid("chunks", "A kuki can have up to 10 chunks")
 	}
 	for _, c := range chunks {
 		if TextLength(c) > MaxChunkRunes || len(c) > maxSourceBytes {
@@ -153,7 +153,7 @@ func (s *Service) prepare(in []string) (chunks, rendered []string, err error) {
 		images += strings.Count(h, "<img ")
 	}
 	if images > MaxImages {
-		return nil, nil, apperr.Invalid("chunks", "A post can have up to 4 images")
+		return nil, nil, apperr.Invalid("chunks", "A kuki can have up to 4 images")
 	}
 	return chunks, rendered, nil
 }

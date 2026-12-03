@@ -100,11 +100,11 @@ func render(c card) ([]byte, error) {
 	avatar(img, pad, cy-av/2, av, c, pal)
 	name := face(semi, 34)
 	wm := face(extra, 44)
-	wmWidth := tracked(wm, "kukilog", -0.045*44)
+	wmWidth := tracked(wm, "kukijar", -0.045*44)
 	logoX := width - pad - wmWidth - 12 - 46
 	text(img, name, white, pad+av+20, cy+12, fit(name, c.Name, logoX-(pad+av+20)-24))
 	logo(img, logoX, cy-23, 46)
-	drawTracked(img, wm, white, width-pad-wmWidth, cy+15, "kukilog", -0.045*44)
+	drawTracked(img, wm, white, width-pad-wmWidth, cy+15, "kukijar", -0.045*44)
 
 	var buf bytes.Buffer
 	err := png.Encode(&buf, img)
@@ -243,14 +243,24 @@ func circle(size int, r float64) *image.Alpha {
 	return coverage(size, func(x, y float64) bool { return (x-c)*(x-c)+(y-c)*(y-c) <= r*r })
 }
 
-// logo draws the simplified white cookie (one bite, two chips), as on the logo canvas.
+// logo draws the simplified white kukijar jar (lid, body, cookie cut out with one bite and one chip),
+// as on the logo canvas at 64px.
 func logo(dst *image.RGBA, x, y, size int) {
 	s := float64(size) / 100
 	in := func(px, py, cx, cy, r float64) bool { return (px-cx)*(px-cx)+(py-cy)*(py-cy) <= r*r }
-	box := func(px, py, bx, by, w float64) bool { return px >= bx && px <= bx+w && py >= by && py <= by+w }
+	// rounded rectangle: inside the box, and inside the corner circle when in a corner
+	rr := func(px, py, bx, by, w, h, r float64) bool {
+		if px < bx || px > bx+w || py < by || py > by+h {
+			return false
+		}
+		cx, cy := min(max(px, bx+r), bx+w-r), min(max(py, by+r), by+h-r)
+		return in(px, py, cx, cy, r)
+	}
 	m := coverage(size, func(px, py float64) bool {
 		px, py = px/s, py/s // into the 0–100 viewBox
-		return in(px, py, 50, 52, 44) && !in(px, py, 90, 14, 17) && !box(px, py, 28, 38, 14) && !box(px, py, 54, 60, 14)
+		jar := rr(px, py, 24, 4, 52, 14, 4) || rr(px, py, 12, 22, 76, 74, 20)
+		cookie := in(px, py, 50, 60, 25) && !in(px, py, 72, 40, 11) && !rr(px, py, 37, 52, 12, 12, 3)
+		return jar && !cookie
 	})
 	draw.DrawMask(dst, image.Rect(x, y, x+size, y+size), white, image.Point{}, m, image.Point{}, draw.Over)
 }

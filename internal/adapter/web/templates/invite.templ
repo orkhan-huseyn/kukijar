@@ -23,7 +23,7 @@ templ Invite(p Page, inv InvitePage) {
 					<span class={ "avatar", "avatar-xl", "c-" + inv.InviterColor } aria-hidden="true">
 						@face(inv.InviterName, inv.InviterPhoto)
 					</span>
-					<h1 id="inv-h">{ inv.InviterName } invited you to post on kukilog</h1>
+					<h1 id="inv-h">{ inv.InviterName } invited you to post on kukijar</h1>
 				</div>
 				if inv.Note != "" {
 					<figure class="invite-note">
@@ -34,17 +34,17 @@ templ Invite(p Page, inv InvitePage) {
 				<div class="invite-perks">
 					<h2>What this invite gives you</h2>
 					<ul>
-						@perk("✍️", "Post your learnings", "Start tracks and share what you learn in short chunks.")
+						@perk("✍️", "Post your kukis", "Start tracks and share what you learn as kukis, in short chunks.")
 						@perk("🤝", firstName(inv.InviterName)+" vouches for you", "Your profile shows “Invited by "+inv.InviterName+"”. How you post reflects on both of you.")
-						@perk("🎟️", "Invite others later", "You get your own invites once readers mark your posts as Real work.")
+						@perk("🎟️", "Invite others later", "You get your own invites once readers mark your kukis as Real work.")
 					</ul>
 				</div>
 				<details class="invite-rules">
 					<summary>The house rules (3)</summary>
 					<ol>
-						<li>Every post belongs to one of your tracks.</li>
+						<li>Every kuki belongs to one of your tracks.</li>
 						<li>Show the real work: a source, a proof, code, notes or a mistake you made.</li>
-						<li>No likes, follower counts or algorithm. Reactions sort posts, they don’t shame people.</li>
+						<li>No likes, follower counts or algorithm. Reactions sort kukis, they don’t shame people.</li>
 					</ol>
 				</details>
 				<div class="invite-act">
@@ -94,7 +94,7 @@ templ Invite(p Page, inv InvitePage) {
 					<h1 id="dead-h">This invite has expired</h1>
 					<p>{ "Invites last 14 days. Ask " + inv.InviterName + " to send a new one, or keep reading without posting." }</p>
 				}
-				<a class="btn-auth btn-primary" href="/explore">Explore kukilog</a>
+				<a class="btn-auth btn-primary" href="/explore">Explore kukijar</a>
 				if p.Viewer == nil {
 					<a class="btn-auth btn-secondary" href="/login">Sign in to read and react</a>
 				}

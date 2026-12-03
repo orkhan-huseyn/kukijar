@@ -46,8 +46,8 @@ func (pg InvitesPage) leftLine() string {
 }
 
 func inviteMailto(name, link string) templ.SafeURL {
-	body := "I'd like you to post your learnings on kukilog. This link works once, for 14 days:\n\n" + link
-	return templ.SafeURL("mailto:?subject=" + url.PathEscape(name+" invited you to kukilog") + "&body=" + url.PathEscape(body))
+	body := "I'd like you to post your learnings on kukijar. This link works once, for 14 days:\n\n" + link
+	return templ.SafeURL("mailto:?subject=" + url.PathEscape(name+" invited you to kukijar") + "&body=" + url.PathEscape(body))
 }
 
 func pillClass(status string) string {
