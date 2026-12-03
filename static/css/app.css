@@ -779,6 +779,8 @@ label, legend { font-size: 14px; font-weight: 600; }
 .rule strong { font-weight: 650; color: var(--text); }
 .rule p.rule-note, .rule-note { font-size: 14px; color: var(--text-3); }
 .rule-head { display: flex; align-items: center; gap: 12px; }
+.rule-wide { grid-column: 1 / -1; }
+@media (min-width: 761px) { .rule-row { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 18px 22px; } }
 .rule-head h2 { margin: 0; font-size: 19px; font-weight: 700; }
 .rule-icon { width: 44px; height: 44px; flex: none; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 22px; }
 .rule ul { list-style: none; margin: 0; padding: 0; }
