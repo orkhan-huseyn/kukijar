@@ -21,3 +21,19 @@ func TestInviteSummary(t *testing.T) {
 		t.Errorf("used: got %q", got)
 	}
 }
+
+func TestInviteCode(t *testing.T) {
+	for in, want := range map[string]string{
+		"":               "",
+		"  ":             "",
+		"ABCDEFGH2345":   "ABCDEFGH2345",
+		" abcdefgh2345 ": "ABCDEFGH2345",
+		"https://kukijar.com/invite/ABCDEFGH2345":  "ABCDEFGH2345",
+		"kukijar.com/invite/ABCDEFGH2345/?utm=x#a": "ABCDEFGH2345",
+		"kukijar.com/@lena":                        "KUKIJAR.COM/@LENA",
+	} {
+		if got := inviteCode(in); got != want {
+			t.Errorf("inviteCode(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

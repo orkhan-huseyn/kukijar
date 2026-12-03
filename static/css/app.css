@@ -1159,3 +1159,52 @@ a.topic-chip:hover { background: var(--border); color: var(--text); }
   .topics-line > * { max-width: 100%; }
   .topics-wrap .topic-chip { height: 32px; line-height: 32px; border-radius: 8px; }
 }
+
+/* /write for someone who can't post yet */
+.ni { max-width: 720px; margin: 0 auto; padding: 8px 0 40px; display: flex; flex-direction: column; gap: 20px; }
+.ni-top { display: none; }
+.ni-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-size: 14px; font-weight: 500; color: var(--text-3); text-decoration: none; }
+.ni-head { display: flex; gap: 16px; align-items: flex-start; }
+.ni-head h1 { margin: 0 0 6px; font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -0.02em; }
+.ni-head p { margin: 0; font-size: 15px; line-height: 1.55; color: var(--text-3); max-width: 560px; }
+.ni-icon { flex: none; width: 48px; height: 48px; box-sizing: border-box; border-radius: 14px; background: var(--card); border: 1px solid var(--border); color: var(--text-2); display: flex; align-items: center; justify-content: center; }
+.ni-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 10px; }
+.ni-form label { font-size: 15px; font-weight: 600; }
+.ni-row { display: flex; gap: 8px; }
+.ni-row input { flex: 1; min-width: 0; height: 48px; box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: 12px; padding: 0 14px; font: 400 16px var(--sans); color: var(--text); background: var(--card); }
+.ni-row input[aria-invalid] { border-color: var(--error); }
+.ni-row .btn { height: 48px; padding: 0 20px; border-radius: 12px; border: 1px solid var(--ink); background: var(--card); color: var(--ink); font-size: 15px; flex: none; justify-content: center; }
+#ni-msg .hint { line-height: 1.45; }
+.ni-error { display: flex; align-items: flex-start; gap: 6px; line-height: 1.45; font-weight: 400; }
+.ni-error svg { flex: none; margin-top: 2px; }
+.ni-found { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border-radius: 12px; background: var(--bg); }
+.ni-found .avatar { font-size: 13px; font-weight: 700; flex: none; }
+.ni-found-text { flex: 1 1 220px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.45; color: var(--text-3); }
+.ni-found-text strong { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--success); }
+.ni-found .btn { justify-content: center; }
+.ni-help h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.ni-help ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
+.ni-links { display: flex; gap: 18px; flex-wrap: wrap; padding-top: 4px; font-size: 14px; font-weight: 500; }
+@media (max-width: 760px) {
+  body:has(.ni) { background: var(--card); }
+  body:has(.ni) :is(.m-header, .tabbar) { display: none; }
+  main:has(> .ni) { padding: 0 0 40px; }
+  .ni { gap: 22px; padding: 0; }
+  .ni > :not(.ni-top) { margin: 0 20px; }
+  .ni-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: sticky; top: 0; z-index: 3; background: var(--card); padding: 10px 12px; border-bottom: 1px solid var(--divider); font-size: 16px; font-weight: 600; }
+  .ni-top a { height: 44px; padding: 0 8px; display: flex; align-items: center; font-size: 15px; font-weight: 500; text-decoration: none; }
+  .ni-spacer { width: 60px; }
+  .ni-back { display: none; }
+  .ni-head { flex-direction: column; gap: 12px; }
+  .ni-head h1 { font-size: 24px; }
+  .ni-head p { color: var(--text-2); }
+  .ni-form { padding: 16px; border-radius: 14px; }
+  .ni-help { border: 0; padding: 0; border-radius: 0; }
+  .ni-row { flex-direction: column; }
+  .ni-row input { flex: none; }
+  .ni-found { padding: 14px; }
+  .ni-found .btn { width: 100%; height: 44px; }
+  .ni-links { flex-direction: column; align-items: stretch; gap: 0; }
+  .ni-explore { height: 48px; border-radius: 12px; border: 1px solid var(--ink); color: var(--ink); font-size: 15px; font-weight: 600; text-decoration: none; display: flex; align-items: center; justify-content: center; }
+  .ni-links a:not(.ni-explore) { align-self: center; min-height: 44px; display: inline-flex; align-items: center; }
+}

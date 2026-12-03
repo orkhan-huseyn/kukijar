@@ -10,6 +10,7 @@ import (
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
 )
@@ -18,12 +19,17 @@ func (s *Server) writeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /write", s.writeForm)
 	mux.HandleFunc("POST /write", s.writeSubmit)
 	mux.HandleFunc("POST /write/preview", s.writePreview)
+	mux.HandleFunc("POST /write/invite", s.writeInvite)
 	mux.HandleFunc("GET /p/{id}/edit", s.editForm)
 	mux.HandleFunc("POST /p/{id}/edit", s.editSubmit)
 }
 
 func (s *Server) writeForm(w http.ResponseWriter, r *http.Request) {
 	if !s.requireUser(w, r) {
+		return
+	}
+	if !userFrom(r.Context()).CanPost {
+		s.renderNoInvite(w, r, http.StatusOK, templates.NoInvitePage{})
 		return
 	}
 	s.renderWrite(w, r, http.StatusOK, templates.WritePage{TrackID: r.URL.Query().Get("track"), Chunks: []string{""}})
@@ -145,6 +151,60 @@ func (s *Server) renderWrite(w http.ResponseWriter, r *http.Request, status int,
 	p := s.page(r, "Post a kuki · kukijar", "")
 	p.Content = true
 	s.render(w, r, status, templates.Write(p, wp))
+}
+
+// writeInvite checks an invite link pasted by someone who can't post yet, so they can open it.
+func (s *Server) writeInvite(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	if userFrom(r.Context()).CanPost {
+		http.Redirect(w, r, "/write", http.StatusSeeOther)
+		return
+	}
+	raw := r.PostFormValue("code")
+	ni := templates.NoInvitePage{Code: raw}
+	code := inviteCode(raw)
+	if code == "" {
+		ni.Error = "Paste your invite link first."
+		s.renderNoInvite(w, r, http.StatusUnprocessableEntity, ni)
+		return
+	}
+	inv, err := s.users.Invite(r.Context(), code)
+	switch {
+	case errors.Is(err, apperr.ErrNotFound):
+		host := strings.TrimPrefix(strings.TrimPrefix(s.cfg.AppURL, "https://"), "http://")
+		ni.Error = "That doesn’t look like an invite. Invite links look like " + host + "/invite/ followed by 12 letters and numbers."
+	case err != nil:
+		s.fail(w, r, err)
+		return
+	case inv.State != users.InviteValid:
+		ni.Error = "This invite was already used or has expired. Ask the member who sent it for a new one; their unused invite comes back to them."
+	default:
+		ni.Found = &templates.FoundInvite{Code: inv.Code, InviterName: inv.Inviter.DisplayName, InviterColor: inv.Inviter.Color,
+			InviterPhoto: inv.Inviter.AvatarPath, Expires: inv.ExpiresAt.Format("2 January")}
+	}
+	status := http.StatusOK
+	if ni.Error != "" {
+		status = http.StatusUnprocessableEntity
+	}
+	s.renderNoInvite(w, r, status, ni)
+}
+
+// inviteCode takes the code out of a pasted invite link, or returns a bare code as it is.
+func inviteCode(raw string) string {
+	s := strings.TrimSpace(raw)
+	if _, after, ok := strings.Cut(s, "/invite/"); ok {
+		s = after
+	}
+	s, _, _ = strings.Cut(s, "?")
+	s, _, _ = strings.Cut(s, "#")
+	return strings.ToUpper(strings.Trim(s, "/ "))
+}
+
+func (s *Server) renderNoInvite(w http.ResponseWriter, r *http.Request, status int, ni templates.NoInvitePage) {
+	p := s.page(r, "Post a kuki · kukijar", "")
+	s.render(w, r, status, templates.NoInvite(p, ni))
 }
 
 type trackRow = tracks.ListTracksByOwnerRow

@@ -192,3 +192,83 @@ func chunkPlaceholder(i int) string {
 	}
 	return "Add more: the detail, the source, or the mistake"
 }
+
+// NoInvitePage is /write for someone signed in who can't post yet.
+type NoInvitePage struct {
+	Code  string // what they pasted, kept in the field
+	Error string
+	Found *FoundInvite
+}
+
+type FoundInvite struct {
+	Code, InviterName, InviterColor, Expires string
+	InviterPhoto                             *string
+}
+
+templ NoInvite(p Page, ni NoInvitePage) {
+	@Layout(p) {
+		<div class="ni">
+			<header class="ni-top">
+				<a href="/">Close</a>
+				<span>Post a kuki</span>
+				<span class="ni-spacer"></span>
+			</header>
+			<a class="ni-back" href="/">
+				<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"></path></svg>
+				Feed
+			</a>
+			<div class="ni-head">
+				<span class="ni-icon" aria-hidden="true">
+					<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9z"></path><path d="M2.5 9 12 3l9.5 6"></path><path d="M9 14h6"></path></svg>
+				</span>
+				<div>
+					<h1>Posting opens with an invite</h1>
+					<p>Every kukijar member was invited by someone who vouches for them. That’s how the feed stays real. Until you have an invite, you can read, follow, react and save.</p>
+				</div>
+			</div>
+			<form class="ni-card ni-form" method="post" action="/write/invite" novalidate>
+				<input type="hidden" name="csrf" value={ p.CSRF }/>
+				<label for="ni-code">Got an invite link?</label>
+				<div class="ni-row">
+					<input id="ni-code" name="code" value={ ni.Code } placeholder="Paste the link or the code" spellcheck="false" autocapitalize="none" autocomplete="off" aria-describedby="ni-msg" aria-invalid?={ ni.Error != "" }/>
+					<button class="btn" type="submit">Use invite</button>
+				</div>
+				<div id="ni-msg" role="status">
+					if ni.Error != "" {
+						<p class="form-error ni-error">
+							<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16.5v.01"></path></svg>
+							{ ni.Error }
+						</p>
+					} else if f := ni.Found; f != nil {
+						<div class="ni-found">
+							<span class={ "avatar", "avatar-solid", "c-" + f.InviterColor } aria-hidden="true">
+								@face(f.InviterName, f.InviterPhoto)
+							</span>
+							<span class="ni-found-text">
+								<strong>
+									<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+									{ "Invite from " + f.InviterName }
+								</strong>
+								<span>{ "Works until " + f.Expires + ". Accepting adds “Invited by " + f.InviterName + "” to your profile." }</span>
+							</span>
+							<a class="btn btn-primary" href={ templ.SafeURL("/invite/" + f.Code) }>Open invite</a>
+						</div>
+					} else {
+						<p class="hint">It came from the member who invited you, by email or message.</p>
+					}
+				</div>
+			</form>
+			<section class="ni-card ni-help" aria-labelledby="ni-none-h">
+				<h2 id="ni-none-h">No invite yet?</h2>
+				<ul>
+					<li>Ask a member you learn from. Members get invites to give when readers value their kukis.</li>
+					<li>Meanwhile, follow the tracks you like and react to the kukis that teach you something.</li>
+				</ul>
+				<div class="ni-links">
+					<a class="ni-explore" href="/explore">Explore tracks</a>
+					<a href="/rules">How posting works</a>
+				</div>
+			</section>
+		</div>
+	}
+}
