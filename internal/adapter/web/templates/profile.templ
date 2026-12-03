@@ -19,6 +19,9 @@ type ProfilePage struct {
 	Tab       string // own profile: "" (tracks) or "saved"
 	Saved     []Card
 	Next      string // cursor for older saved posts
+	// own profile, posting members: today's posts left out of the daily limit
+	PostsLeft, PostsLimit int
+	Probation             users.Probation // own profile on probation: progress toward leaving it
 }
 
 templ Profile(p Page, pr ProfilePage) {
@@ -46,14 +49,14 @@ templ Profile(p Page, pr ProfilePage) {
 						<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4Z"></path><path d="m13.5 6.5 4 4"></path></svg>
 						Edit profile
 					</a>
-					if pr.User.CanPost {
-						<a class="btn btn-outline" href="/invites">Invite someone</a>
-					}
 				</div>
 			} else if !pr.IsMe && len(pr.Tracks) > 0 {
 				@FollowPicker(p, pr.User.DisplayName, pr.User.ID, pr.Tracks, pr.Follow, "/@"+pr.User.Handle)
 			}
 		</section>
+		if pr.IsMe && pr.User.CanPost {
+			@standing(pr)
+		}
 		if pr.IsMe {
 			<nav class="profile-tabs" aria-label="Your profile">
 				<div class="profile-tabs-links" role="tablist">
@@ -154,6 +157,111 @@ templ profileTracks(p Page, pr ProfilePage) {
 			</div>
 		}
 	</section>
+}
+
+// standing is the "Your standing" bar on your own profile. Only you see it.
+templ standing(pr ProfilePage) {
+	<section class="standing" aria-label="Your standing. Only you see this.">
+		<span class="standing-label" title="Only you see your standing">
+			@lockIcon("13")
+			<span class="d-only">Your standing</span><span class="m-only">Only you</span>
+		</span>
+		<ul class="standing-chips">
+			<li>
+				if pr.User.Probation {
+					{{ tip := probationTip(pr.Probation) }}
+					<span class="st-chip" tabindex="0" title={ tip } aria-label={ tip }>
+						<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+						Probation
+						<span class="st-steps" aria-hidden="true">
+							for _, ok := range []bool{pr.Probation.PeopleOK(), pr.Probation.PostsOK(), !pr.Probation.Folded, pr.Probation.WeekOK()} {
+								<span class={ templ.KV("on", ok) }></span>
+							}
+						</span>
+					</span>
+				} else {
+					<span class="st-chip st-full" tabindex="0" title="Full member: your kukis show in feeds, on Explore and on topic pages." aria-label="Full member: your kukis show in feeds, on Explore and on topic pages.">
+						<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>
+						Full member
+					</span>
+				}
+			</li>
+			<li>
+				{{ level, name := trustLevel(pr.User.Trust) }}
+				{{ tip := fmt.Sprintf("Trust: %s, level %d of 3. Rises with steady posting, positive reactions and saves; falls when readers fold your kukis.", name, level) }}
+				<span class="st-chip" tabindex="0" title={ tip } aria-label={ tip }>
+					<span class="st-bars" aria-hidden="true">
+						for i := 1; i <= 3; i++ {
+							<span class={ templ.KV("on", i <= level) } style={ fmt.Sprintf("height: %dpx", 1+i*4) }></span>
+						}
+					</span>
+					{ name }
+				</span>
+			</li>
+			<li>
+				{{ postsTip := fmt.Sprintf("%d of %d %s left in the last 24 hours.", pr.PostsLeft, pr.PostsLimit, plural(pr.PostsLimit, "kuki", "kukis")) }}
+				<span class="st-chip" tabindex="0" title={ postsTip } aria-label={ postsTip }>
+					<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"></path></svg>
+					{ fmt.Sprintf("%d/%d", pr.PostsLeft, pr.PostsLimit) }
+					<span class="st-dim">today</span>
+				</span>
+			</li>
+			<li>
+				if pr.User.Probation {
+					<span class="st-chip st-locked" tabindex="0" title="Invites unlock when probation ends" aria-label="Invites unlock when probation ends">
+						@lockIcon("13")
+						Invites
+					</span>
+				} else {
+					{{ n := int(pr.User.InvitesLeft) }}
+					<a class="st-chip st-link" href="/invites" title={ fmt.Sprintf("%d %s to give. Invite someone", n, plural(n, "invite", "invites")) }>
+						<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"></circle><path d="M2 21a7 7 0 0 1 14 0"></path><path d="M19 8v6M16 11h6"></path></svg>
+						{ fmt.Sprintf("%d %s", n, plural(n, "invite", "invites")) }
+						<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
+					</a>
+				}
+			</li>
+		</ul>
+		<a class="st-help" href="/rules" aria-label="How standing works: house rules" title="How standing works: house rules">
+			<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.3"></path><path d="M12 17h.01"></path></svg>
+		</a>
+	</section>
+}
+
+templ lockIcon(size string) {
+	<svg aria-hidden="true" width={ size } height={ size } viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+}
+
+// probationTip lists the four checks for leaving probation, in the house rules' order.
+func probationTip(p users.Probation) string {
+	people := fmt.Sprintf("%d of 3 members so far", p.People)
+	if p.PeopleOK() {
+		people = "✓ 3 members valued your kukis"
+	}
+	posts := fmt.Sprintf("only %d %s so far", p.Posts, plural(p.Posts, "kuki", "kukis"))
+	if p.PostsOK() {
+		posts = "✓ across 2 kukis"
+	}
+	folded := "✓ nothing folded"
+	if p.Folded {
+		folded = "a kuki is folded"
+	}
+	week := fmt.Sprintf("%d more %s", p.DaysLeft, plural(p.DaysLeft, "day", "days"))
+	if p.WeekOK() {
+		week = "✓ a week since your first kuki"
+	}
+	return "On probation: your kukis reach only your followers. " + strings.Join([]string{people, posts, folded, week}, " · ") + "."
+}
+
+// trustLevel buckets trust (1.0 by default, up to 2) into the three levels the house rules name.
+func trustLevel(t float32) (int, string) {
+	switch {
+	case t < 0.8:
+		return 1, "Rebuilding"
+	case t < 1.5:
+		return 2, "Steady"
+	}
+	return 3, "Trusted"
 }
 
 func firstTopic(topics string) string {

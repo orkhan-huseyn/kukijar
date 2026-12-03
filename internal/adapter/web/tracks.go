@@ -65,6 +65,18 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, handle string, 
 	active := ""
 	if pr.IsMe {
 		active = "me"
+		if u.CanPost {
+			if pr.PostsLeft, pr.PostsLimit, err = s.posts.Allowance(r.Context(), auth.ActorFrom(r.Context())); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			if u.Probation {
+				if pr.Probation, err = s.users.Probation(r.Context(), u.ID); err != nil {
+					s.fail(w, r, err)
+					return
+				}
+			}
+		}
 		if saved {
 			active, pr.Tab = "saved", "saved"
 			items, next, err := s.feed.Saved(r.Context(), auth.ActorFrom(r.Context()), r.URL.Query().Get("cursor"))

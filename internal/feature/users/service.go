@@ -4,10 +4,12 @@ package users
 import (
 	"context"
 	"errors"
+	"math"
 	"math/rand/v2"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -156,4 +158,24 @@ func (s *Service) SetAvatar(ctx context.Context, actor *auth.Actor, path *string
 	}
 	err = s.q.SetAvatar(ctx, SetAvatarParams{ID: actor.UserID, AvatarPath: path})
 	return u.AvatarPath, err
+}
+
+// Probation is progress toward leaving probation, as the house rules describe it.
+type Probation struct {
+	People, Posts int  // members who valued your kukis (3 needed), and across how many kukis (2 needed)
+	Folded        bool // a kuki of yours is folded
+	DaysLeft      int  // until a week since your first kuki
+}
+
+func (p Probation) PeopleOK() bool { return p.People >= 3 }
+func (p Probation) PostsOK() bool  { return p.Posts >= 2 }
+func (p Probation) WeekOK() bool   { return p.DaysLeft <= 0 }
+
+func (s *Service) Probation(ctx context.Context, userID string) (Probation, error) {
+	r, err := s.q.ProbationProgress(ctx, userID)
+	if err != nil {
+		return Probation{}, err
+	}
+	days := int(math.Ceil(time.Until(r.FirstPost.Add(7*24*time.Hour)).Hours() / 24))
+	return Probation{People: int(r.People), Posts: int(r.Posts), Folded: r.Folded, DaysLeft: max(days, 0)}, nil
 }

@@ -53,3 +53,21 @@ UPDATE users SET display_name = $2, bio = $3, color = $4, profile_updated_at = n
 
 -- name: SetAvatar :exec
 UPDATE users SET avatar_path = $2, profile_updated_at = now() WHERE id = $1;
+
+-- name: ProbationProgress :one
+-- The four checks for leaving probation. Members who value a post: any good reaction or a save; the inviter and the author don't count.
+WITH valued AS (
+    SELECT r.user_id, r.post_id FROM reactions r JOIN posts p ON p.id = r.post_id
+    WHERE p.author_id = sqlc.arg(user_id) AND r.kind <> 'slop'
+    UNION
+    SELECT s.user_id, s.post_id FROM saves s JOIN posts p ON p.id = s.post_id
+    WHERE p.author_id = sqlc.arg(user_id)
+), counted AS (
+    SELECT v.* FROM valued v, users u
+    WHERE u.id = sqlc.arg(user_id) AND v.user_id <> u.id AND v.user_id IS DISTINCT FROM u.invited_by
+)
+SELECT
+    (SELECT count(DISTINCT user_id) FROM counted)::int AS people,
+    (SELECT count(DISTINCT post_id) FROM counted)::int AS posts,
+    EXISTS (SELECT 1 FROM posts f WHERE f.author_id = sqlc.arg(user_id) AND f.folded) AS folded,
+    COALESCE((SELECT min(m.created_at) FROM posts m WHERE m.author_id = sqlc.arg(user_id)), now())::timestamptz AS first_post; -- no posts yet: the week starts with the first

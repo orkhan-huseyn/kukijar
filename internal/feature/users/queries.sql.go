@@ -7,6 +7,7 @@ package users
 
 import (
 	"context"
+	"time"
 )
 
 const cancelInvite = `-- name: CancelInvite :execrows
@@ -279,6 +280,44 @@ func (q *Queries) LockInvite(ctx context.Context, code string) (Invite, error) {
 		&i.ForName,
 		&i.CancelledAt,
 		&i.ReturnedAt,
+	)
+	return i, err
+}
+
+const probationProgress = `-- name: ProbationProgress :one
+WITH valued AS (
+    SELECT r.user_id, r.post_id FROM reactions r JOIN posts p ON p.id = r.post_id
+    WHERE p.author_id = $1 AND r.kind <> 'slop'
+    UNION
+    SELECT s.user_id, s.post_id FROM saves s JOIN posts p ON p.id = s.post_id
+    WHERE p.author_id = $1
+), counted AS (
+    SELECT v.user_id, v.post_id FROM valued v, users u
+    WHERE u.id = $1 AND v.user_id <> u.id AND v.user_id IS DISTINCT FROM u.invited_by
+)
+SELECT
+    (SELECT count(DISTINCT user_id) FROM counted)::int AS people,
+    (SELECT count(DISTINCT post_id) FROM counted)::int AS posts,
+    EXISTS (SELECT 1 FROM posts f WHERE f.author_id = $1 AND f.folded) AS folded,
+    COALESCE((SELECT min(m.created_at) FROM posts m WHERE m.author_id = $1), now())::timestamptz AS first_post
+`
+
+type ProbationProgressRow struct {
+	People    int32
+	Posts     int32
+	Folded    bool
+	FirstPost time.Time
+}
+
+// The four checks for leaving probation. Members who value a post: any good reaction or a save; the inviter and the author don't count.
+func (q *Queries) ProbationProgress(ctx context.Context, userID string) (ProbationProgressRow, error) {
+	row := q.db.QueryRow(ctx, probationProgress, userID)
+	var i ProbationProgressRow
+	err := row.Scan(
+		&i.People,
+		&i.Posts,
+		&i.Folded,
+		&i.FirstPost,
 	)
 	return i, err
 }
