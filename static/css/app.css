@@ -761,3 +761,63 @@ label, legend { font-size: 14px; font-weight: 600; }
   .inv-aside h2 { font-size: 12px; }
   .inv-aside-text { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text); }
 }
+
+/* house rules */
+.rules { max-width: 912px; margin: 0 auto; padding: 32px 0 32px; display: flex; flex-direction: column; gap: 28px; }
+.rules-head { display: flex; flex-direction: column; gap: 10px; align-items: center; text-align: center; }
+.rules-emoji { font-size: 40px; line-height: 1; }
+.rules-head h1 { font-size: 44px; line-height: 1.08; font-weight: 700; letter-spacing: -0.035em; color: var(--ink); }
+.rules-head p { margin: 0; font-size: 18px; line-height: 1.5; color: var(--text-2); }
+.rules-three { background: var(--ink); border-radius: 18px; padding: 22px 26px; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 18px; }
+.rules-three div { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; line-height: 1.45; color: #e9e6df; }
+.rules-three div > span:first-child { font-size: 26px; line-height: 1; }
+.rules-three strong { color: #fff; font-weight: 650; }
+.rules-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 14px; }
+.rule { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px; }
+.rule p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--text-2); }
+.rule strong { font-weight: 650; color: var(--text); }
+.rule p.rule-note, .rule-note { font-size: 14px; color: var(--text-3); }
+.rule-head { display: flex; align-items: center; gap: 12px; }
+.rule-head h2 { margin: 0; font-size: 19px; font-weight: 700; }
+.rule-icon { width: 44px; height: 44px; flex: none; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+.rule ul { list-style: none; margin: 0; padding: 0; }
+.rule-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.rule-pills li { padding: 6px 10px; border-radius: 999px; background: var(--divider); font-size: 13px; font-weight: 500; }
+.rule-list { display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.45; }
+.rule-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 14px; }
+.rule-bars { display: flex; flex-direction: column; gap: 8px; }
+.rule-bars li { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.rule-bars li > span:first-child { width: 110px; flex: none; }
+.rule-bars .bar { height: 10px; width: var(--w); border-radius: 5px; background: var(--c); }
+.rule-member { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; color: var(--text-3); }
+.pill-ok { padding: 5px 10px; border-radius: 999px; background: #e6f4ea; color: #1e5e2f; font-weight: 600; }
+.rule-folded { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px dashed #c9c2b4; border-radius: 12px; background: var(--bg-header); font-size: 14px; color: var(--text-3); }
+.rule-show { font-weight: 600; color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+.rules-never { border: 1px dashed #c9c2b4; border-radius: 18px; padding: 18px 22px; display: flex; flex-wrap: wrap; gap: 10px 24px; justify-content: center; font-size: 15px; font-weight: 600; }
+
+.site-foot { border-top: 1px solid var(--border); }
+.site-foot-in { max-width: 1120px; margin: 0 auto; display: flex; align-items: center; gap: 24px; flex-wrap: wrap; padding: 28px 24px 40px; }
+.site-foot-in .brand { display: flex; align-items: center; gap: 6px; text-decoration: none; color: var(--ink); }
+.site-foot-in .wordmark { font-size: 17px; }
+.site-foot-in nav { display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px; }
+.site-foot-in nav a { color: var(--text-3); }
+.site-foot-in nav a[aria-current="page"] { color: var(--ink); font-weight: 600; }
+.site-foot-tag { margin-left: auto; font-size: 13px; color: var(--text-muted); }
+@media (max-width: 760px) {
+  .rules { padding: 16px 0 12px; gap: 16px; margin: 0 -4px; }
+  .rules-head h1 { font-size: 34px; }
+  .rules-head p { font-size: 16px; }
+  .rules-three { padding: 20px; gap: 14px; }
+  .rules-grid { gap: 12px; }
+  .rule { padding: 18px; }
+  .rule-bars li > span:first-child { width: 104px; }
+  .rule-bars .bar { width: calc(var(--w) * 0.7); }
+  body:has(.site-foot) main { padding-bottom: 12px; }
+  .site-foot { border-top: 0; }
+  .site-foot-in { flex-direction: column; align-items: flex-start; gap: 14px; padding: 8px 20px 32px; }
+  body:has(.tabbar a) .site-foot-in { padding-bottom: 110px; }
+  .site-foot-in .brand { display: none; }
+  .site-foot-in nav { gap: 18px; }
+  .site-foot-tag { margin-left: 0; }
+  .site-foot-tag::before { content: "kukijar · "; }
+}

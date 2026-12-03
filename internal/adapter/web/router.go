@@ -80,6 +80,7 @@ func NewRouter(d Deps) http.Handler {
 	s.socialRoutes(mux)
 	s.settingsRoutes(mux)
 	mux.HandleFunc("GET /og/p/{file}", s.shareCard)
+	mux.HandleFunc("GET /rules", s.rules)
 	mux.HandleFunc("GET /explore", s.explore)
 	mux.HandleFunc("GET /t/{topic}", s.topicPage)
 	mux.HandleFunc("GET /{$}", s.home)
@@ -117,6 +118,14 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, http.StatusOK, templates.Home(s.page(r, "kukijar", "feed")))
+}
+
+func (s *Server) rules(w http.ResponseWriter, r *http.Request) {
+	p := s.page(r, "House rules · kukijar", "rules")
+	p.Description = "How kukijar works: tracks, probation, reactions, folding, trust and invites."
+	p.Canonical = s.cfg.AppURL + "/rules"
+	p.Footer = true
+	s.render(w, r, http.StatusOK, templates.Rules(p))
 }
 
 func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {

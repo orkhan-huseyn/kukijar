@@ -23,6 +23,7 @@ type Page struct {
 	OGThumb     string // absolute URL of a square image (e.g. an avatar), shown as a small card
 	OGType      string // "article" for posts, else website
 	RSS         string // absolute URL of the page's track feed, if any
+	Footer      bool   // show the site footer (house rules)
 }
 
 // ogTitle drops the " · kukijar" suffix: sites show the name from og:site_name.
@@ -144,8 +145,31 @@ templ Layout(p Page) {
 		<main id="main">
 			{ children... }
 		</main>
+		if p.Footer {
+			@siteFoot(p)
+		}
 		@tabBar(p)
 	}
+}
+
+templ siteFoot(p Page) {
+	<footer class="site-foot">
+		<div class="site-foot-in">
+			<a class="brand" href="/" aria-label="kukijar home">
+				@Logo("20", "kk-foot")
+				<span class="wordmark" aria-hidden="true">kukijar</span>
+			</a>
+			<nav aria-label="Footer">
+				<a href="/explore">Explore</a>
+				<a href="/rules" aria-current={ current(p, "rules") }>House rules</a>
+				<a href="/explore">RSS feeds</a>
+				if p.Viewer == nil {
+					<a href="/login">Sign in</a>
+				}
+			</nav>
+			<span class="site-foot-tag">Follow what people learn, not everything they post.</span>
+		</div>
+	</footer>
 }
 
 // AuthLayout is the chrome-free centered page used by sign-in, welcome and invites.

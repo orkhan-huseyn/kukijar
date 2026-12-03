@@ -18,3 +18,102 @@ templ Message(p Page, heading, body string) {
 		</section>
 	}
 }
+
+// Rules is the public house rules page: how probation, reactions, folding, trust and invites work.
+templ Rules(p Page) {
+	@Layout(p) {
+		<div class="rules">
+			<header class="rules-head">
+				<span class="rules-emoji" aria-hidden="true">🍪</span>
+				<h1>House rules</h1>
+				<p>How kukijar works, in two minutes.</p>
+			</header>
+			<section class="rules-three" aria-label="The three rules">
+				<div><span aria-hidden="true">📚</span><span><strong>Every kuki goes in a track.</strong> No random posts.</span></div>
+				<div><span aria-hidden="true">🔬</span><span><strong>Show the real work.</strong> Code, a proof, a source, a mistake.</span></div>
+				<div><span aria-hidden="true">🤝</span><span><strong>React to the work,</strong> not the person.</span></div>
+			</section>
+			<div class="rules-grid">
+				<section class="rule" aria-labelledby="r-prob">
+					@ruleHead("r-prob", "🌱", "Probation", "#e8f5e9")
+					<p>Everyone new starts here, even with an invite. A small trial run.</p>
+					<ul class="rule-pills">
+						<li>👥 Only your followers see you</li>
+						<li>✍️ 1 kuki a day</li>
+						<li>🔒 No invites yet</li>
+					</ul>
+				</section>
+				<section class="rule" aria-labelledby="r-grad">
+					@ruleHead("r-grad", "🎓", "Leaving probation", "#fdf1cf")
+					<p>You’re in when all four are true:</p>
+					<ul class="rule-list">
+						<li>👥 <strong>3 different members</strong> value your kukis: any good reaction, or a save</li>
+						<li>🍪 Across <strong>at least 2</strong> of your kukis</li>
+						<li>📁 Nothing of yours is folded</li>
+						<li>📅 A week since your first kuki</li>
+					</ul>
+					<p class="rule-note">Your inviter doesn’t count. Slow and steady works too: 🐢 5 kukis over 30 days, nothing folded.</p>
+					<div class="rule-member">
+						<span class="pill-ok">✓ Full member</span>
+						<span>3 kukis a day, Explore, and 2 invites.</span>
+					</div>
+				</section>
+				<section class="rule" aria-labelledby="r-react">
+					@ruleHead("r-react", "✨", "Reactions", "#efecfb")
+					<p>No likes. Pick what the kuki is:</p>
+					<ul class="rule-kinds">
+						<li>🍪 Sweet</li><li>💡 Insightful</li><li>🔥 Dope</li><li>👀 Interesting</li><li>🧠 Learned this</li><li>🗑️ Slop</li>
+					</ul>
+					<p class="rule-note">The five good ones count the same; pick the one that fits. No counts, ever. A kuki just shows its top 3 and “Mostly insightful”.</p>
+				</section>
+				<section class="rule" aria-labelledby="r-weight">
+					@ruleHead("r-weight", "⚖️", "Reaction weight", "#e2f4f1")
+					<p>Not every reaction weighs the same. Yours counts as much as your trust.</p>
+					<ul class="rule-bars">
+						<li><span>🌧️ Rebuilding</span><span class="bar" style="--w: 50px; --c: #b9b2a4" aria-hidden="true"></span><span class="rule-note">less than 1×</span></li>
+						<li><span>🌤️ Steady</span><span class="bar" style="--w: 100px; --c: #6b665c" aria-hidden="true"></span><span class="rule-note">1×</span></li>
+						<li><span>☀️ Trusted</span><span class="bar" style="--w: 180px; --c: #16161a" aria-hidden="true"></span><span class="rule-note">up to 2×</span></li>
+					</ul>
+				</section>
+				<section class="rule" aria-labelledby="r-slop">
+					@ruleHead("r-slop", "🗑️", "Slop", "#f0ece4")
+					<p>For low-effort, filler or off-topic kukis. You must say why, in a few words.</p>
+					<p class="rule-note">🤫 Only the author and moderators see the reason, and never who sent it.</p>
+				</section>
+				<section class="rule" aria-labelledby="r-fold">
+					@ruleHead("r-fold", "📁", "Folding", "#fcebe1")
+					<p>When <strong>over half</strong> the reaction weight is Slop, from at least <strong>3 people’s worth</strong>, the kuki folds:</p>
+					<div class="rule-folded" role="img" aria-label="Example: a folded kuki shows as Folded by readers, Show">Folded by readers <span aria-hidden="true">·</span> <span class="rule-show">Show</span></div>
+					<p class="rule-note">Not deleted. The author sees the reasons and can fix it. ✏️</p>
+				</section>
+				<section class="rule" aria-labelledby="r-trust">
+					@ruleHead("r-trust", "🌡️", "Trust", "#fdf1cf")
+					<p>Your quiet reputation. Everyone starts at 🌤️ Steady.</p>
+					<ul class="rule-list">
+						<li>⬆️ Post steadily and get good reactions and saves</li>
+						<li>⬇️ Get your kukis folded</li>
+						<li>👁️ Only you can see your level</li>
+					</ul>
+				</section>
+				<section class="rule" aria-labelledby="r-inv">
+					@ruleHead("r-inv", "🎟️", "Invites", "#efecfb")
+					<p>You get <strong>2</strong> after probation, and more when readers value your work: good reactions and saves.</p>
+					<ul class="rule-list">
+						<li>⏳ Each link works once, for 14 days</li>
+						<li>🫡 You vouch for them: “Invited by you”</li>
+					</ul>
+				</section>
+			</div>
+			<section class="rules-never" aria-label="What we never do">
+				<span>🚫 No like counts</span><span>🚫 No follower counts</span><span>🚫 No algorithm</span><span>🚫 No paid reach</span>
+			</section>
+		</div>
+	}
+}
+
+templ ruleHead(id, emoji, title, tint string) {
+	<div class="rule-head">
+		<span class="rule-icon" style={ "background: " + tint } aria-hidden="true">{ emoji }</span>
+		<h2 id={ id }>{ title }</h2>
+	</div>
+}
