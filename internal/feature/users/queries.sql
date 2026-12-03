@@ -55,7 +55,8 @@ UPDATE users SET display_name = $2, bio = $3, color = $4, profile_updated_at = n
 UPDATE users SET avatar_path = $2, profile_updated_at = now() WHERE id = $1;
 
 -- name: ProbationProgress :one
--- The four checks for leaving probation. Members who value a post: any good reaction or a save; the inviter and the author don't count.
+-- The four checks for leaving probation, plus the slow route. Members who value a post: a good reaction or a save
+-- from someone established (can post, off probation, trust Steady or higher); the author and their inviter don't count.
 WITH valued AS (
     SELECT r.user_id, r.post_id FROM reactions r JOIN posts p ON p.id = r.post_id
     WHERE p.author_id = sqlc.arg(user_id) AND r.kind <> 'slop'
@@ -63,11 +64,25 @@ WITH valued AS (
     SELECT s.user_id, s.post_id FROM saves s JOIN posts p ON p.id = s.post_id
     WHERE p.author_id = sqlc.arg(user_id)
 ), counted AS (
-    SELECT v.* FROM valued v, users u
-    WHERE u.id = sqlc.arg(user_id) AND v.user_id <> u.id AND v.user_id IS DISTINCT FROM u.invited_by
+    SELECT v.* FROM valued v
+    JOIN users voucher ON voucher.id = v.user_id
+    JOIN users u ON u.id = sqlc.arg(user_id)
+    WHERE voucher.can_post AND NOT voucher.probation AND voucher.trust >= 0.8
+      AND v.user_id <> u.id AND v.user_id IS DISTINCT FROM u.invited_by
 )
 SELECT
     (SELECT count(DISTINCT user_id) FROM counted)::int AS people,
     (SELECT count(DISTINCT post_id) FROM counted)::int AS posts,
     EXISTS (SELECT 1 FROM posts f WHERE f.author_id = sqlc.arg(user_id) AND f.folded) AS folded,
-    COALESCE((SELECT min(m.created_at) FROM posts m WHERE m.author_id = sqlc.arg(user_id)), now())::timestamptz AS first_post; -- no posts yet: the week starts with the first
+    (SELECT count(*) FROM posts a WHERE a.author_id = sqlc.arg(user_id))::int AS all_posts,
+    COALESCE((SELECT min(m.created_at) FROM posts m WHERE m.author_id = sqlc.arg(user_id)), now())::timestamptz AS first_post; -- no posts yet: the clocks start with the first
+
+-- name: LockProbation :one
+SELECT probation FROM users WHERE id = $1 AND can_post FOR UPDATE;
+
+-- name: EndProbation :execrows
+UPDATE users SET probation = false, probation_ended_at = now(), invites_left = invites_left + 2
+WHERE id = $1 AND can_post AND probation;
+
+-- name: OnProbation :many
+SELECT id FROM users WHERE can_post AND probation;

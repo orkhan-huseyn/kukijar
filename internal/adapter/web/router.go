@@ -67,7 +67,11 @@ func NewRouter(d Deps) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", staticHandler()))
-	cron.Register(mux, d.Cfg.CronSecret)
+	var prober cron.Prober
+	if d.Users != nil { // a nil *users.Service in the interface would not be nil
+		prober = d.Users
+	}
+	cron.Register(mux, d.Cfg.CronSecret, prober)
 	s.authRoutes(mux)
 	s.onboardingRoutes(mux)
 	s.inviteRoutes(mux)

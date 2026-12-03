@@ -165,17 +165,74 @@ type Probation struct {
 	People, Posts int  // members who valued your kukis (3 needed), and across how many kukis (2 needed)
 	Folded        bool // a kuki of yours is folded
 	DaysLeft      int  // until a week since your first kuki
+	SlowPosts     int  // slow route: kukis posted so far (5 needed)
+	SlowDaysLeft  int  // slow route: until 30 days since your first kuki
 }
 
 func (p Probation) PeopleOK() bool { return p.People >= 3 }
 func (p Probation) PostsOK() bool  { return p.Posts >= 2 }
 func (p Probation) WeekOK() bool   { return p.DaysLeft <= 0 }
 
+// Passed: all four checks, or the slow route (5 kukis over 30 days, nothing folded).
+func (p Probation) Passed() bool {
+	if p.Folded {
+		return false
+	}
+	return (p.PeopleOK() && p.PostsOK() && p.WeekOK()) || (p.SlowPosts >= 5 && p.SlowDaysLeft <= 0)
+}
+
 func (s *Service) Probation(ctx context.Context, userID string) (Probation, error) {
-	r, err := s.q.ProbationProgress(ctx, userID)
+	return probation(ctx, s.q, userID)
+}
+
+func probation(ctx context.Context, q *Queries, userID string) (Probation, error) {
+	r, err := q.ProbationProgress(ctx, userID)
 	if err != nil {
 		return Probation{}, err
 	}
-	days := int(math.Ceil(time.Until(r.FirstPost.Add(7*24*time.Hour)).Hours() / 24))
-	return Probation{People: int(r.People), Posts: int(r.Posts), Folded: r.Folded, DaysLeft: max(days, 0)}, nil
+	daysUntil := func(d int) int {
+		return max(int(math.Ceil(time.Until(r.FirstPost.Add(time.Duration(d)*24*time.Hour)).Hours()/24)), 0)
+	}
+	return Probation{People: int(r.People), Posts: int(r.Posts), Folded: r.Folded, DaysLeft: daysUntil(7),
+		SlowPosts: int(r.AllPosts), SlowDaysLeft: daysUntil(30)}, nil
+}
+
+// MaybeEndProbation ends userID's probation if they pass, inside the caller's transaction (the one that added
+// the reaction, save, kuki or unfold). Idempotent; it never puts anyone back on probation.
+func (s *Service) MaybeEndProbation(ctx context.Context, tx pgx.Tx, userID string) (ended bool, err error) {
+	q := s.q.WithTx(tx)
+	on, err := q.LockProbation(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !on) { // readers and full members: nothing to do
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	p, err := probation(ctx, q, userID)
+	if err != nil || !p.Passed() {
+		return false, err
+	}
+	// TODO(notifications): send probation_ended here once notifications exist.
+	n, err := q.EndProbation(ctx, userID)
+	return n == 1, err
+}
+
+// EndProbations is the daily sweep for the time-based checks: everyone still on probation, one transaction each.
+func (s *Service) EndProbations(ctx context.Context) (ended int, err error) {
+	ids, err := s.q.OnProbation(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for _, id := range ids {
+		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			ok, err := s.MaybeEndProbation(ctx, tx, id)
+			if ok {
+				ended++
+			}
+			return err
+		})
+		if err != nil {
+			return ended, err
+		}
+	}
+	return ended, nil
 }

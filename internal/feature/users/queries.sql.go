@@ -65,7 +65,7 @@ func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (Inv
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (id, handle, display_name, color)
 VALUES ($1, $2, $3, $4)
-RETURNING id, handle, display_name, bio, color, invited_by, trust, can_post, probation, invites_left, is_moderator, created_at, avatar_path, profile_updated_at
+RETURNING id, handle, display_name, bio, color, invited_by, trust, can_post, probation, invites_left, is_moderator, created_at, avatar_path, profile_updated_at, probation_ended_at
 `
 
 type CreateUserParams struct {
@@ -98,12 +98,26 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.CreatedAt,
 		&i.AvatarPath,
 		&i.ProfileUpdatedAt,
+		&i.ProbationEndedAt,
 	)
 	return i, err
 }
 
+const endProbation = `-- name: EndProbation :execrows
+UPDATE users SET probation = false, probation_ended_at = now(), invites_left = invites_left + 2
+WHERE id = $1 AND can_post AND probation
+`
+
+func (q *Queries) EndProbation(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, endProbation, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getInvite = `-- name: GetInvite :one
-SELECT invites.code, invites.created_by, invites.note, invites.used_by, invites.created_at, invites.expires_at, invites.used_at, invites.for_name, invites.cancelled_at, invites.returned_at, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at
+SELECT invites.code, invites.created_by, invites.note, invites.used_by, invites.created_at, invites.expires_at, invites.used_at, invites.for_name, invites.cancelled_at, invites.returned_at, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at
 FROM invites JOIN users ON users.id = invites.created_by
 WHERE invites.code = $1
 `
@@ -141,12 +155,13 @@ func (q *Queries) GetInvite(ctx context.Context, code string) (GetInviteRow, err
 		&i.User.CreatedAt,
 		&i.User.AvatarPath,
 		&i.User.ProfileUpdatedAt,
+		&i.User.ProbationEndedAt,
 	)
 	return i, err
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, handle, display_name, bio, color, invited_by, trust, can_post, probation, invites_left, is_moderator, created_at, avatar_path, profile_updated_at FROM users WHERE id = $1
+SELECT id, handle, display_name, bio, color, invited_by, trust, can_post, probation, invites_left, is_moderator, created_at, avatar_path, profile_updated_at, probation_ended_at FROM users WHERE id = $1
 `
 
 func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
@@ -167,12 +182,13 @@ func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
 		&i.CreatedAt,
 		&i.AvatarPath,
 		&i.ProfileUpdatedAt,
+		&i.ProbationEndedAt,
 	)
 	return i, err
 }
 
 const getUserByHandle = `-- name: GetUserByHandle :one
-SELECT id, handle, display_name, bio, color, invited_by, trust, can_post, probation, invites_left, is_moderator, created_at, avatar_path, profile_updated_at FROM users WHERE handle = $1
+SELECT id, handle, display_name, bio, color, invited_by, trust, can_post, probation, invites_left, is_moderator, created_at, avatar_path, profile_updated_at, probation_ended_at FROM users WHERE handle = $1
 `
 
 func (q *Queries) GetUserByHandle(ctx context.Context, handle string) (User, error) {
@@ -193,6 +209,7 @@ func (q *Queries) GetUserByHandle(ctx context.Context, handle string) (User, err
 		&i.CreatedAt,
 		&i.AvatarPath,
 		&i.ProfileUpdatedAt,
+		&i.ProbationEndedAt,
 	)
 	return i, err
 }
@@ -284,6 +301,43 @@ func (q *Queries) LockInvite(ctx context.Context, code string) (Invite, error) {
 	return i, err
 }
 
+const lockProbation = `-- name: LockProbation :one
+
+SELECT probation FROM users WHERE id = $1 AND can_post FOR UPDATE
+`
+
+// no posts yet: the clocks start with the first
+func (q *Queries) LockProbation(ctx context.Context, id string) (bool, error) {
+	row := q.db.QueryRow(ctx, lockProbation, id)
+	var probation bool
+	err := row.Scan(&probation)
+	return probation, err
+}
+
+const onProbation = `-- name: OnProbation :many
+SELECT id FROM users WHERE can_post AND probation
+`
+
+func (q *Queries) OnProbation(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, onProbation)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const probationProgress = `-- name: ProbationProgress :one
 WITH valued AS (
     SELECT r.user_id, r.post_id FROM reactions r JOIN posts p ON p.id = r.post_id
@@ -292,13 +346,17 @@ WITH valued AS (
     SELECT s.user_id, s.post_id FROM saves s JOIN posts p ON p.id = s.post_id
     WHERE p.author_id = $1
 ), counted AS (
-    SELECT v.user_id, v.post_id FROM valued v, users u
-    WHERE u.id = $1 AND v.user_id <> u.id AND v.user_id IS DISTINCT FROM u.invited_by
+    SELECT v.user_id, v.post_id FROM valued v
+    JOIN users voucher ON voucher.id = v.user_id
+    JOIN users u ON u.id = $1
+    WHERE voucher.can_post AND NOT voucher.probation AND voucher.trust >= 0.8
+      AND v.user_id <> u.id AND v.user_id IS DISTINCT FROM u.invited_by
 )
 SELECT
     (SELECT count(DISTINCT user_id) FROM counted)::int AS people,
     (SELECT count(DISTINCT post_id) FROM counted)::int AS posts,
     EXISTS (SELECT 1 FROM posts f WHERE f.author_id = $1 AND f.folded) AS folded,
+    (SELECT count(*) FROM posts a WHERE a.author_id = $1)::int AS all_posts,
     COALESCE((SELECT min(m.created_at) FROM posts m WHERE m.author_id = $1), now())::timestamptz AS first_post
 `
 
@@ -306,10 +364,12 @@ type ProbationProgressRow struct {
 	People    int32
 	Posts     int32
 	Folded    bool
+	AllPosts  int32
 	FirstPost time.Time
 }
 
-// The four checks for leaving probation. Members who value a post: any good reaction or a save; the inviter and the author don't count.
+// The four checks for leaving probation, plus the slow route. Members who value a post: a good reaction or a save
+// from someone established (can post, off probation, trust Steady or higher); the author and their inviter don't count.
 func (q *Queries) ProbationProgress(ctx context.Context, userID string) (ProbationProgressRow, error) {
 	row := q.db.QueryRow(ctx, probationProgress, userID)
 	var i ProbationProgressRow
@@ -317,6 +377,7 @@ func (q *Queries) ProbationProgress(ctx context.Context, userID string) (Probati
 		&i.People,
 		&i.Posts,
 		&i.Folded,
+		&i.AllPosts,
 		&i.FirstPost,
 	)
 	return i, err
@@ -377,7 +438,7 @@ func (q *Queries) SpendInvite(ctx context.Context, id string) (int64, error) {
 }
 
 const updateProfile = `-- name: UpdateProfile :one
-UPDATE users SET display_name = $2, bio = $3, color = $4, profile_updated_at = now() WHERE id = $1 RETURNING id, handle, display_name, bio, color, invited_by, trust, can_post, probation, invites_left, is_moderator, created_at, avatar_path, profile_updated_at
+UPDATE users SET display_name = $2, bio = $3, color = $4, profile_updated_at = now() WHERE id = $1 RETURNING id, handle, display_name, bio, color, invited_by, trust, can_post, probation, invites_left, is_moderator, created_at, avatar_path, profile_updated_at, probation_ended_at
 `
 
 type UpdateProfileParams struct {
@@ -410,6 +471,7 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (U
 		&i.CreatedAt,
 		&i.AvatarPath,
 		&i.ProfileUpdatedAt,
+		&i.ProbationEndedAt,
 	)
 	return i, err
 }

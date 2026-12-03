@@ -3,16 +3,25 @@ package saves
 
 import (
 	"context"
+	"errors"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
 )
 
-type Service struct{ q *Queries }
+type Service struct {
+	pool  *pgxpool.Pool
+	q     *Queries
+	users *users.Service
+}
 
-func NewService(pool *pgxpool.Pool) *Service { return &Service{q: New(pool)} }
+func NewService(pool *pgxpool.Pool, u *users.Service) *Service {
+	return &Service{pool: pool, q: New(pool), users: u}
+}
 
 // Set saves or unsaves a post for the actor.
 func (s *Service) Set(ctx context.Context, actor *auth.Actor, postID string, on bool) error {
@@ -22,14 +31,20 @@ func (s *Service) Set(ctx context.Context, actor *auth.Actor, postID string, on 
 	if !on {
 		return s.q.Unsave(ctx, UnsaveParams{UserID: actor.UserID, PostID: postID})
 	}
-	ok, err := s.q.PostExists(ctx, postID)
-	if err != nil {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		author, err := q.PostAuthor(ctx, postID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apperr.ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		if err := q.Save(ctx, SaveParams{UserID: actor.UserID, PostID: postID}); err != nil {
+			return err
+		}
+		_, err = s.users.MaybeEndProbation(ctx, tx, author) // a save counts like a good reaction
 		return err
-	}
-	if !ok {
-		return apperr.ErrNotFound
-	}
-	return s.q.Save(ctx, SaveParams{UserID: actor.UserID, PostID: postID})
+	})
 }
 
 // Among reports which of the posts the actor has saved.

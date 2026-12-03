@@ -11,7 +11,7 @@ import (
 )
 
 const feed = `-- name: Feed :many
-SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, t.title AS track_title, t.slug AS track_slug, c.body_html
+SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, t.title AS track_title, t.slug AS track_slug, c.body_html
 FROM posts
 JOIN users ON users.id = posts.author_id
 JOIN tracks t ON t.id = posts.track_id
@@ -77,6 +77,7 @@ func (q *Queries) Feed(ctx context.Context, arg FeedParams) ([]FeedRow, error) {
 			&i.User.CreatedAt,
 			&i.User.AvatarPath,
 			&i.User.ProfileUpdatedAt,
+			&i.User.ProbationEndedAt,
 			&i.TrackTitle,
 			&i.TrackSlug,
 			&i.BodyHtml,
@@ -92,7 +93,7 @@ func (q *Queries) Feed(ctx context.Context, arg FeedParams) ([]FeedRow, error) {
 }
 
 const public = `-- name: Public :many
-SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, t.title AS track_title, t.slug AS track_slug, c.body_html
+SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, t.title AS track_title, t.slug AS track_slug, c.body_html
 FROM posts
 JOIN users ON users.id = posts.author_id
 JOIN tracks t ON t.id = posts.track_id
@@ -158,6 +159,7 @@ func (q *Queries) Public(ctx context.Context, arg PublicParams) ([]PublicRow, er
 			&i.User.CreatedAt,
 			&i.User.AvatarPath,
 			&i.User.ProfileUpdatedAt,
+			&i.User.ProbationEndedAt,
 			&i.TrackTitle,
 			&i.TrackSlug,
 			&i.BodyHtml,
@@ -173,7 +175,7 @@ func (q *Queries) Public(ctx context.Context, arg PublicParams) ([]PublicRow, er
 }
 
 const saved = `-- name: Saved :many
-SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, t.title AS track_title, t.slug AS track_slug, c.body_html, s.created_at AS saved_at
+SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, t.title AS track_title, t.slug AS track_slug, c.body_html, s.created_at AS saved_at
 FROM saves s
 JOIN posts ON posts.id = s.post_id
 JOIN users ON users.id = posts.author_id
@@ -237,6 +239,7 @@ func (q *Queries) Saved(ctx context.Context, arg SavedParams) ([]SavedRow, error
 			&i.User.CreatedAt,
 			&i.User.AvatarPath,
 			&i.User.ProfileUpdatedAt,
+			&i.User.ProbationEndedAt,
 			&i.TrackTitle,
 			&i.TrackSlug,
 			&i.BodyHtml,

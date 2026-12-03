@@ -122,7 +122,8 @@ func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput)
 				return err
 			}
 		}
-		return nil
+		_, err = s.users.MaybeEndProbation(ctx, tx, actor.UserID) // the slow route counts kukis
+		return err
 	})
 	return id, err
 }

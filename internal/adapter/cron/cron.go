@@ -2,19 +2,35 @@
 package cron
 
 import (
+	"context"
 	"crypto/subtle"
 	"log/slog"
 	"net/http"
 )
 
-func Register(mux *http.ServeMux, secret string) {
+// Prober ends probation for people who now pass its time-based checks.
+type Prober interface {
+	EndProbations(ctx context.Context) (int, error)
+}
+
+// Register adds the daily endpoint. users may be nil when there is no database.
+func Register(mux *http.ServeMux, secret string, users Prober) {
 	mux.HandleFunc("POST /internal/cron/daily", func(w http.ResponseWriter, r *http.Request) {
 		got := r.Header.Get("X-Cron-Secret")
 		if secret == "" || subtle.ConstantTimeCompare([]byte(got), []byte(secret)) != 1 {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
-		// Daily jobs (trust update, invite grants) are added with their features.
+		// Trust update and invite grants are added with their features.
+		if users != nil {
+			n, err := users.EndProbations(r.Context())
+			if err != nil {
+				slog.Error("cron: end probations", "err", err, "ended", n)
+				http.Error(w, "probation sweep failed", http.StatusInternalServerError)
+				return
+			}
+			slog.Info("cron: probations ended", "ended", n)
+		}
 		slog.Info("cron daily ran")
 		w.WriteHeader(http.StatusNoContent)
 	})

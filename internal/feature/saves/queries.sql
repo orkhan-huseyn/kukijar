@@ -7,5 +7,5 @@ DELETE FROM saves WHERE user_id = $1 AND post_id = $2;
 -- name: SavedAmong :many
 SELECT post_id FROM saves WHERE user_id = $1 AND post_id = ANY(sqlc.arg(post_ids)::text[]);
 
--- name: PostExists :one
-SELECT EXISTS (SELECT 1 FROM posts WHERE id = $1);
+-- name: PostAuthor :one
+SELECT author_id FROM posts WHERE id = $1;

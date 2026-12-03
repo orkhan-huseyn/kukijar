@@ -36,4 +36,5 @@ type User struct {
 	CreatedAt        time.Time
 	AvatarPath       *string
 	ProfileUpdatedAt time.Time
+	ProbationEndedAt *time.Time
 }

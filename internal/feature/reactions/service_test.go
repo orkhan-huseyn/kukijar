@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/orkhan-huseyn/kukilog/internal/feature/saves"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/db/dbtest"
@@ -24,7 +26,7 @@ func TestSummarize(t *testing.T) {
 func TestReactAndFold(t *testing.T) {
 	pool := dbtest.Pool(t)
 	ctx := context.Background()
-	s := NewService(pool)
+	s := NewService(pool, users.NewService(pool))
 	users := make([]*auth.Actor, 5)
 	for i := range users {
 		users[i] = &auth.Actor{UserID: fmt.Sprintf("00000000-0000-0000-0000-00000000000%d", i)}
@@ -89,5 +91,36 @@ func TestReactAndFold(t *testing.T) {
 	}
 	if !folded() {
 		t.Fatal("slop 2 of 3 after removal should fold again")
+	}
+}
+
+// Reactions and saves end the author's probation in the same transaction, once every check passes.
+func TestReactEndsProbation(t *testing.T) {
+	pool := dbtest.Pool(t)
+	ctx := context.Background()
+	us := users.NewService(pool)
+	s, sv := NewService(pool, us), saves.NewService(pool, us)
+	id := func(n int) string { return fmt.Sprintf("00000000-0000-0000-0000-00000000000%d", n) }
+	for n := 1; n <= 4; n++ {
+		pool.Exec(ctx, `INSERT INTO users (id, handle, display_name, color, can_post, probation) VALUES ($1, $2, 'U', 'blue', true, $3)`,
+			id(n), fmt.Sprintf("user%d", n), n == 1)
+	}
+	pool.Exec(ctx, `INSERT INTO tracks (id, owner_id, slug, title) VALUES ('t1', $1, 't', 'T')`, id(1))
+	pool.Exec(ctx, `INSERT INTO posts (id, author_id, track_id, created_at) VALUES ('p1', $1, 't1', now() - interval '8 days'), ('p2', $1, 't1', now())`, id(1))
+	onProbation := func() (p bool) {
+		pool.QueryRow(ctx, `SELECT probation FROM users WHERE id = $1`, id(1)).Scan(&p)
+		return p
+	}
+
+	s.React(ctx, &auth.Actor{UserID: id(2)}, "p1", "sweet", "")
+	s.React(ctx, &auth.Actor{UserID: id(3)}, "p2", "learned", "")
+	if !onProbation() {
+		t.Fatal("ended with two members")
+	}
+	if err := sv.Set(ctx, &auth.Actor{UserID: id(4)}, "p1", true); err != nil {
+		t.Fatal(err)
+	}
+	if onProbation() {
+		t.Fatal("the third member's save should end probation")
 	}
 }

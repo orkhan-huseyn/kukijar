@@ -9,15 +9,15 @@ import (
 	"context"
 )
 
-const postExists = `-- name: PostExists :one
-SELECT EXISTS (SELECT 1 FROM posts WHERE id = $1)
+const postAuthor = `-- name: PostAuthor :one
+SELECT author_id FROM posts WHERE id = $1
 `
 
-func (q *Queries) PostExists(ctx context.Context, id string) (bool, error) {
-	row := q.db.QueryRow(ctx, postExists, id)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+func (q *Queries) PostAuthor(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, postAuthor, id)
+	var author_id string
+	err := row.Scan(&author_id)
+	return author_id, err
 }
 
 const save = `-- name: Save :exec

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/db/dbtest"
@@ -13,7 +14,7 @@ import (
 func TestSaves(t *testing.T) {
 	pool := dbtest.Pool(t)
 	ctx := context.Background()
-	s := NewService(pool)
+	s := NewService(pool, users.NewService(pool))
 	a := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
 	pool.Exec(ctx, `INSERT INTO users (id, handle, display_name, color) VALUES ($1, 'aaa', 'A', 'blue')`, a.UserID)
 	pool.Exec(ctx, `INSERT INTO tracks (id, owner_id, slug, title) VALUES ('t1', $1, 't', 'T')`, a.UserID)

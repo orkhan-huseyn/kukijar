@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
 )
@@ -46,11 +47,14 @@ const (
 )
 
 type Service struct {
-	pool *pgxpool.Pool
-	q    *Queries
+	pool  *pgxpool.Pool
+	q     *Queries
+	users *users.Service
 }
 
-func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool, q: New(pool)} }
+func NewService(pool *pgxpool.Pool, u *users.Service) *Service {
+	return &Service{pool: pool, q: New(pool), users: u}
+}
 
 // React sets the actor's reaction. Slop needs a reason, which only the author and moderators see.
 func (s *Service) React(ctx context.Context, actor *auth.Actor, postID, kind, reason string) error {
@@ -88,7 +92,11 @@ func (s *Service) React(ctx context.Context, actor *auth.Actor, postID, kind, re
 		if err := q.Upsert(ctx, UpsertParams{UserID: actor.UserID, PostID: postID, Kind: kind, SlopReason: slopReason, Weight: trust}); err != nil {
 			return err
 		}
-		return refold(ctx, q, postID)
+		if err := refold(ctx, q, postID); err != nil {
+			return err
+		}
+		_, err = s.users.MaybeEndProbation(ctx, tx, author)
+		return err
 	})
 }
 
@@ -102,7 +110,18 @@ func (s *Service) Remove(ctx context.Context, actor *auth.Actor, postID string) 
 		if err := q.Delete(ctx, DeleteParams{UserID: actor.UserID, PostID: postID}); err != nil {
 			return err
 		}
-		return refold(ctx, q, postID)
+		if err := refold(ctx, q, postID); err != nil {
+			return err
+		}
+		// taking back a Slop can unfold the kuki, which can end its author's probation
+		author, err := q.PostAuthor(ctx, postID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		_, err = s.users.MaybeEndProbation(ctx, tx, author)
+		return err
 	})
 }
 

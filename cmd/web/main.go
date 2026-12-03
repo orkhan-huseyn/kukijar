@@ -70,8 +70,8 @@ func run() error {
 		deps.Media = media.NewService(pool, store, deps.Users)
 		deps.Follows = follows.NewService(pool)
 		deps.Feed = feed.NewService(pool)
-		deps.Reactions = reactions.NewService(pool)
-		deps.Saves = saves.NewService(pool)
+		deps.Reactions = reactions.NewService(pool, deps.Users)
+		deps.Saves = saves.NewService(pool, deps.Users)
 		deps.Discover = discover.NewService(pool)
 		deps.Sharecard = sharecard.NewService(pool, store)
 	}
