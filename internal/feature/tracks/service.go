@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/oklog/ulid/v2"
 
+	"github.com/orkhan-huseyn/kukilog/internal/feature/notifications"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
@@ -74,8 +75,14 @@ func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput)
 		if err != nil {
 			return err
 		}
-		if err := q.PromptFollowers(ctx, PromptFollowersParams{TrackID: tr.ID, OwnerID: actor.UserID}); err != nil {
+		prompted, err := q.PromptFollowers(ctx, PromptFollowersParams{TrackID: tr.ID, OwnerID: actor.UserID})
+		if err != nil {
 			return err
+		}
+		for _, f := range prompted {
+			if err := notifications.Notify(ctx, tx, notifications.Event{Kind: notifications.NewTrack, Recipient: f, Actor: actor.UserID, TrackID: tr.ID}); err != nil {
+				return err
+			}
 		}
 		for _, t := range topics {
 			id, err := q.UpsertTopic(ctx, UpsertTopicParams{Slug: Slugify(t), Name: t})

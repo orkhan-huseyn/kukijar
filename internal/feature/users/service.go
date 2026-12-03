@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/orkhan-huseyn/kukilog/internal/feature/notifications"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
 )
@@ -211,9 +212,11 @@ func (s *Service) MaybeEndProbation(ctx context.Context, tx pgx.Tx, userID strin
 	if err != nil || !p.Passed() {
 		return false, err
 	}
-	// TODO(notifications): send probation_ended here once notifications exist.
 	n, err := q.EndProbation(ctx, userID)
-	return n == 1, err
+	if err != nil || n != 1 {
+		return false, err
+	}
+	return true, notifications.Notify(ctx, tx, notifications.Event{Kind: notifications.ProbationEnded, Recipient: userID})
 }
 
 // EndProbations is the daily sweep for the time-based checks: everyone still on probation, one transaction each.

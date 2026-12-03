@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/oklog/ulid/v2"
 
+	"github.com/orkhan-huseyn/kukilog/internal/feature/notifications"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
 )
@@ -61,11 +62,27 @@ func (s *Service) Set(ctx context.Context, actor *auth.Actor, authorID string, s
 		if err != nil {
 			return err
 		}
+		prev, err := q.ListFollowsOfAuthor(ctx, ListFollowsOfAuthorParams{FollowerID: actor.UserID, AuthorID: authorID})
+		if err != nil {
+			return err
+		}
+		hadAll := slices.Contains(prev, nil)
+		had := func(t string) bool {
+			return hadAll || slices.ContainsFunc(prev, func(p *string) bool { return p != nil && *p == t })
+		}
+		// Only new follows notify; unfollowing or narrowing never does.
+		notify := func(e notifications.Event) error {
+			e.Kind, e.Recipient, e.Actor = notifications.Follow, authorID, actor.UserID
+			return notifications.Notify(ctx, tx, e)
+		}
 		if err := q.DeleteFollowsOfAuthor(ctx, DeleteFollowsOfAuthorParams{FollowerID: actor.UserID, AuthorID: authorID}); err != nil {
 			return err
 		}
 		if st.All {
-			return q.InsertFollow(ctx, InsertFollowParams{ID: ulid.Make().String(), FollowerID: actor.UserID, AuthorID: authorID})
+			if err := q.InsertFollow(ctx, InsertFollowParams{ID: ulid.Make().String(), FollowerID: actor.UserID, AuthorID: authorID}); err != nil || hadAll {
+				return err
+			}
+			return notify(notifications.Event{All: true})
 		}
 		for _, t := range st.Tracks {
 			if !slices.Contains(owned, t) {
@@ -76,6 +93,11 @@ func (s *Service) Set(ctx context.Context, actor *auth.Actor, authorID string, s
 			}
 			if err := q.DismissPrompt(ctx, DismissPromptParams{FollowerID: actor.UserID, TrackID: t}); err != nil {
 				return err
+			}
+			if !had(t) {
+				if err := notify(notifications.Event{TrackID: t}); err != nil {
+					return err
+				}
 			}
 		}
 		return nil

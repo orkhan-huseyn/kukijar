@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"log/slog"
 	"net/http"
+	"time"
 )
 
 // Prober ends probation for people who now pass its time-based checks.
@@ -13,8 +14,13 @@ type Prober interface {
 	EndProbations(ctx context.Context) (int, error)
 }
 
-// Register adds the daily endpoint. users may be nil when there is no database.
-func Register(mux *http.ServeMux, secret string, users Prober) {
+// Pruner deletes old notifications.
+type Pruner interface {
+	Prune(ctx context.Context, olderThan time.Duration) (int64, error)
+}
+
+// Register adds the daily endpoint. users and notes may be nil when there is no database.
+func Register(mux *http.ServeMux, secret string, users Prober, notes Pruner) {
 	mux.HandleFunc("POST /internal/cron/daily", func(w http.ResponseWriter, r *http.Request) {
 		got := r.Header.Get("X-Cron-Secret")
 		if secret == "" || subtle.ConstantTimeCompare([]byte(got), []byte(secret)) != 1 {
@@ -30,6 +36,15 @@ func Register(mux *http.ServeMux, secret string, users Prober) {
 				return
 			}
 			slog.Info("cron: probations ended", "ended", n)
+		}
+		if notes != nil {
+			n, err := notes.Prune(r.Context(), 90*24*time.Hour)
+			if err != nil {
+				slog.Error("cron: prune notifications", "err", err)
+				http.Error(w, "notification cleanup failed", http.StatusInternalServerError)
+				return
+			}
+			slog.Info("cron: notifications pruned", "deleted", n)
 		}
 		slog.Info("cron daily ran")
 		w.WriteHeader(http.StatusNoContent)

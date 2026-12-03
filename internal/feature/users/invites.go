@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/orkhan-huseyn/kukilog/internal/feature/notifications"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
 )
@@ -116,7 +117,10 @@ func (s *Service) AcceptInvite(ctx context.Context, actor *auth.Actor, code stri
 		if err := q.UseInvite(ctx, UseInviteParams{Code: code, UsedBy: &u.ID}); err != nil {
 			return err
 		}
-		return q.SetCanPost(ctx, SetCanPostParams{ID: u.ID, InvitedBy: &inv.CreatedBy})
+		if err := q.SetCanPost(ctx, SetCanPostParams{ID: u.ID, InvitedBy: &inv.CreatedBy}); err != nil {
+			return err
+		}
+		return notifications.Notify(ctx, tx, notifications.Event{Kind: notifications.InviteAccepted, Recipient: inv.CreatedBy, Actor: u.ID})
 	})
 }
 

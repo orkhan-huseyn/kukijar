@@ -1,0 +1,328 @@
+package templates
+
+import (
+	"strings"
+
+	"github.com/orkhan-huseyn/kukilog/internal/feature/notifications"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/reactions"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/markdown"
+)
+
+type NotificationsPage struct {
+	List      notifications.Page
+	Summaries map[string]reactions.Summary
+	Older     bool // a "Show older" page: everything is earlier
+	Sheet     bool // phone: reopen the settings sheet after a switch
+}
+
+func (n NotificationsPage) split() (fresh, earlier []notifications.Item) {
+	for _, it := range n.List.Items {
+		if it.New && !n.Older {
+			fresh = append(fresh, it)
+		} else {
+			earlier = append(earlier, it)
+		}
+	}
+	return
+}
+
+// namePart is one name in "A, B and others": names, never numbers.
+type namePart struct{ Name, After string }
+
+func names(it notifications.Item) []namePart {
+	var out []namePart
+	for i, a := range it.Actors {
+		out = append(out, namePart{Name: a.Name})
+		if i == 0 && len(it.Actors) == 2 {
+			if it.HasMore {
+				out[i].After = ", "
+			} else {
+				out[i].After = " and "
+			}
+		}
+	}
+	if it.HasMore && len(out) > 0 {
+		out[len(out)-1].After = " and others"
+	}
+	return out
+}
+
+func postTitle(it notifications.Item) string { return markdown.Excerpt(it.PostHTML, 40) }
+
+func firstHandle(it notifications.Item) string {
+	if len(it.Actors) == 0 {
+		return ""
+	}
+	return it.Actors[0].Handle
+}
+
+func trackURL2(t *notifications.Track) string { return "/@" + t.Handle + "/" + t.Slug }
+
+type pref struct {
+	Key, Label, Help string
+	On               bool
+}
+
+func prefs(p notifications.Prefs) []pref {
+	return []pref{
+		{"reactions", "Reactions to my kukis", "One line per kuki, grouped. No numbers.", p.Reactions},
+		{"follows", "New followers", "When someone follows one of your tracks or all of them.", p.Follows},
+		{"tracks", "New tracks from people I follow", "Only for people whose tracks you picked one by one.", p.NewTracks},
+	}
+}
+
+templ Notifications(p Page, n NotificationsPage) {
+	@Layout(p) {
+		<div class="post-layout notes-page">
+			<div class="post-main notes-main">
+				<div class="notes-head">
+					<a class="notes-back m-only" href="/" aria-label="Back to feed">
+						<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"></path></svg>
+					</a>
+					<h1>Notifications</h1>
+					<p class="notes-sub d-only">Reactions, follows and invites. Grouped, never counted.</p>
+					<details class="notes-sheet m-only" open?={ n.Sheet }>
+						<summary class="notes-sliders" aria-label="Notification settings">
+							<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg>
+						</summary>
+						<span class="sheet-backdrop" aria-hidden="true"></span>
+						<div class="notes-sheet-panel" role="dialog" aria-label="Notification settings">
+							<span class="sheet-grip" aria-hidden="true"></span>
+							<strong class="notes-sheet-title">Notify me about</strong>
+							@notifyPrefs(p, n.List.Prefs, true)
+							<p class="notes-sheet-note">No emails or push for now. New kukis are in your feed, not here.</p>
+							<a class="btn btn-primary notes-done" href="/notifications">Done</a>
+						</div>
+					</details>
+				</div>
+				if len(n.List.Items) == 0 {
+					<div class="empty">
+						<p>Nothing yet. When people react to your kukis or follow your tracks, you’ll see it here.</p>
+					</div>
+				}
+				{{ fresh, earlier := n.split() }}
+				if len(fresh) > 0 {
+					<section class="notes-group" aria-labelledby="h-new">
+						<h2 id="h-new" class="section-label"><span class="d-only">New since your last visit</span><span class="m-only">New</span></h2>
+						<ul class="notes-list">
+							for _, it := range fresh {
+								@noteRow(p, n, it)
+							}
+						</ul>
+					</section>
+				}
+				if len(earlier) > 0 {
+					<section class="notes-group" aria-labelledby="h-earlier">
+						<h2 id="h-earlier" class="section-label">Earlier</h2>
+						<ul class="notes-list">
+							for _, it := range earlier {
+								@noteRow(p, n, it)
+							}
+						</ul>
+					</section>
+				}
+				if n.List.Next != "" {
+					<a class="btn older" href={ templ.SafeURL("/notifications?cursor=" + n.List.Next) }>Show older</a>
+				}
+				<p class="notes-foot d-only">Notifications older than 90 days are cleared.</p>
+			</div>
+			<aside id="settings" class="post-aside notes-aside d-only" aria-label="Notification settings">
+				<section class="card notes-prefs-card">
+					<h2 class="section-label">Notify me about</h2>
+					@notifyPrefs(p, n.List.Prefs, false)
+				</section>
+				<section class="notes-aside-text">
+					<p>No emails and no push for now. Everything waits here, and the dot on the bell clears when you open this page.</p>
+					<p>New kukis from tracks you follow are in your <a href="/">feed</a>, not here.</p>
+					<a class="strong-link" href={ templ.SafeURL("/@" + p.Viewer.Handle) }>See your standing →</a>
+				</section>
+			</aside>
+		</div>
+	}
+}
+
+// notifyPrefs is the switch list; each switch is a submit button, so it works without JS too.
+templ notifyPrefs(p Page, np notifications.Prefs, sheet bool) {
+	{{ id := "notify-d" }}
+	if sheet {
+		{{ id = "notify-m" }}
+	}
+	<form id={ id } class={ "notify-prefs", templ.KV("notify-prefs-sheet", sheet) } method="post" action="/settings/notifications"
+		hx-post="/settings/notifications" hx-select={ "#" + id } hx-target={ "#" + id } hx-swap="outerHTML">
+		<input type="hidden" name="csrf" value={ p.CSRF }/>
+		if sheet {
+			<input type="hidden" name="sheet" value="1"/>
+		}
+		for _, pr := range prefs(np) {
+			<div class="notify-row">
+				<span class="notify-text">
+					<span id={ id + "-" + pr.Key } class="notify-label">{ pr.Label }</span>
+					if !sheet {
+						<span class="notify-help">{ pr.Help }</span>
+					}
+				</span>
+				<button class="switch" type="submit" name="toggle" value={ pr.Key } role="switch" aria-checked={ boolAttr(pr.On) } aria-labelledby={ id + "-" + pr.Key }>
+					<span aria-hidden="true"></span>
+				</button>
+			</div>
+		}
+		<div class="notify-row">
+			<span class="notify-text">
+				<span class="notify-label">Invites, access and moderation</span>
+				if !sheet {
+					<span class="notify-help">Slop reasons, folded kukis, probation and invites.</span>
+				}
+			</span>
+			<span class="notify-always">Always on</span>
+		</div>
+	</form>
+}
+
+templ noteAvatar(a notifications.Person, class string) {
+	<span class={ "avatar", class, "c-" + a.Color }>
+		@face(a.Name, a.Photo)
+	</span>
+}
+
+templ noteNames(it notifications.Item) {
+	for _, n := range names(it) {
+		<strong>{ n.Name }</strong>{ n.After }
+	}
+}
+
+templ noteRow(p Page, n NotificationsPage, it notifications.Item) {
+	<li class="note">
+		switch it.Kind {
+			case notifications.Reaction:
+				<a class="note-link" href={ templ.SafeURL("/p/" + it.PostID) } aria-label={ "Open your kuki “" + postTitle(it) + "”" }></a>
+			case notifications.Follow, notifications.InviteAccepted:
+				if firstHandle(it) != "" {
+					<a class="note-link" href={ templ.SafeURL("/@" + firstHandle(it)) } aria-label={ "Open " + it.Actors[0].Name + "’s profile" }></a>
+				}
+			case notifications.Slop, notifications.Folded:
+				<a class="note-link" href={ templ.SafeURL("/p/" + it.PostID) } aria-label={ "Open your kuki “" + postTitle(it) + "”" }></a>
+			case notifications.ProbationEnded:
+				<a class="note-link" href={ templ.SafeURL("/@" + p.Viewer.Handle) } aria-label="See your standing"></a>
+		}
+		if it.New && !n.Older {
+			<span class="note-dot" aria-hidden="true"></span>
+		}
+		<span class="note-icon" aria-hidden="true">
+			switch it.Kind {
+				case notifications.Slop:
+					<span class="note-sys note-slop">🗑️</span>
+				case notifications.ProbationEnded:
+					<span class="note-sys note-ok"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg></span>
+				case notifications.Folded:
+					<span class="note-sys"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M4 12h10M4 17h6"></path></svg></span>
+				default:
+					if len(it.Actors) > 1 {
+						<span class="note-stack">
+							@noteAvatar(it.Actors[0], "")
+							@noteAvatar(it.Actors[1], "")
+						</span>
+					} else if len(it.Actors) == 1 {
+						@noteAvatar(it.Actors[0], "")
+					}
+			}
+		</span>
+		<div class="note-body">
+			switch it.Kind {
+				case notifications.Reaction:
+					{{ sum := n.Summaries[it.PostID] }}
+					<p>
+						@noteNames(it)
+						<span class="d-only">{ " reacted to your kuki" }</span>
+						<span class="m-only">{ " reacted to " }<strong>{ postTitle(it) }</strong></span>
+					</p>
+					<span class="note-excerpt d-only">{ markdown.Excerpt(it.PostHTML, 90) }</span>
+					if len(sum.Top) > 0 {
+						<span class="note-react d-only">
+							<span class="note-emojis" aria-hidden="true">
+								for _, k := range sum.Top {
+									<span>{ k.Emoji }</span>
+								}
+							</span>
+							{ sum.Text }
+						</span>
+					}
+					<span class="note-meta m-only">
+						if len(sum.Top) > 0 {
+							<span aria-hidden="true">{ emojis(sum) }</span>
+							{ " " + sum.Text + " · " }
+						}
+						{ Ago(it.When) }
+					</span>
+				case notifications.Follow:
+					<p>
+						@noteNames(it)
+						{ " started following " }
+						if it.Track != nil {
+							<strong>{ it.Track.Title }</strong>
+						} else {
+							<strong>all your tracks</strong>
+						}
+					</p>
+					if len(it.Actors) == 1 && !it.HasMore && len(it.Actors[0].Tracks) > 0 {
+						<span class="note-muted d-only">{ strings.Join(it.Actors[0].Tracks, " · ") }</span>
+					}
+					<span class="note-meta m-only">{ Ago(it.When) }</span>
+				case notifications.NewTrack:
+					if it.Track != nil && len(it.Actors) > 0 {
+						<p class="d-only"><a class="note-name" href={ templ.SafeURL("/@" + it.Actors[0].Handle) }>{ it.Actors[0].Name }</a> started a new track: <a class="note-name" href={ templ.SafeURL(trackURL2(it.Track)) }>{ it.Track.Title }</a>. You follow only some of their tracks, so it isn’t in your feed yet.</p>
+						<p class="m-only"><strong>{ it.Actors[0].Name }</strong> started <strong>{ it.Track.Title }</strong>. Add it to your feed? <span class="note-muted">· { Ago(it.When) }</span></p>
+						switch it.Prompt {
+							case "open":
+								<div class="note-actions">
+									<form method="post" action={ templ.SafeURL("/follow-prompts/" + it.Track.ID + "/accept") }>
+										<input type="hidden" name="csrf" value={ p.CSRF }/>
+										<input type="hidden" name="next" value="/notifications"/>
+										<button class="btn btn-dark btn-sm" type="submit"><span class="d-only">Add to my feed</span><span class="m-only">Add track</span></button>
+									</form>
+									<form method="post" action={ templ.SafeURL("/follow-prompts/" + it.Track.ID + "/dismiss") }>
+										<input type="hidden" name="csrf" value={ p.CSRF }/>
+										<input type="hidden" name="next" value="/notifications"/>
+										<button class="link-btn note-notnow" type="submit">Not now</button>
+									</form>
+								</div>
+							case "added":
+								<span class="note-done ok" role="status"><span class="d-only">{ "✓ Added. " + it.Track.Title + " is in your feed now." }</span><span class="m-only">✓ Added to your feed</span></span>
+							default:
+								<span class="note-done" role="status">Okay. You can add it later from their profile.</span>
+						}
+					}
+				case notifications.InviteAccepted:
+					<p>
+						@noteNames(it)
+						{ " accepted your invite and joined kukijar" }
+					</p>
+					<span class="note-muted d-only">{ "Their profile shows “Invited by " + p.Viewer.Name + "”." }</span>
+					<span class="note-meta m-only">{ Ago(it.When) }</span>
+				case notifications.Slop:
+					<p>A reader marked <span class="d-only">your kuki <strong>{ "“" + postTitle(it) + "”" }</strong></span><strong class="m-only">{ postTitle(it) }</strong> as slop <span class="note-muted m-only">· { Ago(it.When) }</span></p>
+					if it.Reason != "" {
+						<span class="note-quote">{ "“" + it.Reason + "”" }</span>
+					}
+					<span class="note-muted note-lock">
+						<svg class="d-only" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+						<span class="d-only">Only you and moderators see this. The reader who sent it stays anonymous to you.</span>
+						<span class="m-only">Only you and moderators see this.</span>
+					</span>
+				case notifications.Folded:
+					<p>Readers folded <strong>{ "“" + postTitle(it) + "”" }</strong> <span class="note-muted m-only">· { Ago(it.When) }</span></p>
+					<span class="note-muted">It stays on your track, collapsed in feeds. Open it to read the reasons and edit.</span>
+				case notifications.ProbationEnded:
+					<p><strong>Your probation is over.</strong> <span class="d-only">Your kukis now show on Explore and topic pages, and you have invites to give.</span><span class="m-only">Your kukis now show on Explore. <span class="note-muted">· { Ago(it.When) }</span></span></p>
+			}
+		</div>
+		<span class="note-when d-only">{ Ago(it.When) }</span>
+	</li>
+}
+
+func emojis(s reactions.Summary) string {
+	var b strings.Builder
+	for _, k := range s.Top {
+		b.WriteString(k.Emoji)
+	}
+	return b.String()
+}

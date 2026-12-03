@@ -8,13 +8,14 @@ type Viewer struct {
 	Name   string
 	Color  string
 	Photo  *string
+	Unread bool // the dot on the bell
 }
 
 type Page struct {
 	Title       string
 	Description string
 	Canonical   string
-	Active      string // feed | explore | saved | me
+	Active      string // feed | explore | saved | me | notifications
 	Viewer      *Viewer
 	CSRF        string
 	Content     bool   // page shows post content: load KaTeX
@@ -210,6 +211,7 @@ templ topBar(p Page) {
 					@plusIcon("16")
 					Post
 				</a>
+				@bell(p, "20")
 				<a class={ "avatar", "c-" + p.Viewer.Color } href={ templ.URL("/@" + p.Viewer.Handle) } aria-label="Your profile, tracks and saved kukis" aria-current={ onProfile(p) }>
 					@face(p.Viewer.Name, p.Viewer.Photo)
 				</a>
@@ -227,9 +229,12 @@ templ mobileHeader(p Page) {
 			<span class="wordmark" aria-hidden="true">kukijar</span>
 		</a>
 		if p.Viewer != nil {
-			<a class="icon-btn" href="/explore" aria-label="Search">
-				@searchIcon("22")
-			</a>
+			<span class="m-header-icons">
+				<a class="icon-btn" href="/explore" aria-label="Search">
+					@searchIcon("22")
+				</a>
+				@bell(p, "21")
+			</span>
 		} else {
 			<a class="btn btn-primary" href="/login">Sign in</a>
 		}
@@ -239,7 +244,7 @@ templ mobileHeader(p Page) {
 // tabBar is the phone navigation; signed-in only (signed out, the header has Sign in).
 templ tabBar(p Page) {
 	<nav class="tabbar" aria-label="Main">
-		<a href="/" aria-current={ current(p, "feed") }>
+		<a href="/" aria-current={ feedTab(p) }>
 			<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>
 			Feed
 		</a>
@@ -261,6 +266,36 @@ templ tabBar(p Page) {
 			Me
 		</a>
 	</nav>
+}
+
+// feedTab: Notifications is pushed from the feed, so the Feed tab stays active there.
+func feedTab(p Page) string {
+	if p.Active == "notifications" {
+		return "page"
+	}
+	return current(p, "feed")
+}
+
+func bellFill(on bool) string {
+	if on {
+		return "currentColor"
+	}
+	return "none"
+}
+
+// bell links to Notifications. Unread is a dot, never a number.
+templ bell(p Page, size string) {
+	{{ on := p.Active == "notifications" }}
+	{{ label := "Notifications" }}
+	if p.Viewer.Unread && !on {
+		{{ label = "Notifications, new since your last visit" }}
+	}
+	<a class="bell" href="/notifications" aria-label={ label } aria-current={ current(p, "notifications") }>
+		<svg aria-hidden="true" width={ size } height={ size } viewBox="0 0 24 24" fill={ bellFill(on) } stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Z"></path><path d="M10 20a2.2 2.2 0 0 0 4 0"></path></svg>
+		if p.Viewer.Unread && !on {
+			<span class="bell-dot" aria-hidden="true"></span>
+		}
+	</a>
 }
 
 templ searchIcon(size string) {

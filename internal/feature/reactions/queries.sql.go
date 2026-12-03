@@ -69,8 +69,8 @@ func (q *Queries) PostAuthor(ctx context.Context, id string) (string, error) {
 	return author_id, err
 }
 
-const setFolded = `-- name: SetFolded :exec
-UPDATE posts SET folded = $2 WHERE id = $1
+const setFolded = `-- name: SetFolded :execrows
+UPDATE posts SET folded = $2 WHERE id = $1 AND folded <> $2
 `
 
 type SetFoldedParams struct {
@@ -78,9 +78,12 @@ type SetFoldedParams struct {
 	Folded bool
 }
 
-func (q *Queries) SetFolded(ctx context.Context, arg SetFoldedParams) error {
-	_, err := q.db.Exec(ctx, setFolded, arg.ID, arg.Folded)
-	return err
+func (q *Queries) SetFolded(ctx context.Context, arg SetFoldedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setFolded, arg.ID, arg.Folded)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const slopReasons = `-- name: SlopReasons :many

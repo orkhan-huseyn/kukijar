@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/orkhan-huseyn/kukilog/internal/feature/notifications"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
@@ -92,7 +93,14 @@ func (s *Service) React(ctx context.Context, actor *auth.Actor, postID, kind, re
 		if err := q.Upsert(ctx, UpsertParams{UserID: actor.UserID, PostID: postID, Kind: kind, SlopReason: slopReason, Weight: trust}); err != nil {
 			return err
 		}
-		if err := refold(ctx, q, postID); err != nil {
+		e := notifications.Event{Kind: notifications.Reaction, Recipient: author, Actor: actor.UserID, PostID: postID}
+		if kind == "slop" {
+			e = notifications.Event{Kind: notifications.Slop, Recipient: author, PostID: postID, Reason: reason}
+		}
+		if err := notifications.Notify(ctx, tx, e); err != nil {
+			return err
+		}
+		if err := refold(ctx, tx, q, postID, author); err != nil {
 			return err
 		}
 		_, err = s.users.MaybeEndProbation(ctx, tx, author)
@@ -110,9 +118,6 @@ func (s *Service) Remove(ctx context.Context, actor *auth.Actor, postID string) 
 		if err := q.Delete(ctx, DeleteParams{UserID: actor.UserID, PostID: postID}); err != nil {
 			return err
 		}
-		if err := refold(ctx, q, postID); err != nil {
-			return err
-		}
 		// taking back a Slop can unfold the kuki, which can end its author's probation
 		author, err := q.PostAuthor(ctx, postID)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -120,12 +125,16 @@ func (s *Service) Remove(ctx context.Context, actor *auth.Actor, postID string) 
 		} else if err != nil {
 			return err
 		}
+		if err := refold(ctx, tx, q, postID, author); err != nil {
+			return err
+		}
 		_, err = s.users.MaybeEndProbation(ctx, tx, author)
 		return err
 	})
 }
 
-func refold(ctx context.Context, q *Queries, postID string) error {
+// refold folds or unfolds the post, and tells its author the first time it folds.
+func refold(ctx context.Context, tx pgx.Tx, q *Queries, postID, author string) error {
 	rows, err := q.Weights(ctx, []string{postID})
 	if err != nil {
 		return err
@@ -137,7 +146,12 @@ func refold(ctx context.Context, q *Queries, postID string) error {
 			slop = r.Weight
 		}
 	}
-	return q.SetFolded(ctx, SetFoldedParams{ID: postID, Folded: total >= foldMinWeight && slop > foldShare*total})
+	folded := total >= foldMinWeight && slop > foldShare*total
+	n, err := q.SetFolded(ctx, SetFoldedParams{ID: postID, Folded: folded})
+	if err != nil || n == 0 || !folded {
+		return err
+	}
+	return notifications.Notify(ctx, tx, notifications.Event{Kind: notifications.Folded, Recipient: author, PostID: postID})
 }
 
 // Reason is one reader's word on why a post is slop. Who sent it never leaves this package.

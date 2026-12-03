@@ -21,8 +21,8 @@ GROUP BY post_id, kind;
 -- name: Mine :many
 SELECT post_id, kind FROM reactions WHERE user_id = $1 AND post_id = ANY(sqlc.arg(post_ids)::text[]);
 
--- name: SetFolded :exec
-UPDATE posts SET folded = $2 WHERE id = $1;
+-- name: SetFolded :execrows
+UPDATE posts SET folded = $2 WHERE id = $1 AND folded <> $2;
 
 -- name: SlopReasons :many
 SELECT slop_reason, created_at FROM reactions WHERE post_id = $1 AND kind = 'slop' ORDER BY created_at;

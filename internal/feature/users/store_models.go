@@ -22,19 +22,23 @@ type Invite struct {
 }
 
 type User struct {
-	ID               string
-	Handle           string
-	DisplayName      string
-	Bio              string
-	Color            string
-	InvitedBy        *string
-	Trust            float32
-	CanPost          bool
-	Probation        bool
-	InvitesLeft      int32
-	IsModerator      bool
-	CreatedAt        time.Time
-	AvatarPath       *string
-	ProfileUpdatedAt time.Time
-	ProbationEndedAt *time.Time
+	ID                  string
+	Handle              string
+	DisplayName         string
+	Bio                 string
+	Color               string
+	InvitedBy           *string
+	Trust               float32
+	CanPost             bool
+	Probation           bool
+	InvitesLeft         int32
+	IsModerator         bool
+	CreatedAt           time.Time
+	AvatarPath          *string
+	ProfileUpdatedAt    time.Time
+	ProbationEndedAt    *time.Time
+	NotificationsSeenAt time.Time
+	NotifyReactions     bool
+	NotifyFollows       bool
+	NotifyNewTracks     bool
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/orkhan-huseyn/kukilog/internal/feature/feed"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/follows"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/media"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/notifications"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/reactions"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/saves"
@@ -28,20 +29,21 @@ import (
 
 // Deps are wired in main. Auth and Verifier are nil when Supabase isn't configured (sign-in disabled).
 type Deps struct {
-	Cfg       config.Config
-	Pool      *pgxpool.Pool
-	Auth      *auth.Client
-	Verifier  *auth.Verifier
-	Users     *users.Service
-	Tracks    *tracks.Service
-	Posts     *posts.Service
-	Media     *media.Service
-	Follows   *follows.Service
-	Feed      *feed.Service
-	Reactions *reactions.Service
-	Saves     *saves.Service
-	Discover  *discover.Service
-	Sharecard *sharecard.Service
+	Cfg           config.Config
+	Pool          *pgxpool.Pool
+	Auth          *auth.Client
+	Verifier      *auth.Verifier
+	Users         *users.Service
+	Tracks        *tracks.Service
+	Posts         *posts.Service
+	Media         *media.Service
+	Follows       *follows.Service
+	Feed          *feed.Service
+	Reactions     *reactions.Service
+	Saves         *saves.Service
+	Discover      *discover.Service
+	Sharecard     *sharecard.Service
+	Notifications *notifications.Service
 }
 
 type Server struct {
@@ -59,19 +61,22 @@ type Server struct {
 	saves     *saves.Service
 	discover  *discover.Service
 	sharecard *sharecard.Service
+	notes     *notifications.Service
 }
 
 func NewRouter(d Deps) http.Handler {
 	s := &Server{cfg: d.Cfg, pool: d.Pool, auth: d.Auth, verifier: d.Verifier, users: d.Users, tracks: d.Tracks, posts: d.Posts, media: d.Media,
-		follows: d.Follows, feed: d.Feed, reactions: d.Reactions, saves: d.Saves, discover: d.Discover, sharecard: d.Sharecard}
+		follows: d.Follows, feed: d.Feed, reactions: d.Reactions, saves: d.Saves, discover: d.Discover, sharecard: d.Sharecard,
+		notes: d.Notifications}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", staticHandler()))
 	var prober cron.Prober
+	var pruner cron.Pruner
 	if d.Users != nil { // a nil *users.Service in the interface would not be nil
-		prober = d.Users
+		prober, pruner = d.Users, d.Notifications
 	}
-	cron.Register(mux, d.Cfg.CronSecret, prober)
+	cron.Register(mux, d.Cfg.CronSecret, prober, pruner)
 	s.authRoutes(mux)
 	s.onboardingRoutes(mux)
 	s.inviteRoutes(mux)
@@ -83,6 +88,7 @@ func NewRouter(d Deps) http.Handler {
 	s.followRoutes(mux)
 	s.socialRoutes(mux)
 	s.settingsRoutes(mux)
+	s.notificationRoutes(mux)
 	mux.HandleFunc("GET /og/p/{file}", s.shareCard)
 	mux.HandleFunc("GET /rules", s.rules)
 	mux.HandleFunc("GET /explore", s.explore)
@@ -172,6 +178,12 @@ func (s *Server) page(r *http.Request, title, active string) templates.Page {
 	p := templates.Page{Title: title, Active: active, CSRF: csrfFrom(r.Context())}
 	if u := userFrom(r.Context()); u != nil {
 		p.Viewer = &templates.Viewer{Handle: u.Handle, Name: u.DisplayName, Color: u.Color, Photo: u.AvatarPath}
+		if s.notes != nil && active != "notifications" {
+			var err error
+			if p.Viewer.Unread, err = s.notes.HasUnseen(r.Context(), u.ID); err != nil {
+				logErr(r, "unread dot", err) // the page still renders, without the dot
+			}
+		}
 	}
 	return p
 }

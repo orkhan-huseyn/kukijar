@@ -180,13 +180,14 @@ func (q *Queries) ListTracksByOwner(ctx context.Context, ownerID string) ([]List
 	return items, nil
 }
 
-const promptFollowers = `-- name: PromptFollowers :exec
+const promptFollowers = `-- name: PromptFollowers :many
 INSERT INTO follow_prompts (follower_id, track_id)
 SELECT DISTINCT f.follower_id, $1::text FROM follows f
 WHERE f.author_id = $2 AND f.track_id IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM follows a WHERE a.follower_id = f.follower_id
                   AND a.author_id = f.author_id AND a.track_id IS NULL)
 ON CONFLICT DO NOTHING
+RETURNING follower_id
 `
 
 type PromptFollowersParams struct {
@@ -195,9 +196,24 @@ type PromptFollowersParams struct {
 }
 
 // People who follow only selected tracks of the owner get asked about the new track.
-func (q *Queries) PromptFollowers(ctx context.Context, arg PromptFollowersParams) error {
-	_, err := q.db.Exec(ctx, promptFollowers, arg.TrackID, arg.OwnerID)
-	return err
+func (q *Queries) PromptFollowers(ctx context.Context, arg PromptFollowersParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, promptFollowers, arg.TrackID, arg.OwnerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var follower_id string
+		if err := rows.Scan(&follower_id); err != nil {
+			return nil, err
+		}
+		items = append(items, follower_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const recentTracks = `-- name: RecentTracks :many

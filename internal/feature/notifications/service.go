@@ -1,0 +1,288 @@
+// Package notifications holds in-app messages to one person about their own kukis, tracks, invites and
+// access. They are grouped while unseen and carry names, never numbers. Other features call Notify inside
+// their own transaction, so an event and its notification commit or roll back together.
+package notifications
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/oklog/ulid/v2"
+
+	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
+)
+
+const (
+	Reaction       = "reaction"
+	Follow         = "follow"
+	NewTrack       = "new_track"
+	InviteAccepted = "invite_accepted"
+	Slop           = "slop"
+	Folded         = "folded"
+	ProbationEnded = "probation_ended"
+)
+
+// Event is something that happened to Recipient. Actor is empty for system notices and always for Slop.
+type Event struct {
+	Kind      string
+	Recipient string
+	Actor     string
+	PostID    string
+	TrackID   string
+	All       bool   // a follow of all the recipient's tracks
+	Reason    string // Slop only
+}
+
+type Service struct {
+	pool *pgxpool.Pool
+	q    *Queries
+}
+
+func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool, q: New(pool)} }
+
+// Notify applies the self check, the recipient's switches and grouping, inside the caller's transaction.
+func Notify(ctx context.Context, tx pgx.Tx, e Event) error {
+	if e.Actor != "" && e.Actor == e.Recipient {
+		return nil
+	}
+	q := New(tx)
+	p, err := q.Prefs(ctx, e.Recipient)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	switch e.Kind {
+	case Reaction:
+		if !p.NotifyReactions {
+			return nil
+		}
+	case Follow:
+		if !p.NotifyFollows {
+			return nil
+		}
+	case NewTrack:
+		if !p.NotifyNewTracks {
+			return nil
+		}
+	case Folded: // once per kuki, even if it unfolds and folds again
+		if done, err := q.Exists(ctx, ExistsParams{RecipientID: e.Recipient, Kind: Folded, PostID: &e.PostID}); err != nil || done {
+			return err
+		}
+	}
+
+	var group *string
+	switch e.Kind {
+	case Reaction:
+		group = &e.PostID
+	case Follow:
+		g := e.TrackID
+		if e.All {
+			g = "all"
+		}
+		group = &g
+	}
+	if group != nil {
+		row, err := q.UnseenGroup(ctx, UnseenGroupParams{RecipientID: e.Recipient, Kind: e.Kind, GroupKey: group, SeenAt: p.NotificationsSeenAt})
+		if err == nil {
+			ids := append([]string{e.Actor}, slices.DeleteFunc(row.ActorIds, func(id string) bool { return id == e.Actor })...)
+			more := row.HasMore || len(ids) > 2
+			return q.Regroup(ctx, RegroupParams{ID: row.ID, ActorIds: ids[:min(len(ids), 3)], HasMore: more})
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+	}
+
+	in := InsertParams{ID: ulid.Make().String(), RecipientID: e.Recipient, Kind: e.Kind, GroupKey: group, ActorIds: []string{}, Data: []byte("{}")}
+	if e.Actor != "" && e.Kind != Slop {
+		in.ActorIds = []string{e.Actor}
+	}
+	if e.PostID != "" {
+		in.PostID = &e.PostID
+	}
+	if e.TrackID != "" {
+		in.TrackID = &e.TrackID
+	}
+	if e.Kind == Slop {
+		in.Data, _ = json.Marshal(map[string]string{"slop_reason": e.Reason})
+	}
+	return q.Insert(ctx, in)
+}
+
+type Person struct {
+	ID, Handle, Name, Color string
+	Photo                   *string
+	Tracks                  []string // their first track titles, for follow notices
+}
+
+// Item is one row on the Notifications page: structured, never a sentence.
+type Item struct {
+	ID       string
+	Kind     string
+	Actors   []Person // up to 2 to name; HasMore adds "and others"
+	HasMore  bool
+	PostID   string
+	PostHTML string // first chunk, for the excerpt
+	Track    *Track
+	Reason   string // Slop
+	Prompt   string // new_track: "open", "added" or "dismissed"
+	New      bool   // since the last visit
+	When     time.Time
+}
+
+type Track struct{ ID, Title, Slug, Handle string }
+
+type Page struct {
+	Items []Item
+	Next  string
+	Prefs Prefs
+}
+
+type Prefs struct{ Reactions, Follows, NewTracks bool }
+
+const pageSize = 30
+
+// List returns the actor's notifications, newest first. Call MarkSeen after showing them.
+func (s *Service) List(ctx context.Context, actor *auth.Actor, cursor string) (*Page, error) {
+	if actor == nil {
+		return nil, apperr.ErrForbidden
+	}
+	p, err := s.q.Prefs(ctx, actor.UserID)
+	if err != nil {
+		return nil, err
+	}
+	at, id := time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC), ""
+	if cursor != "" {
+		if at, id, err = decodeCursor(cursor); err != nil {
+			return nil, apperr.ErrNotFound
+		}
+	} else {
+		id = "~" // sorts after every ULID
+	}
+	rows, err := s.q.List(ctx, ListParams{RecipientID: actor.UserID, Limit: pageSize + 1, BeforeAt: at, BeforeID: id})
+	if err != nil {
+		return nil, err
+	}
+	out := &Page{Prefs: Prefs{p.NotifyReactions, p.NotifyFollows, p.NotifyNewTracks}}
+	if len(rows) > pageSize {
+		rows = rows[:pageSize]
+		last := rows[len(rows)-1]
+		out.Next = encodeCursor(last.UpdatedAt, last.ID)
+	}
+
+	var ids []string
+	for _, r := range rows {
+		ids = append(ids, r.ActorIds...)
+	}
+	people, err := s.people(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		it := Item{ID: r.ID, Kind: r.Kind, HasMore: r.HasMore || len(r.ActorIds) > 2, PostHTML: r.PostHtml,
+			New: r.UpdatedAt.After(p.NotificationsSeenAt), When: r.UpdatedAt}
+		for _, a := range r.ActorIds {
+			if pp, ok := people[a]; ok && len(it.Actors) < 2 {
+				it.Actors = append(it.Actors, pp)
+			}
+		}
+		if r.PostID != nil {
+			it.PostID = *r.PostID
+		}
+		if r.TrackID != "" {
+			it.Track = &Track{ID: r.TrackID, Title: r.TrackTitle, Slug: r.TrackSlug, Handle: r.TrackHandle}
+		}
+		if r.Kind == NewTrack {
+			switch {
+			case r.TrackFollowed:
+				it.Prompt = "added"
+			case r.PromptDismissedAt != nil:
+				it.Prompt = "dismissed"
+			default:
+				it.Prompt = "open"
+			}
+		}
+		if r.Kind == Slop {
+			var d struct {
+				SlopReason string `json:"slop_reason"`
+			}
+			json.Unmarshal(r.Data, &d)
+			it.Reason = d.SlopReason
+		}
+		out.Items = append(out.Items, it)
+	}
+	return out, nil
+}
+
+func (s *Service) people(ctx context.Context, ids []string) (map[string]Person, error) {
+	out := map[string]Person{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.Actors(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[r.ID] = Person{ID: r.ID, Handle: r.Handle, Name: r.DisplayName, Color: r.Color, Photo: r.AvatarPath}
+	}
+	tracks, err := s.q.TracksOf(ctx, ids)
+	for _, t := range tracks {
+		if p := out[t.OwnerID]; len(p.Tracks) < 2 {
+			p.Tracks = append(p.Tracks, t.Title)
+			out[t.OwnerID] = p
+		}
+	}
+	return out, err
+}
+
+// HasUnseen is the dot on the bell.
+func (s *Service) HasUnseen(ctx context.Context, userID string) (bool, error) {
+	return s.q.HasUnseen(ctx, userID)
+}
+
+// MarkSeen moves everything shown so far under "Earlier" and clears the dot.
+func (s *Service) MarkSeen(ctx context.Context, actor *auth.Actor, at time.Time) error {
+	if actor == nil {
+		return apperr.ErrForbidden
+	}
+	return s.q.MarkSeen(ctx, MarkSeenParams{ID: actor.UserID, NotificationsSeenAt: at})
+}
+
+// UpdateSettings sets the three switches. Invites, access and moderation notices are always on.
+func (s *Service) UpdateSettings(ctx context.Context, actor *auth.Actor, p Prefs) error {
+	if actor == nil {
+		return apperr.ErrForbidden
+	}
+	return s.q.SetPrefs(ctx, SetPrefsParams{ID: actor.UserID, NotifyReactions: p.Reactions, NotifyFollows: p.Follows, NotifyNewTracks: p.NewTracks})
+}
+
+// Prune deletes notifications older than the cutoff (the daily cron passes 90 days).
+func (s *Service) Prune(ctx context.Context, olderThan time.Duration) (int64, error) {
+	return s.q.Prune(ctx, time.Now().Add(-olderThan))
+}
+
+func encodeCursor(at time.Time, id string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(at.UTC().Format(time.RFC3339Nano) + "|" + id))
+}
+
+func decodeCursor(c string) (time.Time, string, error) {
+	b, err := base64.RawURLEncoding.DecodeString(c)
+	if err != nil {
+		return time.Time{}, "", err
+	}
+	at, id, ok := strings.Cut(string(b), "|")
+	if !ok {
+		return time.Time{}, "", errors.New("bad cursor")
+	}
+	t, err := time.Parse(time.RFC3339Nano, at)
+	return t, id, err
+}
