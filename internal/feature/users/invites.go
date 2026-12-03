@@ -17,9 +17,10 @@ import (
 type InviteState string
 
 const (
-	InviteValid   InviteState = "valid"
-	InviteUsed    InviteState = "used"
-	InviteExpired InviteState = "expired"
+	InviteValid     InviteState = "valid"
+	InviteUsed      InviteState = "used"
+	InviteExpired   InviteState = "expired"
+	InviteCancelled InviteState = "cancelled"
 )
 
 type InviteView struct {
@@ -30,10 +31,13 @@ type InviteView struct {
 	State     InviteState
 }
 
-func inviteState(inv Invite, now time.Time) InviteState {
+// InviteStateAt is the invite's state at the given time.
+func InviteStateAt(inv Invite, now time.Time) InviteState {
 	switch {
 	case inv.UsedBy != nil:
 		return InviteUsed
+	case inv.CancelledAt != nil:
+		return InviteCancelled
 	case !now.Before(inv.ExpiresAt):
 		return InviteExpired
 	}
@@ -50,15 +54,19 @@ func (s *Service) Invite(ctx context.Context, code string) (*InviteView, error) 
 		return nil, err
 	}
 	return &InviteView{Code: code, Inviter: row.User, Note: row.Invite.Note, ExpiresAt: row.Invite.ExpiresAt,
-		State: inviteState(row.Invite, time.Now())}, nil
+		State: InviteStateAt(row.Invite, time.Now())}, nil
 }
 
 // CreateInvite spends one of the actor's invites. Only posters off probation have invites.
-func (s *Service) CreateInvite(ctx context.Context, actor *auth.Actor, note string) (*Invite, error) {
+// forName is a private label for the creator; note is shown on the invite page.
+func (s *Service) CreateInvite(ctx context.Context, actor *auth.Actor, forName, note string) (*Invite, error) {
 	if actor == nil {
 		return nil, apperr.ErrForbidden
 	}
-	note = strings.TrimSpace(note)
+	note, forName = strings.TrimSpace(note), strings.TrimSpace(forName)
+	if utf8.RuneCountInString(forName) > 80 {
+		return nil, apperr.Invalid("for_name", "Keep the name under 80 characters")
+	}
 	if utf8.RuneCountInString(note) > 280 {
 		return nil, apperr.Invalid("note", "Keep the note under 280 characters")
 	}
@@ -72,7 +80,7 @@ func (s *Service) CreateInvite(ctx context.Context, actor *auth.Actor, note stri
 		if n == 0 {
 			return apperr.ErrForbidden
 		}
-		inv, err = q.CreateInvite(ctx, CreateInviteParams{Code: rand.Text()[:12], CreatedBy: actor.UserID, Note: note})
+		inv, err = q.CreateInvite(ctx, CreateInviteParams{Code: rand.Text()[:12], CreatedBy: actor.UserID, Note: note, ForName: forName})
 		return err
 	})
 	return &inv, err
@@ -98,7 +106,7 @@ func (s *Service) AcceptInvite(ctx context.Context, actor *auth.Actor, code stri
 			return err
 		}
 		switch {
-		case inviteState(inv, time.Now()) != InviteValid:
+		case InviteStateAt(inv, time.Now()) != InviteValid:
 			return apperr.Invalid("invite", "This invite can't be used anymore")
 		case inv.CreatedBy == u.ID:
 			return apperr.Invalid("invite", "You can't accept your own invite")
@@ -109,5 +117,60 @@ func (s *Service) AcceptInvite(ctx context.Context, actor *auth.Actor, code stri
 			return err
 		}
 		return q.SetCanPost(ctx, SetCanPostParams{ID: u.ID, InvitedBy: &inv.CreatedBy})
+	})
+}
+
+type MyInvites struct {
+	Left      int32
+	CanPost   bool
+	Probation bool
+	Invites   []ListInvitesRow
+}
+
+// MyInvites lists the actor's invite links. Expired unused ones are credited back first.
+func (s *Service) MyInvites(ctx context.Context, actor *auth.Actor) (*MyInvites, error) {
+	if actor == nil {
+		return nil, apperr.ErrForbidden
+	}
+	var out MyInvites
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		n, err := q.ReturnExpiredInvites(ctx, actor.UserID)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			if err := q.GiveInvitesBack(ctx, GiveInvitesBackParams{ID: actor.UserID, InvitesLeft: int32(n)}); err != nil {
+				return err
+			}
+		}
+		u, err := q.GetUser(ctx, actor.UserID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apperr.ErrForbidden
+		} else if err != nil {
+			return err
+		}
+		out.Left, out.CanPost, out.Probation = u.InvitesLeft, u.CanPost, u.Probation
+		out.Invites, err = q.ListInvites(ctx, actor.UserID)
+		return err
+	})
+	return &out, err
+}
+
+// CancelInvite voids a pending invite and gives it back to its creator.
+func (s *Service) CancelInvite(ctx context.Context, actor *auth.Actor, code string) error {
+	if actor == nil {
+		return apperr.ErrForbidden
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		n, err := q.CancelInvite(ctx, CancelInviteParams{Code: code, CreatedBy: actor.UserID})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return apperr.Invalid("invite", "This invite can't be cancelled anymore")
+		}
+		return q.GiveInvitesBack(ctx, GiveInvitesBackParams{ID: actor.UserID, InvitesLeft: 1})
 	})
 }

@@ -9,13 +9,16 @@ import (
 )
 
 type Invite struct {
-	Code      string
-	CreatedBy string
-	Note      string
-	UsedBy    *string
-	CreatedAt time.Time
-	ExpiresAt time.Time
-	UsedAt    *time.Time
+	Code        string
+	CreatedBy   string
+	Note        string
+	UsedBy      *string
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+	UsedAt      *time.Time
+	ForName     string
+	CancelledAt *time.Time
+	ReturnedAt  *time.Time
 }
 
 type User struct {

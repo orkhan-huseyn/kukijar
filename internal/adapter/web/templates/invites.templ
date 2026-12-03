@@ -1,0 +1,221 @@
+package templates
+
+import (
+	"fmt"
+	"net/url"
+)
+
+type InviteRow struct {
+	Code     string
+	Who      string
+	Meta     string
+	MetaShort string // phone: same facts, fewer words
+	Expires  string
+	Status   string // Pending | Accepted | Expired | Cancelled
+	URL      string
+	Handle   string  // accepted: the new member
+	Color    string  // accepted: their avatar color; "" = neutral
+	Photo    *string // accepted: their photo
+	Pending  bool
+	Accepted bool
+}
+
+type InvitesPage struct {
+	Left      int32
+	CanPost   bool
+	Probation bool
+	Created   *InviteRow // just created: show the link instead of the form
+	Invites   []InviteRow
+	ForName   string
+	Note      string
+	Errors    map[string]string
+}
+
+func (pg InvitesPage) canInvite() bool { return pg.CanPost && !pg.Probation && (pg.Left > 0 || pg.Created != nil) }
+
+func (pg InvitesPage) leftLine() string {
+	switch {
+	case !pg.CanPost || pg.Probation:
+		return "Invites unlock when your probation ends."
+	case pg.Left == 1:
+		return "You have 1 invite to give."
+	case pg.Left == 0:
+		return "You have no invites to give right now."
+	}
+	return fmt.Sprintf("You have %d invites to give.", pg.Left)
+}
+
+func inviteMailto(name, link string) templ.SafeURL {
+	body := "I'd like you to post your learnings on kukilog. This link works once, for 14 days:\n\n" + link
+	return templ.SafeURL("mailto:?subject=" + url.PathEscape(name+" invited you to kukilog") + "&body=" + url.PathEscape(body))
+}
+
+func pillClass(status string) string {
+	switch status {
+	case "Accepted":
+		return "inv-pill ok"
+	case "Pending":
+		return "inv-pill wait"
+	}
+	return "inv-pill"
+}
+
+// Invites is one page for both widths; .d-only/.m-only swap the parts the phone design shortens.
+templ Invites(p Page, pg InvitesPage) {
+	@Layout(p) {
+		<div class="post-layout inv-page">
+			<div class="post-main">
+				<div class="inv-head">
+					<a class="back inv-back" href={ templ.SafeURL("/@" + p.Viewer.Handle) } aria-label="Back to your profile">
+						<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"></path></svg>
+						<span class="d-only">Your profile</span>
+					</a>
+					<h1>Invite someone</h1>
+				</div>
+				<p class="muted inv-left">{ pg.leftLine() }</p>
+				if pg.canInvite() {
+					<section class="card inv-new" aria-label="New invite link">
+						<h2 class="d-only">New invite link</h2>
+						if c := pg.Created; c != nil {
+							<div role="status" class="inv-made">
+								if c.Who != "No name" {
+									<strong class="ok-text">{ "✓ Link ready for " + c.Who }</strong>
+								} else {
+									<strong class="ok-text">✓ Link ready</strong>
+								}
+								<div class="inv-link">
+									<label for="inv-link" class="sr-only">Invite link</label>
+									<input id="inv-link" class="input mono" readonly value={ c.URL }/>
+									<button type="button" class="btn btn-primary d-only" data-copy-text={ c.URL } hidden>Copy link</button>
+									<button type="button" class="btn btn-primary m-only" data-share-link={ c.URL }>Share link</button>
+								</div>
+								<div class="inv-links d-only">
+									<a href={ inviteMailto(p.Viewer.Name, c.URL) }>Send by email</a>
+									<a href={ templ.SafeURL("/invite/" + c.Code) } target="_blank">Preview what they’ll see</a>
+									if pg.Left > 0 {
+										<a href="/invites">Invite someone else</a>
+									}
+								</div>
+								if pg.Left > 0 {
+									<a class="btn btn-outline m-only inv-again" href="/invites">Invite someone else</a>
+								}
+								<p class="hint">
+									{ "Expires " + c.Expires + "." }
+									<span class="d-only">You can cancel it below; the invite comes back to you.</span>
+									<span class="m-only">Cancel it below to get the invite back.</span>
+								</p>
+							</div>
+						} else {
+							<form method="post" action="/invites" class="inv-form">
+								<input type="hidden" name="csrf" value={ p.CSRF }/>
+								<div class="field">
+									<label for="for_name">Who is it for? <span class="muted">(optional)</span></label>
+									<input class="input" id="for_name" name="for_name" maxlength="80" value={ pg.ForName } aria-describedby="for-help"/>
+									if pg.Errors["for_name"] != "" {
+										<span class="form-error" id="for-help">{ pg.Errors["for_name"] }</span>
+									} else {
+										<span class="hint" id="for-help">Only for you<span class="d-only">, so you remember who each link went to</span>.</span>
+									}
+								</div>
+								<div class="field">
+									<label for="note">A note for them <span class="muted">(optional)</span></label>
+									<textarea class="input textarea" id="note" name="note" rows="3" maxlength="280" aria-describedby="note-help">{ pg.Note }</textarea>
+									if pg.Errors["note"] != "" {
+										<span class="form-error" id="note-help">{ pg.Errors["note"] }</span>
+									} else {
+										<span class="hint" id="note-help">Shown on their invitation page. Up to 280 characters.</span>
+									}
+								</div>
+								<div class="inv-submit">
+									<button class="btn btn-primary" type="submit">Create invite link</button>
+									<span class="hint">Uses 1 <span class="d-only">of your invites</span><span class="m-only">invite</span>. Works once, for 14 days.</span>
+								</div>
+							</form>
+						}
+					</section>
+				} else {
+					<section class="empty inv-none">
+						if !pg.CanPost || pg.Probation {
+							<strong>Not yet</strong>
+							<p>Once three established members mark your cookies as Real work, you get 2 invites.</p>
+						} else {
+							<strong>No invites left</strong>
+							<p>You earn more when readers mark your cookies as Real work. Cancelling a pending invite also gives it back.</p>
+						}
+					</section>
+				}
+				if len(pg.Invites) > 0 {
+					<section aria-labelledby="yours-h">
+						<h2 id="yours-h" class="section-label">Your invites</h2>
+						<ul class="card inv-list">
+							for _, i := range pg.Invites {
+								<li>
+									if i.Color != "" {
+										<span class={ "avatar", "c-" + i.Color } aria-hidden="true">
+											@face(i.Who, i.Photo)
+										</span>
+									} else {
+										<span class="avatar inv-blank" aria-hidden="true">
+											if i.Pending {
+												?
+											} else {
+												–
+											}
+										</span>
+									}
+									<span class="inv-who">
+										if i.Accepted {
+											<strong><a class="inv-name" href={ templ.SafeURL("/@" + i.Handle) }>{ i.Who }</a></strong>
+										} else {
+											<strong>{ i.Who }</strong>
+										}
+										<span class="hint d-only">{ i.Meta }</span>
+										<span class="hint m-only">{ i.MetaShort }</span>
+									</span>
+									<span class={ pillClass(i.Status), templ.KV("d-only", i.Pending) }>{ i.Status }</span>
+									if i.Pending {
+										<span class="inv-acts d-only">
+											<button type="button" class="inv-btn" data-copy-text={ i.URL } aria-label={ "Copy invite link for " + i.Who } hidden>Copy link</button>
+											<form method="post" action={ templ.SafeURL("/invites/" + i.Code + "/cancel") }>
+												<input type="hidden" name="csrf" value={ p.CSRF }/>
+												<button type="submit" class="inv-btn quiet" aria-label={ "Cancel invite for " + i.Who }>Cancel</button>
+											</form>
+										</span>
+										<details class="share inv-more m-only">
+											<summary class="icon-btn" aria-label={ "Invite options for " + i.Who + ": copy link or cancel" }>
+												<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>
+											</summary>
+											<div class="share-menu" role="menu">
+												<button class="share-opt" type="button" role="menuitem" data-copy={ i.URL } hidden>Copy link</button>
+												<form method="post" action={ templ.SafeURL("/invites/" + i.Code + "/cancel") }>
+													<input type="hidden" name="csrf" value={ p.CSRF }/>
+													<button class="share-opt" type="submit" role="menuitem">Cancel invite</button>
+												</form>
+											</div>
+										</details>
+									}
+									if i.Accepted {
+										<a class="inv-view d-only" href={ templ.SafeURL("/@" + i.Handle) }>View profile</a>
+									}
+								</li>
+							}
+						</ul>
+					</section>
+				}
+			</div>
+			<aside class="post-aside" aria-label="About invites">
+				<section class="card inv-aside">
+					<h2 class="section-label">Inviting means vouching</h2>
+					<ul class="inv-rules d-only">
+						<li>{ "Their profile shows “Invited by " + p.Viewer.Name + "”." }</li>
+						<li>They skip the application, but start on probation like everyone.</li>
+						<li>Moderators can see who invited whom.</li>
+						<li>Invite people who learn in public honestly, in any field.</li>
+					</ul>
+					<p class="m-only inv-aside-text">{ "Their profile shows “Invited by " + p.Viewer.Name + "”. They start on probation like everyone, and moderators can see who invited whom." }</p>
+				</section>
+				<p class="hint d-only">You earn more invites when readers mark your cookies as Real work. You’ll get a notification.</p>
+			</aside>
+		</div>
+	}
+}

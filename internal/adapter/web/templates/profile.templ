@@ -44,6 +44,9 @@ templ Profile(p Page, pr ProfilePage) {
 						<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4Z"></path><path d="m13.5 6.5 4 4"></path></svg>
 						Edit profile
 					</a>
+					if pr.User.CanPost {
+						<a class="btn btn-outline" href="/invites">Invite someone</a>
+					}
 				</div>
 			} else if !pr.IsMe && len(pr.Tracks) > 0 {
 				@FollowPicker(p, pr.User.DisplayName, pr.User.ID, pr.Tracks, pr.Follow, "/@"+pr.User.Handle)

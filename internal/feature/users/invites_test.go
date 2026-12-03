@@ -22,15 +22,15 @@ func TestInvites(t *testing.T) {
 		}
 	}
 
-	if _, err := s.CreateInvite(ctx, lena, "hi"); !errors.Is(err, apperr.ErrForbidden) {
+	if _, err := s.CreateInvite(ctx, lena, "", "hi"); !errors.Is(err, apperr.ErrForbidden) {
 		t.Fatalf("user without invites created one: %v", err)
 	}
 	pool.Exec(ctx, "UPDATE users SET can_post = true, probation = false, invites_left = 1 WHERE id = $1", lena.UserID)
-	inv, err := s.CreateInvite(ctx, lena, " Start a track! ")
-	if err != nil || len(inv.Code) != 12 || inv.Note != "Start a track!" {
+	inv, err := s.CreateInvite(ctx, lena, " Amira ", " Start a track! ")
+	if err != nil || len(inv.Code) != 12 || inv.Note != "Start a track!" || inv.ForName != "Amira" {
 		t.Fatalf("create: %+v %v", inv, err)
 	}
-	if _, err := s.CreateInvite(ctx, lena, ""); !errors.Is(err, apperr.ErrForbidden) {
+	if _, err := s.CreateInvite(ctx, lena, "", ""); !errors.Is(err, apperr.ErrForbidden) {
 		t.Fatalf("invites_left not spent: %v", err)
 	}
 
@@ -59,5 +59,38 @@ func TestInvites(t *testing.T) {
 	pool.Exec(ctx, "INSERT INTO invites (code, created_by, expires_at) VALUES ('old', $1, now() - interval '1 day')", lena.UserID)
 	if view, _ := s.Invite(ctx, "old"); view.State != InviteExpired {
 		t.Fatalf("expired state: %s", view.State)
+	}
+
+	// Expired unused invites come back once, when the list is opened.
+	mine, err := s.MyInvites(ctx, lena)
+	if err != nil || mine.Left != 1 || len(mine.Invites) != 2 {
+		t.Fatalf("my invites: %+v %v", mine, err)
+	}
+	if mine, _ := s.MyInvites(ctx, lena); mine.Left != 1 {
+		t.Fatalf("expired invite returned twice: %d", mine.Left)
+	}
+
+	// Cancelling a pending invite gives it back; a cancelled invite can't be accepted or cancelled again.
+	pending, err := s.CreateInvite(ctx, lena, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CancelInvite(ctx, amira, pending.Code); !errors.As(err, &ve) {
+		t.Fatalf("someone else cancelled it: %v", err)
+	}
+	if err := s.CancelInvite(ctx, lena, pending.Code); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	if err := s.CancelInvite(ctx, lena, pending.Code); !errors.As(err, &ve) {
+		t.Fatalf("cancelled twice: %v", err)
+	}
+	if mine, _ := s.MyInvites(ctx, lena); mine.Left != 1 {
+		t.Fatalf("cancel didn't return the invite: %d", mine.Left)
+	}
+	if view, _ := s.Invite(ctx, pending.Code); view.State != InviteCancelled {
+		t.Fatalf("state after cancel: %s", view.State)
+	}
+	if err := s.CancelInvite(ctx, lena, inv.Code); !errors.As(err, &ve) {
+		t.Fatalf("used invite cancelled: %v", err)
 	}
 }

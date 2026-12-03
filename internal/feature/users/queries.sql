@@ -17,7 +17,25 @@ UPDATE users SET invites_left = invites_left - 1
 WHERE id = $1 AND invites_left > 0 AND can_post AND NOT probation;
 
 -- name: CreateInvite :one
-INSERT INTO invites (code, created_by, note) VALUES ($1, $2, $3) RETURNING *;
+INSERT INTO invites (code, created_by, note, for_name) VALUES ($1, $2, $3, $4) RETURNING *;
+
+-- name: ListInvites :many
+SELECT sqlc.embed(invites), COALESCE(u.handle, '')::text AS used_handle, u.display_name AS used_name, u.color AS used_color, u.avatar_path AS used_photo
+FROM invites LEFT JOIN users u ON u.id = invites.used_by
+WHERE invites.created_by = $1
+ORDER BY invites.created_at DESC
+LIMIT 50;
+
+-- name: CancelInvite :execrows
+UPDATE invites SET cancelled_at = now(), returned_at = now()
+WHERE code = $1 AND created_by = $2 AND used_by IS NULL AND cancelled_at IS NULL AND expires_at > now();
+
+-- name: ReturnExpiredInvites :execrows
+UPDATE invites SET returned_at = now()
+WHERE created_by = $1 AND used_by IS NULL AND returned_at IS NULL AND expires_at <= now();
+
+-- name: GiveInvitesBack :exec
+UPDATE users SET invites_left = invites_left + $2 WHERE id = $1;
 
 -- name: GetInvite :one
 SELECT sqlc.embed(invites), sqlc.embed(users)

@@ -3,8 +3,11 @@ package web
 import (
 	"errors"
 	"net/http"
+	"net/url"
+	"time"
 
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
 )
@@ -58,4 +61,91 @@ func (s *Server) renderInvite(w http.ResponseWriter, r *http.Request, status int
 		pg.CanPost = u.CanPost
 	}
 	s.render(w, r, status, templates.Invite(s.page(r, inv.Inviter.DisplayName+" invited you · kukilog", ""), pg))
+}
+
+func (s *Server) myInviteRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /invites", s.invitesPage)
+	mux.HandleFunc("POST /invites", s.createInvite)
+	mux.HandleFunc("POST /invites/{code}/cancel", s.cancelInvite)
+}
+
+func (s *Server) invitesPage(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	s.renderInvites(w, r, http.StatusOK, templates.InvitesPage{})
+}
+
+func (s *Server) createInvite(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	forName, note := r.PostFormValue("for_name"), r.PostFormValue("note")
+	inv, err := s.users.CreateInvite(r.Context(), auth.ActorFrom(r.Context()), forName, note)
+	var ve *apperr.ValidationError
+	switch {
+	case err == nil:
+		http.Redirect(w, r, "/invites?new="+url.QueryEscape(inv.Code), http.StatusSeeOther)
+	case errors.As(err, &ve):
+		s.renderInvites(w, r, http.StatusUnprocessableEntity, templates.InvitesPage{ForName: forName, Note: note, Errors: map[string]string{ve.Field: ve.Msg}})
+	case errors.Is(err, apperr.ErrForbidden): // no invites left or on probation: the page explains which
+		http.Redirect(w, r, "/invites", http.StatusSeeOther)
+	default:
+		s.fail(w, r, err)
+	}
+}
+
+func (s *Server) cancelInvite(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	err := s.users.CancelInvite(r.Context(), auth.ActorFrom(r.Context()), r.PathValue("code"))
+	var ve *apperr.ValidationError
+	if err != nil && !errors.As(err, &ve) { // already used/expired/cancelled: just show the current list
+		s.fail(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/invites", http.StatusSeeOther)
+}
+
+func (s *Server) renderInvites(w http.ResponseWriter, r *http.Request, status int, pg templates.InvitesPage) {
+	mine, err := s.users.MyInvites(r.Context(), auth.ActorFrom(r.Context()))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	pg.Left, pg.CanPost, pg.Probation = mine.Left, mine.CanPost, mine.Probation
+	newCode := r.URL.Query().Get("new")
+	now := time.Now()
+	for _, row := range mine.Invites {
+		inv := row.Invite
+		ir := templates.InviteRow{Code: inv.Code, Who: inv.ForName, URL: s.cfg.AppURL + "/invite/" + inv.Code}
+		createdOn := inv.CreatedAt.Format("Jan 2")
+		created := "Created " + createdOn
+		switch users.InviteStateAt(inv, now) {
+		case users.InviteUsed:
+			ir.Status, ir.Accepted, ir.Handle = "Accepted", true, row.UsedHandle
+			ir.Who, ir.Photo = *row.UsedName, row.UsedPhoto
+			ir.Color = *row.UsedColor
+			ir.Meta = "Joined " + inv.UsedAt.Format("Jan 2")
+			ir.MetaShort = ir.Meta
+		case users.InviteCancelled:
+			ir.Status, ir.Meta, ir.MetaShort = "Cancelled", "Cancelled · invite returned to you", createdOn+" · cancelled, returned"
+		case users.InviteExpired:
+			ir.Status, ir.Meta, ir.MetaShort = "Expired", created+" · not used, invite returned", createdOn+" · not used, returned"
+		default:
+			ir.Status, ir.Pending = "Pending", true
+			ir.Expires = inv.ExpiresAt.Format("Jan 2")
+			ir.Meta = created + " · expires " + ir.Expires
+			ir.MetaShort = createdOn + " · expires " + ir.Expires
+			if inv.Code == newCode {
+				pg.Created = &ir
+			}
+		}
+		if ir.Who == "" {
+			ir.Who = "No name"
+		}
+		pg.Invites = append(pg.Invites, ir)
+	}
+	s.render(w, r, status, templates.Invites(s.page(r, "Invite someone · kukilog", "me"), pg))
 }

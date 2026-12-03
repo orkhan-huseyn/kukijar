@@ -259,3 +259,33 @@ function toast(message) {
   document.body.append(t);
   setTimeout(() => t.remove(), 2500);
 }
+
+// Copy buttons outside the share menu (invite links). Hidden without the clipboard API; the link stays selectable.
+document.querySelectorAll("[data-copy-text]").forEach((b) => (b.hidden = !navigator.clipboard));
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-copy-text]");
+  if (!b) return;
+  try {
+    await navigator.clipboard.writeText(b.dataset.copyText);
+    toast("Link copied");
+  } catch {
+    toast("Couldn’t copy. Select the link and copy it instead.");
+  }
+});
+
+// Phone "Share link": the share sheet where there is one, else copy.
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-share-link]");
+  if (!b) return;
+  const url = b.dataset.shareLink;
+  if (navigator.share) {
+    try { await navigator.share({ url }); } catch {} // closing the sheet throws
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    b.textContent = "✓ Link copied";
+  } catch {
+    toast("Couldn’t copy. Select the link and copy it instead.");
+  }
+});

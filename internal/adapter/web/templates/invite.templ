@@ -4,7 +4,7 @@ import "strings"
 
 type InvitePage struct {
 	Code         string
-	State        string // valid | used | expired
+	State        string // valid | used | expired | cancelled
 	InviterName  string
 	InviterColor string
 	InviterPhoto *string
@@ -87,9 +87,12 @@ templ Invite(p Page, inv InvitePage) {
 				if inv.State == "used" {
 					<h1 id="dead-h">This invite has already been used</h1>
 					<p>{ "Each invite works for one person. Ask " + inv.InviterName + " for a new one, or keep reading without posting." }</p>
+				} else if inv.State == "cancelled" {
+					<h1 id="dead-h">This invite was cancelled</h1>
+					<p>{ "Ask " + inv.InviterName + " for a new one, or keep reading without posting." }</p>
 				} else {
 					<h1 id="dead-h">This invite has expired</h1>
-					<p>{ "Invites last 7 days. Ask " + inv.InviterName + " to send a new one, or keep reading without posting." }</p>
+					<p>{ "Invites last 14 days. Ask " + inv.InviterName + " to send a new one, or keep reading without posting." }</p>
 				}
 				<a class="btn-auth btn-primary" href="/explore">Explore kukilog</a>
 				if p.Viewer == nil {

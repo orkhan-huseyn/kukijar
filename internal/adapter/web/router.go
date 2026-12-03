@@ -71,6 +71,7 @@ func NewRouter(d Deps) http.Handler {
 	s.authRoutes(mux)
 	s.onboardingRoutes(mux)
 	s.inviteRoutes(mux)
+	s.myInviteRoutes(mux)
 	s.trackRoutes(mux)
 	s.writeRoutes(mux)
 	s.postRoutes(mux)
