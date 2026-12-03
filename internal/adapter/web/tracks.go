@@ -14,6 +14,7 @@ import (
 
 func (s *Server) trackRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /tracks/new", s.newTrackForm)
+	mux.HandleFunc("GET /tracks/slug", s.trackSlug)
 	mux.HandleFunc("POST /tracks", s.createTrack)
 	mux.HandleFunc("POST /tracks/{id}/status", s.trackStatus)
 }
@@ -149,23 +150,70 @@ func (s *Server) newTrackForm(w http.ResponseWriter, r *http.Request) {
 	if !s.requireUser(w, r) {
 		return
 	}
-	s.render(w, r, http.StatusOK, templates.NewTrack(s.page(r, "Start a track · kukijar", ""),
-		templates.TrackForm{Next: safeNext(r.URL.Query().Get("next"))}))
+	// After creating, /tracks/new?created=<slug> shows the "Track created" card.
+	if slug := r.URL.Query().Get("created"); slug != "" {
+		t, err := s.tracks.BySlug(r.Context(), userFrom(r.Context()).Handle, slug)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		s.render(w, r, http.StatusOK, templates.NewTrack(s.page(r, "Track created · kukijar", ""), templates.TrackForm{
+			Title: t.Title, Slug: t.Slug, Description: t.Description, Topics: t.Topics, CreatedID: t.ID}))
+		return
+	}
+	s.renderTrackForm(w, r, http.StatusOK, templates.TrackForm{Next: safeNext(r.URL.Query().Get("next"))})
+}
+
+func (s *Server) renderTrackForm(w http.ResponseWriter, r *http.Request, status int, f templates.TrackForm) {
+	mine, err := s.tracks.ByOwner(r.Context(), userFrom(r.Context()).ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	f.First = len(mine) == 0
+	if f.Known, err = s.discover.TopTopics(r.Context(), 200); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, status, templates.NewTrack(s.page(r, "New track · kukijar", ""), f))
+}
+
+// trackSlug is the htmx check under the Link field.
+func (s *Server) trackSlug(w http.ResponseWriter, r *http.Request) {
+	me := userFrom(r.Context())
+	if me == nil {
+		s.notFound(w, r)
+		return
+	}
+	slug, msg := r.URL.Query().Get("slug"), ""
+	if slug != "" {
+		var ve *apperr.ValidationError
+		if err := s.tracks.CheckSlug(r.Context(), me.ID, slug); errors.As(err, &ve) {
+			msg = ve.Msg
+		} else if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	s.render(w, r, http.StatusOK, templates.SlugMsg(slug, msg))
 }
 
 func (s *Server) createTrack(w http.ResponseWriter, r *http.Request) {
-	f := templates.TrackForm{Title: r.PostFormValue("title"), Description: r.PostFormValue("description"),
+	if !s.requireUser(w, r) {
+		return
+	}
+	f := templates.TrackForm{Title: r.PostFormValue("title"), Slug: r.PostFormValue("slug"), Description: r.PostFormValue("description"),
 		Topics: r.PostFormValue("topics"), Next: r.PostFormValue("next")}
 	var topics []string
 	if strings.TrimSpace(f.Topics) != "" {
 		topics = strings.Split(f.Topics, ",")
 	}
 	t, err := s.tracks.Create(r.Context(), auth.ActorFrom(r.Context()),
-		tracks.CreateInput{Title: f.Title, Description: f.Description, Topics: topics})
+		tracks.CreateInput{Title: f.Title, Slug: f.Slug, Description: f.Description, Topics: topics})
 	var ve *apperr.ValidationError
 	if errors.As(err, &ve) {
 		f.Errors = map[string]string{ve.Field: ve.Msg}
-		s.render(w, r, http.StatusUnprocessableEntity, templates.NewTrack(s.page(r, "Start a track · kukijar", ""), f))
+		s.renderTrackForm(w, r, http.StatusUnprocessableEntity, f)
 		return
 	} else if err != nil {
 		s.fail(w, r, err)
@@ -175,7 +223,7 @@ func (s *Server) createTrack(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/write?track="+t.ID, http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/@"+userFrom(r.Context()).Handle+"/"+t.Slug, http.StatusSeeOther)
+	http.Redirect(w, r, "/tracks/new?created="+t.Slug, http.StatusSeeOther)
 }
 
 func (s *Server) trackStatus(w http.ResponseWriter, r *http.Request) {

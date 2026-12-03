@@ -32,6 +32,7 @@ func NewService(pool *pgxpool.Pool, u *users.Service) *Service {
 
 type CreateInput struct {
 	Title       string
+	Slug        string // the link; empty makes one from the title
 	Description string
 	Topics      []string // up to 3 names
 }
@@ -52,8 +53,8 @@ func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput)
 	switch {
 	case title == "" || utf8.RuneCountInString(title) > 80:
 		return nil, apperr.Invalid("title", "Give the track a name up to 80 characters")
-	case utf8.RuneCountInString(desc) > 280:
-		return nil, apperr.Invalid("description", "Keep the description under 280 characters")
+	case utf8.RuneCountInString(desc) > 200:
+		return nil, apperr.Invalid("description", "Keep the description to 200 characters")
 	case len(topics) > 3:
 		return nil, apperr.Invalid("topics", "Pick up to 3 topics")
 	}
@@ -66,7 +67,13 @@ func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput)
 	var tr Track
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		slug, err := uniqueSlug(ctx, q, actor.UserID, Slugify(title))
+		slug := in.Slug
+		var err error
+		if slug == "" {
+			slug, err = uniqueSlug(ctx, q, actor.UserID, Slugify(title))
+		} else {
+			err = checkSlug(ctx, q, actor.UserID, slug)
+		}
 		if err != nil {
 			return err
 		}
@@ -122,7 +129,29 @@ func (s *Service) BySlug(ctx context.Context, handle, slug string) (*GetTrackByS
 	return &t, err
 }
 
-var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
+var (
+	nonSlug   = regexp.MustCompile(`[^a-z0-9]+`)
+	validSlug = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+)
+
+// CheckSlug says why ownerID can't start a track at this link, or returns nil.
+func (s *Service) CheckSlug(ctx context.Context, ownerID, slug string) error {
+	return checkSlug(ctx, s.q, ownerID, slug)
+}
+
+func checkSlug(ctx context.Context, q *Queries, owner, slug string) error {
+	if len(slug) > 60 || !validSlug.MatchString(slug) {
+		return apperr.Invalid("slug", "Use lowercase letters, numbers and single dashes.")
+	}
+	taken, err := q.SlugsLike(ctx, SlugsLikeParams{OwnerID: owner, Slug: slug})
+	if err != nil {
+		return err
+	}
+	if slices.Contains(taken, slug) {
+		return apperr.Invalid("slug", "You already have a track at this link. Try another.")
+	}
+	return nil
+}
 
 // Slugify keeps ASCII letters and digits joined by hyphens, at most 60 characters.
 func Slugify(s string) string {

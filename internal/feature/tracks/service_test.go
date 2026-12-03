@@ -3,6 +3,7 @@ package tracks
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
@@ -76,7 +77,10 @@ func TestCreate(t *testing.T) {
 	}
 
 	var ve *apperr.ValidationError
-	for _, bad := range []CreateInput{{Title: " "}, {Title: "x", Topics: []string{"a", "b", "c", "d"}}, {Title: "x", Topics: []string{"!!!"}}} {
+	if own, err := s.Create(ctx, a, CreateInput{Title: "Whatever", Slug: "my-link"}); err != nil || own.Slug != "my-link" {
+		t.Fatalf("chosen slug: %+v %v", own, err)
+	}
+	for _, bad := range []CreateInput{{Title: " "}, {Title: "x", Slug: "my-link"}, {Title: "x", Slug: "Bad--Link"}, {Title: "x", Description: strings.Repeat("a", 201)}, {Title: "x", Topics: []string{"a", "b", "c", "d"}}, {Title: "x", Topics: []string{"!!!"}}} {
 		if _, err := s.Create(ctx, a, bad); !errors.As(err, &ve) {
 			t.Errorf("%+v: want validation error, got %v", bad, err)
 		}

@@ -1,6 +1,13 @@
 package templates
 
-import "github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
+import (
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/orkhan-huseyn/kukilog/internal/feature/discover"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
+)
 
 type TrackPage struct {
 	Track       tracks.GetTrackBySlugRow
@@ -87,45 +94,288 @@ templ Track(p Page, tp TrackPage) {
 
 type TrackForm struct {
 	Title       string
+	Slug        string
 	Description string
-	Topics      string
+	Topics      string // names joined by commas
 	Next        string
 	Errors      map[string]string
+	First       bool                   // no tracks yet: the "first track" wording
+	Known       []discover.TopTopicsRow // topic suggestions
+	CreatedID   string                 // set on the "Track created" card
 }
 
+func (f TrackForm) topicList() []string {
+	var out []string
+	for _, t := range strings.Split(f.Topics, ",") {
+		if t = strings.TrimSpace(t); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func (f TrackForm) heading() string {
+	if f.First && f.CreatedID == "" {
+		return "Start your first track"
+	}
+	return "New track"
+}
+
+// back is where the back link and Cancel go: the feed for a first track, else your profile.
+func (f TrackForm) back(p Page) (href, label, aria string) {
+	if f.First {
+		return "/", "Feed", "Back to the feed"
+	}
+	return "/@" + p.Viewer.Handle, "Your profile", "Back to your profile"
+}
+
+func backHref(f TrackForm, p Page) string { h, _, _ := f.back(p); return h }
+
+// NewTrack is one page for both widths: the phone hides the aside and moves Create into the header.
 templ NewTrack(p Page, f TrackForm) {
 	@Layout(p) {
-		<form class="card form-card" method="post" action="/tracks" novalidate>
-			<input type="hidden" name="csrf" value={ p.CSRF }/>
-			<input type="hidden" name="next" value={ f.Next }/>
-			<h1>Start a track</h1>
-			<p class="muted">A track is one thing you’re learning. Every kuki belongs to one.</p>
-			@textField("title", "Name", f.Title, f.Errors["title"], "e.g. Learning Inference Engineering")
-			@textField("description", "What is it about? (optional)", f.Description, f.Errors["description"], "")
-			@textField("topics", "Topics (optional, up to 3, separated by commas)", f.Topics, f.Errors["topics"], "e.g. Inference Engineering, GPUs")
-			<button class="btn-auth btn-primary" type="submit">Start track</button>
-		</form>
+		<div class="nt-page">
+			<div class="nt-head">
+				{{ href, label, aria := f.back(p) }}
+				<a class="back nt-back" href={ templ.SafeURL(href) } aria-label={ aria }>
+					<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"></path></svg>
+					<span class="d-only">{ label }</span>
+				</a>
+				<h1>
+					<span class="d-only">{ f.heading() }</span>
+					<span class="m-only">
+						if f.First && f.CreatedID == "" {
+							Your first track
+						} else {
+							New track
+						}
+					</span>
+				</h1>
+				if f.CreatedID == "" {
+					<button class="btn btn-primary m-only nt-create" type="submit" form="nt-form">Create</button>
+				}
+			</div>
+			if f.CreatedID == "" {
+				<p class="nt-sub">
+					if f.First {
+						<span class="d-only">You’re in. Before you post, make a track: one thing you’re learning. Every kuki you post goes in a track, and readers follow tracks, not people.</span>
+						<span class="m-only">Before you post, make a track: one thing you’re learning. Every kuki goes in a track.</span>
+					} else {
+						<span class="d-only">A track is one thing you’re learning. Every kuki you post goes in a track, and readers can follow just this one.</span>
+						<span class="m-only">One thing you’re learning. Every kuki goes in a track, and readers can follow just this one.</span>
+					}
+				</p>
+			}
+			<div class="nt-grid">
+				if f.CreatedID != "" {
+					@trackCreated(p, f)
+				} else {
+					@trackForm(p, f)
+				}
+				<aside class="nt-aside d-only">
+					<div class="nt-preview-wrap">
+						<h2 class="nt-eyebrow">Preview on your profile</h2>
+						<div class="card nt-preview">
+							<div class="nt-pv-who">
+								<span class={ "avatar", "nt-av", "c-" + p.Viewer.Color } aria-hidden="true">
+									@face(p.Viewer.Name, p.Viewer.Photo)
+								</span>
+								<strong>{ p.Viewer.Name }</strong>
+								<span class="nt-pv-status"><span class="status-dot" aria-hidden="true"></span>Active</span>
+							</div>
+							<strong class={ "nt-pv-title", templ.KV("is-empty", f.Title == "") } data-pv-title>
+								if f.Title == "" {
+									Your track’s name
+								} else {
+									{ f.Title }
+								}
+							</strong>
+							<p class="nt-pv-desc" data-pv-desc hidden?={ f.Description == "" }>{ f.Description }</p>
+							<div class="nt-pv-topics" data-pv-topics>
+								for _, t := range f.topicList() {
+									<span class="chip">{ t }</span>
+								}
+							</div>
+							<div class="nt-pv-foot">
+								@ActivityStrip(nil)
+								<span class="muted small">No kukis yet</span>
+							</div>
+						</div>
+					</div>
+					<div class="card nt-tips">
+						<h2>What makes a good track</h2>
+						<ul>
+							<li>One thing you’re learning, named so a stranger knows what to expect.</li>
+							<li>Separate tracks for separate subjects. People follow tracks, not you, so they pick only what they care about.</li>
+							<li>Every kuki goes in a track. Show the real work: code, a proof, a source, a mistake.</li>
+						</ul>
+						<a href="/rules">Read the house rules</a>
+					</div>
+				</aside>
+			</div>
+		</div>
+		if f.CreatedID == "" {
+			@templ.JSONScript("known-topics", f.Known)
+			<script src={ asset("/static/js/track-form.js") } defer></script>
+		}
 	}
 }
 
-templ textField(name, label, value, errMsg, placeholder string) {
-	<div class="field">
-		<label for={ name }>{ label }</label>
-		<input
-			class="input"
-			id={ name }
-			name={ name }
-			value={ value }
-			placeholder={ placeholder }
-			if errMsg != "" {
-				aria-invalid="true"
-				aria-describedby={ name + "-err" }
+templ trackForm(p Page, f TrackForm) {
+	<form id="nt-form" class="card nt-form" method="post" action="/tracks" novalidate>
+		<input type="hidden" name="csrf" value={ p.CSRF }/>
+		<input type="hidden" name="next" value={ f.Next }/>
+		<div class="nt-fields">
+			<div class="field">
+				<label for="title">What are you learning?</label>
+				<input
+					class="input nt-title"
+					id="title"
+					name="title"
+					maxlength="80"
+					value={ f.Title }
+					placeholder="e.g. Learning Ottoman Turkish script"
+					aria-describedby="title-help"
+					if f.Errors["title"] != "" {
+						aria-invalid="true"
+					}
+				/>
+				if f.Errors["title"] != "" {
+					<span class="form-error nt-msg" id="title-help">
+						@alertIcon()
+						{ f.Errors["title"] }
+					</span>
+				} else {
+					<span class="hint" id="title-help">Up to 80 characters. You can rename it later.</span>
+				}
+			</div>
+			<div class="field">
+				<label for="slug">Link</label>
+				<div class="input input-wrap nt-slug">
+					<span class="mono" aria-hidden="true"><span class="d-only">kukijar/</span>{ "@" + p.Viewer.Handle + "/" }</span>
+					<input
+						id="slug"
+						name="slug"
+						maxlength="60"
+						value={ f.Slug }
+						spellcheck="false"
+						autocapitalize="none"
+						autocomplete="off"
+						aria-describedby="slug-msg"
+						hx-get="/tracks/slug"
+						hx-trigger="input changed delay:300ms"
+						hx-target="#slug-msg"
+						hx-swap="outerHTML"
+					/>
+				</div>
+				@SlugMsg(f.Slug, f.Errors["slug"])
+			</div>
+			<div class="field">
+				<label for="description">Description <span class="muted">(optional)</span></label>
+				<textarea
+					class="input textarea"
+					id="description"
+					name="description"
+					rows="3"
+					maxlength="200"
+					placeholder="What you’re after, and how you’ll show the work."
+					aria-describedby="desc-help"
+					if f.Errors["description"] != "" {
+						aria-invalid="true"
+					}
+				>{ f.Description }</textarea>
+				<span class="hint nt-split" id="desc-help">
+					if f.Errors["description"] != "" {
+						<span class="form-error">{ f.Errors["description"] }</span>
+					} else {
+						<span class="d-only">Shown under the title on your track and in Explore.</span>
+					}
+					<span data-count>{ fmt.Sprintf("%d/200", utf8.RuneCountInString(f.Description)) }</span>
+				</span>
+			</div>
+			<fieldset class="field nt-topics">
+				<legend>Topics <span class="muted">(up to 3)</span></legend>
+				<input type="hidden" name="topics" value={ f.Topics }/>
+				<div class="input nt-topicbox" data-topicbox>
+					<input id="topic-q" class="nt-topic-q" maxlength="40" aria-label="Add a topic" aria-describedby="topic-help" placeholder="Search topics, e.g. Paleography" autocomplete="off"/>
+				</div>
+				<div class="nt-sugg" role="group" aria-label="Topic suggestions" data-sugg hidden>
+					<span class="nt-eyebrow d-only" data-sugg-label>Suggested</span>
+				</div>
+				if f.Errors["topics"] != "" {
+					<span class="form-error" id="topic-help">{ f.Errors["topics"] }</span>
+				} else {
+					<span class="hint" id="topic-help">Topics connect your track to others learning the same thing, on Explore. They never fill anyone’s feed.</span>
+				}
+			</fieldset>
+			<p class="nt-active">
+				<span class="status-dot" aria-hidden="true"></span>
+				<span>Starts as <strong>Active</strong>. <span class="d-only">You can pause</span><span class="m-only">Pause</span> or complete it later from the track page.</span>
+			</p>
+		</div>
+		<div class="nt-foot">
+			if len(f.Errors) > 0 {
+				<span class="form-error" role="alert">Fix the highlighted fields to create the track.</span>
 			}
-		/>
-		if errMsg != "" {
-			<span class="form-error" id={ name + "-err" }>{ errMsg }</span>
-		}
+			<div class="nt-actions d-only">
+				<a class="btn btn-ghost" href={ templ.SafeURL(backHref(f, p)) }>
+					if f.First {
+						Not now
+					} else {
+						Cancel
+					}
+				</a>
+				<button class="btn btn-primary" type="submit">Create track</button>
+			</div>
+		</div>
+	</form>
+}
+
+templ trackCreated(p Page, f TrackForm) {
+	<div class="nt-done-wrap">
+		<section class="card nt-done" role="status" aria-labelledby="nt-done-h">
+			<div class="nt-done-head">
+				<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"></circle><path d="M7.5 12.5l3 3 6-6.5"></path></svg>
+				<h2 id="nt-done-h">Track created</h2>
+			</div>
+			<div class="nt-done-name">
+				<strong>{ f.Title }</strong>
+				<span class="mono">{ "kukijar/@" + p.Viewer.Handle + "/" + f.Slug }</span>
+			</div>
+			<p>
+				<span class="d-only">People who follow all your tracks will see its kukis in their feed. People who follow only some of your tracks get a “New track” prompt and choose.</span>
+				<span class="m-only">People who follow all your tracks will see it in their feed. Others get a “New track” prompt and choose.</span>
+			</p>
+			<div class="nt-done-acts">
+				<a class="btn btn-primary" href={ templ.SafeURL("/write?track=" + f.CreatedID) }>
+					<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"></path></svg>
+					Post your first kuki
+				</a>
+				<a class="btn btn-outline" href={ templ.SafeURL("/@" + p.Viewer.Handle + "/" + f.Slug) }>Go to the track</a>
+			</div>
+		</section>
 	</div>
+}
+
+templ SlugMsg(slug, errMsg string) {
+	if errMsg != "" {
+		<span id="slug-msg" class="form-error nt-msg" role="status" aria-live="polite">
+			@alertIcon()
+			{ errMsg }
+		</span>
+	} else if slug == "" {
+		<span id="slug-msg" class="hint" role="status" aria-live="polite">Made from the title.</span>
+	} else {
+		<span id="slug-msg" class="success nt-msg" role="status" aria-live="polite">
+			<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+			<span class="d-only">Available. Made from the title; it can’t change after you create the track, so old links keep working.</span>
+			<span class="m-only">Available. Fixed once created.</span>
+		</span>
+	}
+}
+
+templ alertIcon() {
+	<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16.5v.01"></path></svg>
 }
 
 // statusMenu lets the owner change the track's status: a dropdown on desktop, a bottom sheet on phones.
