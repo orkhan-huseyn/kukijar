@@ -142,7 +142,7 @@ func (s *Server) renderWrite(w http.ResponseWriter, r *http.Request, status int,
 		s.fail(w, r, err)
 		return
 	}
-	p := s.page(r, "Write · kukijar", "")
+	p := s.page(r, "Post a kuki · kukijar", "")
 	p.Content = true
 	s.render(w, r, status, templates.Write(p, wp))
 }

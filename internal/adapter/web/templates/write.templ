@@ -126,13 +126,13 @@ templ chunkEditor(p Page, i, n int, text string) {
 				<div class="toolbar" role="toolbar" aria-label="Formatting">
 					@toolBtn("bold", "Bold (Ctrl+B)", "B", "tb-bold")
 					@toolBtn("italic", "Italic (Ctrl+I)", "I", "tb-italic")
-					@toolBtn("code", "Inline code", "</>", "")
-					@toolBtn("codeblock", "Code block", "{ }", "")
+					@toolIcon("code", "Inline code")
+					@toolIcon("codeblock", "Code block")
 					@toolBtn("math", "Math formula", "∑", "tb-math")
-					@toolBtn("quote", "Quote or source", "❝", "")
-					@toolBtn("link", "Link (Ctrl+K)", "🔗", "")
-					@toolBtn("list", "Bulleted list", "•", "")
-					@toolBtn("image", "Image or diagram", "🖼", "")
+					@toolIcon("quote", "Quote or source")
+					@toolIcon("link", "Link (Ctrl+K)")
+					@toolIcon("list", "Bulleted list")
+					@toolIcon("image", "Image or diagram")
 				</div>
 				<span class={ "count", templ.KV("over", posts.TextLength(text) > posts.MaxChunkRunes) } data-count data-n={ fmt.Sprint(posts.TextLength(text)) }></span>
 				// Always rendered so editor.js can add, move and delete chunks without a reload.
@@ -154,13 +154,27 @@ templ composerMe(p Page) {
 	}
 }
 
+// toolIcons are the toolbar's stroke icons from the design, keyed by data-md op.
+var toolIcons = map[string]string{
+	"code":      `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"></path></svg>`,
+	"codeblock": `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="m9 10-2 2 2 2M15 10l2 2-2 2"></path></svg>`,
+	"quote":     `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h4v4c0 3-1.5 5-4 6M14 7h4v4c0 3-1.5 5-4 6"></path></svg>`,
+	"link":      `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"></path></svg>`,
+	"list":      `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"></path><circle cx="4.5" cy="6" r="1"></circle><circle cx="4.5" cy="12" r="1"></circle><circle cx="4.5" cy="18" r="1"></circle></svg>`,
+	"image":     `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="9" cy="10" r="1.5"></circle><path d="m21 16-5-5-9 9"></path></svg>`,
+}
+
+templ toolIcon(op, label string) {
+	<button class="tool" type="button" data-md={ op } aria-label={ label }><span aria-hidden="true">@templ.Raw(toolIcons[op])</span></button>
+}
+
 templ toolBtn(op, label, glyph, class string) {
 	<button class={ "tool", class } type="button" data-md={ op } aria-label={ label }><span aria-hidden="true">{ glyph }</span></button>
 }
 
 templ PreviewChunks(chunks []string) {
 	if len(chunks) == 0 {
-		<p class="muted">Nothing to preview yet.</p>
+		<p class="muted">Nothing to preview yet. Write something first.</p>
 	}
 	for i, h := range chunks {
 		<section class="thread-chunk">
@@ -174,7 +188,7 @@ templ PreviewChunks(chunks []string) {
 
 func chunkPlaceholder(i int) string {
 	if i == 0 {
-		return "What did you learn today?"
+		return "What did you learn?"
 	}
-	return "Keep going…"
+	return "Add more: the detail, the source, or the mistake"
 }

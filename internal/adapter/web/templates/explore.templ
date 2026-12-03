@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/discover"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/markdown"
 	"strings"
 )
 
@@ -64,24 +65,24 @@ templ Explore(p Page, ep ExplorePage) {
 
 templ exploreRow(p Page, ep ExplorePage, r discover.ExploreRow) {
 	<li class="explore-row">
-		<span class={ "avatar", "avatar-sm", "c-" + r.Color } aria-hidden="true">
+		<span class={ "avatar", "avatar-tile", "c-" + r.Color } aria-hidden="true">
 			@face(r.DisplayName, r.AvatarPath)
 		</span>
 		<div class="explore-main">
-			<span class="who">
-				<a href={ templ.SafeURL("/@" + r.Handle) }>{ r.DisplayName }</a>
-				<span class="status">{ statusLabel(r.Status) }</span>
-			</span>
-			<a class="explore-title" href={ templ.SafeURL("/@" + r.Handle + "/" + r.Slug) }>{ r.Title }</a>
-			@ActivityStrip(r.Weeks)
-			if r.TopicSlug != "" {
-				<span class="explore-topic">
-					<a class="chip" href={ templ.SafeURL("/t/" + r.TopicSlug) }>{ r.TopicName }</a>
-					if r.Others > 0 {
-						<a class="muted" href={ templ.SafeURL("/t/" + r.TopicSlug) }>{ othersLabel(r.Others) }</a>
-					}
-				</span>
+			<div class="explore-head-line">
+				<a class="explore-title" href={ templ.SafeURL("/@" + r.Handle + "/" + r.Slug) }>{ r.Title }</a>
+				<a class="explore-by" href={ templ.SafeURL("/@" + r.Handle) }>{ "by " + r.DisplayName }</a>
+			</div>
+			if r.LatestHtml != "" {
+				<p class="explore-latest">Latest: <span>{ markdown.Excerpt(r.LatestHtml, 70) }</span></p>
 			}
+			if r.Network > 0 {
+				<span class="explore-social">{ networkLabel(r.Network) }</span>
+			}
+		</div>
+		<div class="explore-stats">
+			@ActivityStrip(r.Weeks)
+			<span>{ fmt.Sprintf("%d %s", r.Posts, plural(int(r.Posts), "kuki", "kukis")) }<span class="d-only">{ trackStats(r.Saved) }</span></span>
 		</div>
 		if r.OwnerID != ep.MyID {
 			@FollowTrack(p, r.ID, r.Following, ep.Base+"?sort="+ep.Sort)
@@ -89,11 +90,20 @@ templ exploreRow(p Page, ep ExplorePage, r discover.ExploreRow) {
 	</li>
 }
 
-func othersLabel(n int32) string {
+func networkLabel(n int32) string {
 	if n == 1 {
-		return "1 other is learning this"
+		return "Followed by 1 person you follow"
 	}
-	return fmt.Sprintf("%d others are learning this", n)
+	return fmt.Sprintf("Followed by %d people you follow", n)
+}
+
+// trackStats is the desktop-only rest of "23 kukis on this track · saved 88 times".
+func trackStats(saved int32) string {
+	s := " on this track"
+	if saved > 0 {
+		s += fmt.Sprintf(" · saved %d %s", saved, plural(int(saved), "time", "times"))
+	}
+	return s
 }
 
 // ActivityStrip is 12 squares, oldest week first, filled when the track had a post that week.

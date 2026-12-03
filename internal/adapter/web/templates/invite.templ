@@ -3,17 +3,20 @@ package templates
 import "strings"
 
 type InvitePage struct {
-	Code         string
-	State        string // valid | used | expired | cancelled
-	InviterName  string
-	InviterColor string
-	InviterPhoto *string
-	Note         string
-	Expires      string
-	CanPost      bool // signed-in viewer already has posting rights
-	Error        string
-	Login        LoginState
+	Code          string
+	State         string // valid | used | expired | cancelled
+	InviterName   string
+	InviterColor  string
+	InviterPhoto  *string
+	Note          string
+	Expires       string
+	CanPost       bool // signed-in viewer already has posting rights
+	Error         string
+	Login         LoginState
+	InviterTracks []Link // up to two active tracks, for "Lena is learning …"
 }
+
+type Link struct{ Title, URL string }
 
 templ Invite(p Page, inv InvitePage) {
 	@AuthLayout(p) {
@@ -24,6 +27,17 @@ templ Invite(p Page, inv InvitePage) {
 						@face(inv.InviterName, inv.InviterPhoto)
 					</span>
 					<h1 id="inv-h">{ inv.InviterName } invited you to post on kukijar</h1>
+					if len(inv.InviterTracks) > 0 {
+						<p class="invite-learning">
+							{ firstName(inv.InviterName) + " is learning " }
+							for i, t := range inv.InviterTracks {
+								if i > 0 {
+									{ " and " }
+								}
+								<a href={ templ.SafeURL(t.URL) }>{ t.Title }</a>
+							}
+						</p>
+					}
 				</div>
 				if inv.Note != "" {
 					<figure class="invite-note">

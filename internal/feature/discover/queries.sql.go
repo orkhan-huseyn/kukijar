@@ -25,6 +25,10 @@ WITH learners AS (
                  FROM posts p WHERE p.track_id = t.id AND p.created_at > now() - interval '12 weeks')::int[] AS weeks,
            (SELECT count(*) FROM saves s JOIN posts p ON p.id = s.post_id
             WHERE p.track_id = t.id AND s.created_at > now() - interval '30 days')::int AS saves,
+           (SELECT count(*) FROM saves s JOIN posts p ON p.id = s.post_id WHERE p.track_id = t.id)::int AS saved,
+           (SELECT count(*) FROM posts p WHERE p.track_id = t.id)::int AS posts,
+           coalesce((SELECT c.body_html FROM posts p JOIN chunks c ON c.post_id = p.id AND c.position = 1
+                     WHERE p.track_id = t.id ORDER BY p.created_at DESC LIMIT 1), '')::text AS latest_html,
            (SELECT count(DISTINCT f.follower_id) FROM follows f
             WHERE f.author_id = t.owner_id AND (f.track_id IS NULL OR f.track_id = t.id)
               AND f.follower_id IN (SELECT m.author_id FROM follows m WHERE m.follower_id = $2::uuid))::int AS network,
@@ -41,7 +45,7 @@ WITH learners AS (
           WHERE tt.track_id = t.id AND tp.slug = $4::text))
 )
 SELECT r.id, r.slug, r.title, r.status, r.created_at, r.owner_id, r.handle, r.display_name, r.color, r.avatar_path,
-       r.weeks, r.saves, r.network, r.following,
+       r.weeks, r.saves, r.saved, r.posts, r.latest_html, r.network, r.following,
        coalesce(tp.slug, '')::text AS topic_slug, coalesce(tp.name, '')::text AS topic_name,
        coalesce(l.n - 1, 0)::int AS others
 FROM ranked r
@@ -81,6 +85,9 @@ type ExploreRow struct {
 	AvatarPath  *string
 	Weeks       []int32
 	Saves       int32
+	Saved       int32
+	Posts       int32
+	LatestHtml  string
 	Network     int32
 	Following   bool
 	TopicSlug   string
@@ -117,6 +124,9 @@ func (q *Queries) Explore(ctx context.Context, arg ExploreParams) ([]ExploreRow,
 			&i.AvatarPath,
 			&i.Weeks,
 			&i.Saves,
+			&i.Saved,
+			&i.Posts,
+			&i.LatestHtml,
 			&i.Network,
 			&i.Following,
 			&i.TopicSlug,

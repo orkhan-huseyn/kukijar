@@ -10,7 +10,7 @@ import (
 templ Post(p Page, t *posts.Thread, following bool, social Social) {
 	@Layout(p) {
 		<div class="post-layout">
-			<a class="back" href={ templ.SafeURL(trackURL(t)) }>{ "← " + t.Track.Title }</a>
+			<a class="back" href="/">← Back to feed</a>
 			<div class="post-main">
 				<article class="thread">
 					<header class="thread-head">
@@ -24,7 +24,7 @@ templ Post(p Page, t *posts.Thread, following bool, social Social) {
 							</span>
 						</div>
 						<div class="thread-author">
-							<span class={ "avatar", "avatar-md", "c-" + t.Author.Color } aria-hidden="true">
+							<span class={ "avatar", "avatar-md", "avatar-solid", "c-" + t.Author.Color } aria-hidden="true">
 								@face(t.Author.DisplayName, t.Author.AvatarPath)
 							</span>
 							<div>
@@ -70,7 +70,7 @@ templ Post(p Page, t *posts.Thread, following bool, social Social) {
 						<p class="muted">{ t.Track.Description }</p>
 					}
 					<div class="chips">
-						<span class="status">{ statusLabel(t.Track.Status) }</span>
+						<span class={ "status", "status-" + t.Track.Status }>{ statusLabel(t.Track.Status) }</span>
 						<span class="status">{ postsLabel(t.Total) }</span>
 					</div>
 					@TrackActions(p, t.Track.ID, following, p.Viewer == nil || p.Viewer.Handle != t.Author.Handle, "/p/"+t.Post.ID)
@@ -92,7 +92,9 @@ templ Post(p Page, t *posts.Thread, following bool, social Social) {
 	}
 }
 
-func postsLabel(n int) string { return fmt.Sprintf("%d %s", n, plural(n, "kuki", "kukis")) }
+func postsLabel(n int) string {
+	return fmt.Sprintf("%d %s on this track", n, plural(n, "kuki", "kukis"))
+}
 
 func plural(n int, one, many string) string {
 	if n == 1 {

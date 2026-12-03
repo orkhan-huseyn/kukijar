@@ -1,14 +1,22 @@
 package templates
 
 import (
+	"fmt"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/follows"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
 )
 
 // FollowTrack is the fixed-width "+ Follow track" / "✓ Following" toggle for one track.
 templ FollowTrack(p Page, trackID string, following bool, next string) {
+	@followTrack(p, trackID, following, next, "Following", "Follow track")
+}
+
+templ followTrack(p Page, trackID string, following bool, next, onLabel, offLabel string) {
 	if p.Viewer == nil {
-		<a class="btn btn-follow" href={ templ.SafeURL("/login?next=" + next) }>+ Follow track</a>
+		<a class="btn btn-follow" href={ templ.SafeURL("/login?next=" + next) }>
+			@plusIcon("14")
+			{ offLabel }
+		</a>
 	} else {
 		<form method="post" action="/follows/track">
 			<input type="hidden" name="csrf" value={ p.CSRF }/>
@@ -16,10 +24,16 @@ templ FollowTrack(p Page, trackID string, following bool, next string) {
 			<input type="hidden" name="next" value={ next }/>
 			if following {
 				<input type="hidden" name="follow" value="0"/>
-				<button class="btn btn-follow following" type="submit" aria-pressed="true">✓ Following</button>
+				<button class="btn btn-follow following" type="submit" aria-pressed="true">
+					<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+					{ onLabel }
+				</button>
 			} else {
 				<input type="hidden" name="follow" value="1"/>
-				<button class="btn btn-follow" type="submit" aria-pressed="false">+ Follow track</button>
+				<button class="btn btn-follow" type="submit" aria-pressed="false">
+					@plusIcon("14")
+					{ offLabel }
+				</button>
 			}
 		</form>
 	}
@@ -29,7 +43,7 @@ templ FollowTrack(p Page, trackID string, following bool, next string) {
 templ TrackActions(p Page, trackID string, following, canFollow bool, next string) {
 	<div class="track-actions">
 		if canFollow {
-			@FollowTrack(p, trackID, following, next)
+			@followTrack(p, trackID, following, next, "Following track", "Follow this track")
 		}
 		<a class="btn btn-rss" href={ templ.SafeURL(p.RSS) } aria-label="RSS feed for this track" title="RSS feed">
 			<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"></path><circle cx="6" cy="18" r="1.5" fill="currentColor" stroke="none"></circle></svg>
@@ -44,11 +58,8 @@ templ FollowPicker(p Page, author string, authorID string, list []tracks.ListTra
 	} else {
 		<details class="follow-picker">
 			<summary class="btn btn-primary">
-				if st.Any() {
-					Following ▾
-				} else {
-					Follow ▾
-				}
+				{ followLabel(st, len(list)) }
+				<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>
 			</summary>
 			<form class="picker" method="post" action="/follows" aria-label={ "Choose what to follow of " + author }>
 				<input type="hidden" name="csrf" value={ p.CSRF }/>
@@ -82,4 +93,14 @@ templ FollowPicker(p Page, author string, authorID string, list []tracks.ListTra
 			</form>
 		</details>
 	}
+}
+
+func followLabel(st follows.State, total int) string {
+	switch {
+	case st.All:
+		return "Following all tracks"
+	case len(st.Tracks) > 0:
+		return fmt.Sprintf("Following %d of %d tracks", len(st.Tracks), total)
+	}
+	return "Follow"
 }

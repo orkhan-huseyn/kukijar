@@ -21,6 +21,7 @@ SELECT t.*,
                  WHERE tt.track_id = t.id), '')::text AS topics,
        coalesce((SELECT c.body_html FROM posts p JOIN chunks c ON c.post_id = p.id AND c.position = 1
                  WHERE p.track_id = t.id ORDER BY p.created_at DESC LIMIT 1), '')::text AS latest_html,
+       (SELECT count(*) FROM posts p WHERE p.track_id = t.id AND p.created_at > now() - interval '12 weeks')::int AS recent_posts,
        array(SELECT DISTINCT floor(extract(epoch FROM now() - p.created_at) / 604800)::int
              FROM posts p WHERE p.track_id = t.id AND p.created_at > now() - interval '12 weeks')::int[] AS weeks
 FROM tracks t

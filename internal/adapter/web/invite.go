@@ -60,6 +60,16 @@ func (s *Server) renderInvite(w http.ResponseWriter, r *http.Request, status int
 	if u := userFrom(r.Context()); u != nil {
 		pg.CanPost = u.CanPost
 	}
+	// The "is learning" line is a nice-to-have: a failed lookup only hides it.
+	if ts, err := s.tracks.ByOwner(r.Context(), inv.Inviter.ID); err == nil {
+		for _, t := range ts {
+			if t.Status == "active" && len(pg.InviterTracks) < 2 {
+				pg.InviterTracks = append(pg.InviterTracks, templates.Link{Title: t.Title, URL: "/@" + inv.Inviter.Handle + "/" + t.Slug})
+			}
+		}
+	} else {
+		logErr(r, "inviter tracks", err)
+	}
 	s.render(w, r, status, templates.Invite(s.page(r, inv.Inviter.DisplayName+" invited you · kukijar", ""), pg))
 }
 

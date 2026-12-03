@@ -108,7 +108,7 @@
     chunks.forEach((c, i) => {
       const ta = c.querySelector("textarea");
       ta.id = `chunk-${i}`;
-      ta.placeholder = i === 0 ? "What did you learn today?" : "Keep going…";
+      ta.placeholder = i === 0 ? "What did you learn?" : "Add more: the detail, the source, or the mistake";
       const label = c.querySelector("label");
       label.htmlFor = ta.id;
       label.textContent = `Chunk ${i + 1}`;

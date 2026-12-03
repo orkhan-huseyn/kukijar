@@ -62,7 +62,7 @@ templ Track(p Page, tp TrackPage) {
 				if tp.IsOwner {
 					<a class="new-post" href={ templ.SafeURL("/write?track=" + tp.Track.ID) }>
 						<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"></path><path d="m14 8 3 3"></path></svg>
-						New kuki
+						Post a kuki
 					</a>
 				} else {
 					<div class="track-follow">

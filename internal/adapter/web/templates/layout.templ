@@ -171,9 +171,9 @@ templ topBar(p Page) {
 				<label for="q" class="sr-only">Search</label>
 				<input id="q" name="q" type="search" placeholder="Search tracks, topics, people" value={ p.Query }/>
 			</form>
-			<a class="btn btn-primary" href="/write">
+			<a class="btn btn-primary" href="/write" aria-label="Post a kuki">
 				@plusIcon("16")
-				Write
+				Post
 			</a>
 			if p.Viewer != nil {
 				<a class={ "avatar", "c-" + p.Viewer.Color } href={ templ.URL("/@" + p.Viewer.Handle) } aria-label="Your profile, tracks and saved kukis" aria-current={ onProfile(p) }>

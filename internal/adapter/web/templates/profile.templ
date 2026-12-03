@@ -1,11 +1,13 @@
 package templates
 
 import (
+	"fmt"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/follows"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/markdown"
 	"strings"
+	"time"
 )
 
 type ProfilePage struct {
@@ -35,7 +37,7 @@ templ Profile(p Page, pr ProfilePage) {
 					if pr.InvitedBy != nil {
 						<span>Invited by <a href={ templ.SafeURL("/@" + pr.InvitedBy.Handle) }>{ pr.InvitedBy.DisplayName }</a></span>
 					}
-					<span>{ "Learning in public since " + pr.User.CreatedAt.Format("Jan 2006") }</span>
+					<span>{ profileStats(pr) }</span>
 				</div>
 			</div>
 			if pr.IsMe {
@@ -123,23 +125,28 @@ templ profileTracks(p Page, pr ProfilePage) {
 								<span class="status">{ statusLabel(t.Status) }</span>
 							</div>
 							<a class="track-title" href={ templ.SafeURL("/@" + pr.User.Handle + "/" + t.Slug) }>{ t.Title }</a>
+						</div>
+						<div class="track-card-body">
+							<p class="track-latest">
+								if t.LatestHtml == "" {
+									No kukis yet
+								} else {
+									Latest: <span>{ markdown.Excerpt(t.LatestHtml, 90) }</span>
+								}
+							</p>
 							<span class="strip-row">
 								@ActivityStrip(t.Weeks)
-								<span class="muted small" aria-hidden="true">{ stripLabel(t.Weeks) }</span>
+								<span class="muted small" aria-hidden="true">{ fmt.Sprintf("%d %s on this track · last 12 weeks", t.RecentPosts, plural(int(t.RecentPosts), "kuki", "kukis")) }</span>
 							</span>
-						</div>
-						<p class="track-latest">
-							if t.LatestHtml == "" {
-								No kukis yet
-							} else {
-								Latest: <span>{ markdown.Excerpt(t.LatestHtml, 90) }</span>
-							}
-						</p>
-						if !pr.IsMe {
-							<div class="track-card-foot">
-								@FollowTrack(p, t.ID, pr.Follow.Follows(t.ID), "/@"+pr.User.Handle)
+							<div class="track-actions">
+								if !pr.IsMe {
+									@FollowTrack(p, t.ID, pr.Follow.Follows(t.ID), "/@"+pr.User.Handle)
+								}
+								<a class="btn btn-rss" href={ templ.SafeURL("/@" + pr.User.Handle + "/" + t.Slug + "/rss.xml") } aria-label={ "RSS feed for " + t.Title } title="RSS feed">
+									<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"></path><circle cx="6" cy="18" r="1.2"></circle></svg>
+								</a>
 							</div>
-						}
+						</div>
 					</article>
 				}
 			</div>
@@ -159,4 +166,13 @@ func boolString(b bool) string {
 		return "true"
 	}
 	return "false"
+}
+
+// profileStats is "4 tracks · posting since Mar" (with the year when it isn't this year).
+func profileStats(pr ProfilePage) string {
+	since := pr.User.CreatedAt.Format("Jan")
+	if pr.User.CreatedAt.Year() != time.Now().Year() {
+		since = pr.User.CreatedAt.Format("Jan 2006")
+	}
+	return fmt.Sprintf("%d %s · posting since %s", len(pr.Tracks), plural(len(pr.Tracks), "track", "tracks"), since)
 }

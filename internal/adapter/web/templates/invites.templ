@@ -6,18 +6,18 @@ import (
 )
 
 type InviteRow struct {
-	Code     string
-	Who      string
-	Meta     string
+	Code      string
+	Who       string
+	Meta      string
 	MetaShort string // phone: same facts, fewer words
-	Expires  string
-	Status   string // Pending | Accepted | Expired | Cancelled
-	URL      string
-	Handle   string  // accepted: the new member
-	Color    string  // accepted: their avatar color; "" = neutral
-	Photo    *string // accepted: their photo
-	Pending  bool
-	Accepted bool
+	Expires   string
+	Status    string // Pending | Accepted | Expired | Cancelled
+	URL       string
+	Handle    string  // accepted: the new member
+	Color     string  // accepted: their avatar color; "" = neutral
+	Photo     *string // accepted: their photo
+	Pending   bool
+	Accepted  bool
 }
 
 type InvitesPage struct {
@@ -31,7 +31,9 @@ type InvitesPage struct {
 	Errors    map[string]string
 }
 
-func (pg InvitesPage) canInvite() bool { return pg.CanPost && !pg.Probation && (pg.Left > 0 || pg.Created != nil) }
+func (pg InvitesPage) canInvite() bool {
+	return pg.CanPost && !pg.Probation && (pg.Left > 0 || pg.Created != nil)
+}
 
 func (pg InvitesPage) leftLine() string {
 	switch {
@@ -137,10 +139,10 @@ templ Invites(p Page, pg InvitesPage) {
 					<section class="empty inv-none">
 						if !pg.CanPost || pg.Probation {
 							<strong>Not yet</strong>
-							<p>Once three established members mark your cookies as Real work, you get 2 invites.</p>
+							<p>Once three established members mark your kukis as Real work, you get 2 invites.</p>
 						} else {
 							<strong>No invites left</strong>
-							<p>You earn more when readers mark your cookies as Real work. Cancelling a pending invite also gives it back.</p>
+							<p>You earn more when readers mark your kukis as Real work. Cancelling a pending invite also gives it back.</p>
 						}
 					</section>
 				}
@@ -214,7 +216,7 @@ templ Invites(p Page, pg InvitesPage) {
 					</ul>
 					<p class="m-only inv-aside-text">{ "Their profile shows “Invited by " + p.Viewer.Name + "”. They start on probation like everyone, and moderators can see who invited whom." }</p>
 				</section>
-				<p class="hint d-only">You earn more invites when readers mark your cookies as Real work. You’ll get a notification.</p>
+				<p class="hint d-only">You earn more invites when readers mark your kukis as Real work. You’ll get a notification.</p>
 			</aside>
 		</div>
 	}
