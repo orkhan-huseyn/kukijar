@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
@@ -70,7 +71,38 @@ func (s *Server) renderInvite(w http.ResponseWriter, r *http.Request, status int
 	} else {
 		logErr(r, "inviter tracks", err)
 	}
-	s.render(w, r, status, templates.Invite(s.page(r, inv.Inviter.DisplayName+" invited you · kukijar", ""), pg))
+	p := s.page(r, inv.Inviter.DisplayName+" invited you to post on kukijar", "")
+	p.Canonical = s.cfg.AppURL + "/invite/" + code
+	p.Description = inviteSummary(pg)
+	if inv.Inviter.AvatarPath != nil && *inv.Inviter.AvatarPath != "" {
+		p.OGThumb = templates.MediaPrefix + *inv.Inviter.AvatarPath
+	}
+	s.render(w, r, status, templates.Invite(p, pg))
+}
+
+// inviteSummary is the link-preview text: the note, what the inviter learns, what the invite gives.
+func inviteSummary(inv templates.InvitePage) string {
+	first := inv.InviterName
+	if f := strings.Fields(first); len(f) > 0 {
+		first = f[0]
+	}
+	var parts []string
+	if inv.Note != "" {
+		parts = append(parts, "“"+inv.Note+"” — "+first+".")
+	}
+	if len(inv.InviterTracks) > 0 {
+		titles := make([]string, len(inv.InviterTracks))
+		for i, t := range inv.InviterTracks {
+			titles[i] = t.Title
+		}
+		parts = append(parts, first+" is learning "+strings.Join(titles, " and ")+".")
+	}
+	if inv.State == "valid" {
+		parts = append(parts, "Accept to start your own tracks and share what you learn as kukis. Single-use invite, expires on "+inv.Expires+".")
+	} else {
+		parts = append(parts, "This invite can no longer be used, but kukijar is open to read.")
+	}
+	return strings.Join(parts, " ")
 }
 
 func (s *Server) myInviteRoutes(mux *http.ServeMux) {

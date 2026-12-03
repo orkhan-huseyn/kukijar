@@ -20,6 +20,7 @@ type Page struct {
 	Content     bool   // page shows post content: load KaTeX
 	Query       string // search box value
 	OGImage     string // absolute URL of a 1200×630 share card; posts only
+	OGThumb     string // absolute URL of a square image (e.g. an avatar), shown as a small card
 	OGType      string // "article" for posts, else website
 	RSS         string // absolute URL of the page's track feed, if any
 }
@@ -110,6 +111,11 @@ templ document(p Page) {
 				<meta property="og:image:alt" content={ "Share card: " + ogTitle(p) }/>
 				<meta name="twitter:card" content="summary_large_image"/>
 				<meta name="twitter:image" content={ p.OGImage }/>
+			} else if p.OGThumb != "" {
+				<meta property="og:image" content={ p.OGThumb }/>
+				<meta property="og:image:alt" content={ ogTitle(p) }/>
+				<meta name="twitter:card" content="summary"/>
+				<meta name="twitter:image" content={ p.OGThumb }/>
 			} else {
 				<meta name="twitter:card" content="summary"/>
 			}

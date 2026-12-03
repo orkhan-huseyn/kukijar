@@ -1,0 +1,23 @@
+package web
+
+import (
+	"testing"
+
+	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
+)
+
+func TestInviteSummary(t *testing.T) {
+	inv := templates.InvitePage{
+		State: "valid", InviterName: "Lena Petrova", Note: "Come write with us", Expires: "17 December",
+		InviterTracks: []templates.Link{{Title: "Linear algebra"}, {Title: "Rust"}},
+	}
+	want := "“Come write with us” — Lena. Lena is learning Linear algebra and Rust. " +
+		"Accept to start your own tracks and share what you learn as kukis. Single-use invite, expires on 17 December."
+	if got := inviteSummary(inv); got != want {
+		t.Errorf("valid:\n got %q\nwant %q", got, want)
+	}
+	if got, want := inviteSummary(templates.InvitePage{State: "used", InviterName: "Lena"}),
+		"This invite can no longer be used, but kukijar is open to read."; got != want {
+		t.Errorf("used: got %q", got)
+	}
+}
