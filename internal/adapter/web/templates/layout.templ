@@ -141,14 +141,16 @@ templ Layout(p Page) {
 	@document(p) {
 		<a class="skip" href="#main">Skip to content</a>
 		@topBar(p)
-		@mobileHeader()
+		@mobileHeader(p)
 		<main id="main">
 			{ children... }
 		</main>
 		if p.Footer {
 			@siteFoot(p)
 		}
-		@tabBar(p)
+		if p.Viewer != nil {
+			@tabBar(p)
+		}
 	}
 }
 
@@ -193,7 +195,9 @@ templ topBar(p Page) {
 				<span class="wordmark" aria-hidden="true">kukijar</span>
 			</a>
 			<nav class="nav" aria-label="Main">
-				<a href="/" aria-current={ current(p, "feed") }>Feed</a>
+				if p.Viewer != nil {
+					<a href="/" aria-current={ current(p, "feed") }>Feed</a>
+				}
 				<a href="/explore" aria-current={ current(p, "explore") }>Explore</a>
 			</nav>
 			<form class="search" action="/explore" method="get" role="search">
@@ -201,33 +205,38 @@ templ topBar(p Page) {
 				<label for="q" class="sr-only">Search</label>
 				<input id="q" name="q" type="search" placeholder="Search tracks, topics, people" value={ p.Query }/>
 			</form>
-			<a class="btn btn-primary" href="/write" aria-label="Post a kuki">
-				@plusIcon("16")
-				Post
-			</a>
 			if p.Viewer != nil {
+				<a class="btn btn-primary" href="/write" aria-label="Post a kuki">
+					@plusIcon("16")
+					Post
+				</a>
 				<a class={ "avatar", "c-" + p.Viewer.Color } href={ templ.URL("/@" + p.Viewer.Handle) } aria-label="Your profile, tracks and saved kukis" aria-current={ onProfile(p) }>
 					@face(p.Viewer.Name, p.Viewer.Photo)
 				</a>
 			} else {
-				<a class="btn" href="/login">Sign in</a>
+				<a class="btn btn-primary" href="/login">Sign in</a>
 			}
 		</div>
 	</header>
 }
 
-templ mobileHeader() {
+templ mobileHeader(p Page) {
 	<header class="m-header">
 		<a class="brand" href="/" aria-label="kukijar home">
 			@Logo("26", "kk-mnav")
 			<span class="wordmark" aria-hidden="true">kukijar</span>
 		</a>
-		<a class="icon-btn" href="/explore" aria-label="Search">
-			@searchIcon("22")
-		</a>
+		if p.Viewer != nil {
+			<a class="icon-btn" href="/explore" aria-label="Search">
+				@searchIcon("22")
+			</a>
+		} else {
+			<a class="btn btn-primary" href="/login">Sign in</a>
+		}
 	</header>
 }
 
+// tabBar is the phone navigation; signed-in only (signed out, the header has Sign in).
 templ tabBar(p Page) {
 	<nav class="tabbar" aria-label="Main">
 		<a href="/" aria-current={ current(p, "feed") }>
@@ -245,19 +254,12 @@ templ tabBar(p Page) {
 			<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"></path></svg>
 			Saved
 		</a>
-		if p.Viewer != nil {
-			<a href={ templ.URL("/@" + p.Viewer.Handle) } aria-current={ current(p, "me") }>
-				<span class={ "avatar", "c-" + p.Viewer.Color } aria-hidden="true">
-					@face(p.Viewer.Name, p.Viewer.Photo)
-				</span>
-				Me
-			</a>
-		} else {
-			<a href="/login">
-				<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
-				Sign in
-			</a>
-		}
+		<a href={ templ.URL("/@" + p.Viewer.Handle) } aria-current={ current(p, "me") }>
+			<span class={ "avatar", "c-" + p.Viewer.Color } aria-hidden="true">
+				@face(p.Viewer.Name, p.Viewer.Photo)
+			</span>
+			Me
+		</a>
 	</nav>
 }
 

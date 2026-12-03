@@ -91,6 +91,87 @@ func (q *Queries) Feed(ctx context.Context, arg FeedParams) ([]FeedRow, error) {
 	return items, nil
 }
 
+const public = `-- name: Public :many
+SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, t.title AS track_title, t.slug AS track_slug, c.body_html
+FROM posts
+JOIN users ON users.id = posts.author_id
+JOIN tracks t ON t.id = posts.track_id
+JOIN chunks c ON c.post_id = posts.id AND c.position = 1
+WHERE NOT users.probation
+  AND ($1::text = '' OR EXISTS (
+      SELECT 1 FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
+      WHERE tt.track_id = posts.track_id AND tp.slug = $1::text))
+  AND (posts.created_at, posts.id) < ($2::timestamptz, $3::text)
+ORDER BY posts.created_at DESC, posts.id DESC
+LIMIT $4
+`
+
+type PublicParams struct {
+	Topic    string
+	BeforeAt time.Time
+	BeforeID string
+	Lim      int32
+}
+
+type PublicRow struct {
+	Post       Post
+	User       User
+	TrackTitle string
+	TrackSlug  string
+	BodyHtml   string
+}
+
+// The signed-out home: everyone's posts, newest first, optionally one topic (by slug). Authors on probation
+// only reach their followers, so they stay off. Keyset on (created_at, id).
+func (q *Queries) Public(ctx context.Context, arg PublicParams) ([]PublicRow, error) {
+	rows, err := q.db.Query(ctx, public,
+		arg.Topic,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublicRow
+	for rows.Next() {
+		var i PublicRow
+		if err := rows.Scan(
+			&i.Post.ID,
+			&i.Post.AuthorID,
+			&i.Post.TrackID,
+			&i.Post.CreatedAt,
+			&i.Post.UpdatedAt,
+			&i.Post.Folded,
+			&i.User.ID,
+			&i.User.Handle,
+			&i.User.DisplayName,
+			&i.User.Bio,
+			&i.User.Color,
+			&i.User.InvitedBy,
+			&i.User.Trust,
+			&i.User.CanPost,
+			&i.User.Probation,
+			&i.User.InvitesLeft,
+			&i.User.IsModerator,
+			&i.User.CreatedAt,
+			&i.User.AvatarPath,
+			&i.User.ProfileUpdatedAt,
+			&i.TrackTitle,
+			&i.TrackSlug,
+			&i.BodyHtml,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saved = `-- name: Saved :many
 SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, t.title AS track_title, t.slug AS track_slug, c.body_html, s.created_at AS saved_at
 FROM saves s

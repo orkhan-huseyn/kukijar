@@ -78,3 +78,15 @@ SELECT handle, display_name, color, avatar_path FROM users
 WHERE strpos(lower(display_name), lower(sqlc.arg(q)::text)) > 0 OR strpos(lower(handle::text), lower(sqlc.arg(q)::text)) > 0
 ORDER BY display_name
 LIMIT sqlc.arg(lim);
+
+-- name: TopTopics :many
+-- Topics with the most people learning them (people off probation, as Explore counts them).
+SELECT tp.slug, tp.name, count(DISTINCT t.owner_id)::int AS learners
+FROM topics tp
+JOIN track_topics tt ON tt.topic_id = tp.id
+JOIN tracks t ON t.id = tt.track_id
+JOIN users u ON u.id = t.owner_id
+WHERE NOT u.probation
+GROUP BY tp.id
+ORDER BY learners DESC, tp.name
+LIMIT sqlc.arg(lim);

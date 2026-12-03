@@ -1,0 +1,75 @@
+package templates
+
+import (
+	"fmt"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/discover"
+)
+
+// HomePage is the signed-out home: everyone's newest kukis, filtered by topic.
+type HomePage struct {
+	Topics []discover.TopTopicsRow
+	Active string // topic slug, "" = all
+	Cards  []Card
+	Next   string
+}
+
+func topicURL(slug string) string {
+	if slug == "" {
+		return "/"
+	}
+	return "/?topic=" + slug
+}
+
+templ HomeOut(p Page, h HomePage) {
+	@Layout(p) {
+		<nav class="chips-row" aria-label="Filter by topic">
+			@chip(h.Active == "", "/", "All", "")
+			for _, t := range h.Topics {
+				@chip(h.Active == t.Slug, topicURL(t.Slug), t.Name, "topic")
+			}
+		</nav>
+		<div class="feed-layout">
+			<aside class="feed-side" aria-label="Topics">
+				<h2 class="section-label">Topics</h2>
+				<a class="side-track side-topic" href="/" aria-current={ ariaCurrent(h.Active == "") }><strong>All topics</strong></a>
+				for _, t := range h.Topics {
+					<a class="side-track side-topic" href={ templ.SafeURL(topicURL(t.Slug)) } aria-current={ ariaCurrent(h.Active == t.Slug) }>
+						<strong>{ t.Name }</strong>
+						<span class="muted small">{ fmt.Sprintf("%d learning", t.Learners) }</span>
+					</a>
+				}
+				<a class="manage" href="/explore">All topics in Explore →</a>
+				<div class="want-post">
+					<strong>Want to post?</strong>
+					<p>Posting is by invite, so the feed stays real.</p>
+					<a class="btn btn-outline btn-sm" href="/login">Apply with a sample track</a>
+				</div>
+			</aside>
+			<div id="feed" class="feed-main">
+				<section class="welcome" aria-labelledby="welcome-h">
+					<h1 id="welcome-h">Follow what people learn, not everything they post.</h1>
+					<p class="d-only">Engineers, mathematicians, historians and language learners post short kukis about what they’re learning, kept in tracks. Sign in to follow just the tracks you want.</p>
+					<p class="m-only">Short kukis from people learning anything, kept in tracks. Follow just the tracks you want.</p>
+					<div class="welcome-actions">
+						<a class="btn btn-primary" href="/login">Sign in to follow</a>
+						<a class="btn btn-outline d-only" href="/rules">How it works</a>
+						<span class="muted small">Free to read. Posting is by invite.<span class="m-only">{ " " }<a href="/rules">How it works</a></span></span>
+					</div>
+				</section>
+				if len(h.Cards) == 0 {
+					<p class="empty">No kukis here yet.</p>
+				}
+				for _, c := range h.Cards {
+					@PostCard(p, c)
+				}
+				if h.Next != "" {
+					<a class="btn older" href={ templ.SafeURL(topicURL(h.Active) + sep(h.Active) + "cursor=" + h.Next) }>Older kukis</a>
+				}
+				if len(h.Cards) > 0 {
+					<p class="feed-note">Newest first, from every topic. Sign in to follow just the tracks you want.</p>
+				}
+			</div>
+		</div>
+	}
+}
+

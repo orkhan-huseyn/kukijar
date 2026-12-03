@@ -113,11 +113,37 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		if userFrom(r.Context()) != nil {
 			s.feedPage(w, r)
 		} else {
-			s.exploreList(w, r, nil, "/explore", "kukijar · follow what people learn")
+			s.homeOut(w, r)
 		}
 		return
 	}
 	s.render(w, r, http.StatusOK, templates.Home(s.page(r, "kukijar", "feed")))
+}
+
+// homeOut is the signed-out home: everyone's newest kukis, optionally one topic.
+func (s *Server) homeOut(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	h := templates.HomePage{Active: r.URL.Query().Get("topic")}
+	var err error
+	if h.Topics, err = s.discover.TopTopics(ctx, 5); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	items, next, err := s.feed.Public(ctx, h.Active, r.URL.Query().Get("cursor"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	h.Next, h.Cards = next, feedCards(items)
+	if err := s.decorate(r, h.Cards); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p := s.page(r, "kukijar · follow what people learn", "feed")
+	p.Canonical = s.cfg.AppURL + "/"
+	p.Description = "Follow what people learn, not everything they post."
+	p.Content = true
+	s.render(w, r, http.StatusOK, templates.HomeOut(p, h))
 }
 
 func (s *Server) rules(w http.ResponseWriter, r *http.Request) {

@@ -288,3 +288,42 @@ func (q *Queries) SearchTracks(ctx context.Context, arg SearchTracksParams) ([]S
 	}
 	return items, nil
 }
+
+const topTopics = `-- name: TopTopics :many
+SELECT tp.slug, tp.name, count(DISTINCT t.owner_id)::int AS learners
+FROM topics tp
+JOIN track_topics tt ON tt.topic_id = tp.id
+JOIN tracks t ON t.id = tt.track_id
+JOIN users u ON u.id = t.owner_id
+WHERE NOT u.probation
+GROUP BY tp.id
+ORDER BY learners DESC, tp.name
+LIMIT $1
+`
+
+type TopTopicsRow struct {
+	Slug     string
+	Name     string
+	Learners int32
+}
+
+// Topics with the most people learning them (people off probation, as Explore counts them).
+func (q *Queries) TopTopics(ctx context.Context, lim int32) ([]TopTopicsRow, error) {
+	rows, err := q.db.Query(ctx, topTopics, lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TopTopicsRow
+	for rows.Next() {
+		var i TopTopicsRow
+		if err := rows.Scan(&i.Slug, &i.Name, &i.Learners); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

@@ -31,7 +31,7 @@ func TestFeed(t *testing.T) {
 	pool.Exec(ctx, "UPDATE users SET can_post = true, probation = false")
 	aInf, _ := ts.Create(ctx, a, tracks.CreateInput{Title: "Inference"})
 	aGo, _ := ts.Create(ctx, a, tracks.CreateInput{Title: "Go"})
-	bMath, _ := ts.Create(ctx, b, tracks.CreateInput{Title: "Measure theory"})
+	bMath, _ := ts.Create(ctx, b, tracks.CreateInput{Title: "Measure theory", Topics: []string{"Mathematics"}})
 	post := func(who *auth.Actor, track, text string) string {
 		id, err := ps.Create(ctx, who, posts.CreateInput{TrackID: track, Chunks: []string{text, "more"}})
 		if err != nil {
@@ -70,5 +70,17 @@ func TestFeed(t *testing.T) {
 	post(b, bNew.ID, "open sets")
 	if items, _, _ := s.Page(ctx, reader, "", ""); len(items) != 3 {
 		t.Fatalf("new track of all-followed author missing: %d items", len(items))
+	}
+
+	// The signed-out home shows everyone, by topic, and leaves out authors on probation.
+	if items, _, _ := s.Public(ctx, "", ""); len(items) != 4 {
+		t.Fatalf("public: %d items", len(items))
+	}
+	if items, _, _ := s.Public(ctx, "mathematics", ""); len(items) != 1 || items[0].Post.ID != math {
+		t.Fatalf("public topic: %+v", items)
+	}
+	pool.Exec(ctx, "UPDATE users SET probation = true WHERE id = $1", b.UserID)
+	if items, _, _ := s.Public(ctx, "", ""); len(items) != 2 {
+		t.Fatalf("public with b on probation: %d items", len(items))
 	}
 }

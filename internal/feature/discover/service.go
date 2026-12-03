@@ -43,6 +43,11 @@ func (s *Service) Explore(ctx context.Context, actor *auth.Actor, sort, topic st
 	return s.q.Explore(ctx, ExploreParams{Viewer: viewer, Topic: topic, Sort: sort, Lim: listSize})
 }
 
+// TopTopics lists the n topics with the most people learning them.
+func (s *Service) TopTopics(ctx context.Context, n int32) ([]TopTopicsRow, error) {
+	return s.q.TopTopics(ctx, n)
+}
+
 func (s *Service) Topic(ctx context.Context, slug string) (*Topic, error) {
 	t, err := s.q.GetTopic(ctx, slug)
 	if errors.Is(err, pgx.ErrNoRows) {
