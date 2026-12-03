@@ -477,6 +477,7 @@ label, legend { font-size: 14px; font-weight: 600; }
 .dot { width: 10px; height: 10px; border-radius: 3px; flex: none; background: var(--a-solid); }
 .dot-all { background: var(--text); }
 .manage { margin-top: 4px; padding: 8px 12px; font-size: 13px; font-weight: 500; color: var(--text); text-underline-offset: 2px; }
+.manage-rules { margin-top: 0; padding-top: 4px; padding-bottom: 4px; color: var(--text-3); }
 .prompt { margin-top: 16px; padding: 16px; border-radius: 14px; background: var(--card); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
 .prompt p { margin: 0; font-size: 14px; line-height: 1.5; }
 .prompt a { color: var(--text); }

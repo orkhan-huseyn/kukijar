@@ -59,6 +59,7 @@ templ Feed(p Page, f FeedPage) {
 					</a>
 				}
 				<a class="manage" href="/following">Manage what you follow →</a>
+				<a class="manage manage-rules" href="/rules">House rules</a>
 				for _, pr := range f.Prompts {
 					@prompt(p, pr, false)
 				}
