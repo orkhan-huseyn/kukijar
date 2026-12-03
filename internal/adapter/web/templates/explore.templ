@@ -122,12 +122,15 @@ func stripLabel(weeks []int32) string {
 	return fmt.Sprintf("Posted in %d of the last 12 weeks", n)
 }
 
-// TopicChips links each of a track's topics ("A, B") to its topic page.
-templ TopicChips(topics string) {
+// TopicChips links each of a track's topics ("A, B") to its topic page. Cards use "topics-line"
+// (one line, long names end in "…"; wraps on phones); the track page uses "topics-wrap".
+templ TopicChips(topics, layout string) {
 	if topics != "" {
-		for _, name := range strings.Split(topics, ", ") {
-			<a class="chip" href={ templ.SafeURL("/t/" + tracks.Slugify(name)) }>{ name }</a>
-		}
+		<ul class={ "topics", layout } aria-label="Topics">
+			for _, name := range strings.Split(topics, ", ") {
+				<li><a class="topic-chip" href={ templ.SafeURL("/t/" + tracks.Slugify(name)) } title={ name }>{ name }</a></li>
+			}
+		</ul>
 	}
 }
 

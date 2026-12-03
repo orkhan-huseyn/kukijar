@@ -39,10 +39,6 @@ templ Track(p Page, tp TrackPage) {
 						</span>
 						{ tp.OwnerName }
 					</a>
-					if tp.Track.Topics != "" {
-						<span class="sep" aria-hidden="true">·</span>
-						@TopicChips(tp.Track.Topics)
-					}
 					<span class="track-top-gap"></span>
 					if tp.Saved {
 						<span class="saved-note" role="status">
@@ -66,6 +62,7 @@ templ Track(p Page, tp TrackPage) {
 				if tp.Track.Description != "" {
 					<p class="track-desc">{ tp.Track.Description }</p>
 				}
+				@TopicChips(tp.Track.Topics, "topics-wrap")
 				if tp.IsOwner {
 					<a class="new-post" href={ templ.SafeURL("/write?track=" + tp.Track.ID) }>
 						<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"></path><path d="m14 8 3 3"></path></svg>
@@ -191,9 +188,9 @@ templ NewTrack(p Page, f TrackForm) {
 								}
 							</strong>
 							<p class="nt-pv-desc" data-pv-desc hidden?={ f.Description == "" }>{ f.Description }</p>
-							<div class="nt-pv-topics" data-pv-topics>
+							<div class="topics topics-line nt-pv-topics" data-pv-topics>
 								for _, t := range f.topicList() {
-									<span class="chip">{ t }</span>
+									<span class="topic-chip" title={ t }>{ t }</span>
 								}
 							</div>
 							<div class="nt-pv-foot">

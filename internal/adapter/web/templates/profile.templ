@@ -120,11 +120,6 @@ templ profileTracks(p Page, pr ProfilePage) {
 					<article class="track-card">
 						<div class="track-card-head">
 							<div class="track-card-top">
-								if t.Topics == "" {
-									<span class="muted small">No topic</span>
-								} else {
-									<a class="muted small" href={ templ.SafeURL("/t/" + tracks.Slugify(firstTopic(t.Topics))) }>{ firstTopic(t.Topics) }</a>
-								}
 								<span class="track-card-meta">
 									<span class="status">{ statusLabel(t.Status) }</span>
 									<a class="track-rss" href={ templ.SafeURL("/@" + pr.User.Handle + "/" + t.Slug + "/rss.xml") } aria-label={ "RSS feed for " + t.Title } title="RSS feed">
@@ -133,6 +128,7 @@ templ profileTracks(p Page, pr ProfilePage) {
 								</span>
 							</div>
 							<a class="track-title" href={ templ.SafeURL("/@" + pr.User.Handle + "/" + t.Slug) }>{ t.Title }</a>
+							@TopicChips(t.Topics, "topics-line")
 						</div>
 						<div class="track-card-body">
 							<p class="track-latest">
@@ -262,13 +258,6 @@ func trustLevel(t float32) (int, string) {
 		return 2, "Steady"
 	}
 	return 3, "Trusted"
-}
-
-func firstTopic(topics string) string {
-	if t, _, _ := strings.Cut(topics, ", "); t != "" {
-		return t
-	}
-	return "No topic"
 }
 
 func boolString(b bool) string {

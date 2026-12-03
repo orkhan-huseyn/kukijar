@@ -61,7 +61,7 @@
       x.addEventListener("click", () => { chosen = chosen.filter((n) => n !== t); render(); q.focus(); });
       chip.append(x);
       box.insertBefore(chip, q);
-      pv("topics").append(el("span", "chip", t));
+      pv("topics").append(Object.assign(el("span", "topic-chip", t), { title: t }));
     }
     const full = chosen.length >= 3;
     q.hidden = full;
