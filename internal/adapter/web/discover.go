@@ -8,21 +8,34 @@ import (
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
 )
 
-// explore serves /explore: sorted tracks, or search results when ?q= is set.
+// explore serves /explore: tracks sorted by effort. Old /explore?q= links move to /search.
 func (s *Server) explore(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query().Get("q")
-	if q != "" {
-		res, err := s.discover.Search(r.Context(), auth.ActorFrom(r.Context()), q, r.URL.Query().Get("type"))
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		p := s.page(r, q+" · Search · kukijar", "explore")
-		p.Query = q
-		s.render(w, r, http.StatusOK, templates.Search(p, q, res))
+	if r.URL.Query().Get("q") != "" {
+		http.Redirect(w, r, "/search?"+r.URL.RawQuery, http.StatusMovedPermanently)
 		return
 	}
 	s.exploreList(w, r, nil, "/explore", "Explore · kukijar")
+}
+
+// search serves /search?q=: results across tracks, topics, people and kukis; an empty page without q. Signed in only.
+func (s *Server) search(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	q := r.URL.Query().Get("q")
+	var res discover.Results
+	title := "Search · kukijar"
+	if q != "" {
+		var err error
+		if res, err = s.discover.Search(r.Context(), auth.ActorFrom(r.Context()), q, r.URL.Query().Get("type")); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		title = q + " · " + title
+	}
+	p := s.page(r, title, "explore")
+	p.Query = q
+	s.render(w, r, http.StatusOK, templates.Search(p, q, res))
 }
 
 // topicPage serves /t/{topic}: Explore limited to one topic.

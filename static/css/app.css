@@ -46,7 +46,7 @@ a { color: var(--text); text-underline-offset: 2px; }
 .brand:hover .kj-lid { transform: translateY(-4px) rotate(-10deg); transition: transform 320ms cubic-bezier(.34,1.56,.64,1); }
 .brand:hover .kj-cookie { transform: translateY(-4px) rotate(-22deg); transition: transform 380ms cubic-bezier(.34,1.56,.64,1) 40ms; }
 @media (prefers-reduced-motion: reduce) { .kj-lid, .kj-cookie { transition: none; transform: none !important; } }
-.nav { display: flex; gap: 22px; align-self: stretch; }
+.nav { display: flex; gap: 22px; align-self: stretch; margin-right: auto; } /* signed out there is no search box to push Sign in right */
 .nav a { display: flex; align-items: center; text-decoration: none; color: var(--text-muted); font-size: 15px; font-weight: 600; border-bottom: 2px solid transparent; }
 .nav a[aria-current="page"] { color: var(--text); border-bottom-color: var(--ink); }
 .search { flex: 1 1 200px; min-width: 160px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px;
@@ -737,12 +737,12 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 @media (max-width: 760px) {
   body:has(.results) .m-header { display: none; }
   .explore.results { gap: 18px; }
-  .results-bar { display: flex; align-items: center; gap: 4px; margin: -16px -16px 0; padding: 10px 8px 0 12px; background: var(--bg-header); }
+  .results-bar { display: flex; align-items: center; gap: 4px; margin: -16px -16px 0; padding: 10px 8px 4px 12px; background: var(--bg-header); }
   .results-bar .page-search { flex: 1; margin: 0; height: 44px; }
   .results-bar .page-search input { font-size: 16px; }
   .results-bar > a { height: 44px; padding: 0 8px; display: flex; align-items: center; font-size: 15px; font-weight: 500; text-decoration: none; }
   .results-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .results .profile-tabs { margin: -18px -16px 0; padding: 4px 16px 0; background: var(--bg-header); }
+  .results .profile-tabs { margin: -18px -16px 0; padding: 0 16px; /* bar keeps 4px below the input so its focus outline isn't covered */ background: var(--bg-header); }
   .results .profile-tabs-links { gap: 20px; overflow-x: auto; scrollbar-width: none; }
   .results .profile-tabs-links a { flex: none; }
   .results .profile-tabs > .muted { display: none; }

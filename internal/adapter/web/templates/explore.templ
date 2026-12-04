@@ -6,8 +6,8 @@ import (
 	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/markdown"
 	"net/url"
-	"unicode/utf8"
 	"strings"
+	"unicode/utf8"
 )
 
 type ExplorePage struct {
@@ -137,12 +137,15 @@ templ TopicChips(topics, layout string) {
 }
 
 // pageSearch repeats the top bar's search box on phones, where the top bar is hidden.
+// Signed-in only, like search itself.
 templ pageSearch(p Page) {
-	<form class="search page-search" action="/explore" method="get" role="search">
-		@searchIcon("16")
-		<label for="q-page" class="sr-only">Search</label>
-		<input id="q-page" name="q" type="search" placeholder="Search tracks, topics, people" value={ p.Query }/>
-	</form>
+	if p.Viewer != nil {
+		<form class="search page-search" action="/search" method="get" role="search">
+			@searchIcon("16")
+			<label for="q-page" class="sr-only">Search</label>
+			<input id="q-page" name="q" type="search" placeholder="Search tracks, topics, people" value={ p.Query }/>
+		</form>
+	}
 }
 
 var kindLabels = map[string]string{"": "All", "tracks": "Tracks", "kukis": "Kukis", "people": "People", "topics": "Topics"}
@@ -152,7 +155,7 @@ func searchURL(q, kind string) string {
 	if kind != "" {
 		v.Set("type", kind)
 	}
-	return "/explore?" + v.Encode()
+	return "/search?" + v.Encode()
 }
 
 templ Search(p Page, q string, res discover.Results) {
@@ -162,134 +165,147 @@ templ Search(p Page, q string, res discover.Results) {
 				@pageSearch(p)
 				<a class="m-only" href="/explore">Cancel</a>
 			</div>
-			<h1 class="results-title">{ "Results for “" + q + "”" }</h1>
-			<div class="profile-tabs">
-				<nav class="profile-tabs-links" aria-label="Result type">
-					for _, k := range append([]string{""}, discover.Kinds...) {
-						<a href={ templ.SafeURL(searchURL(q, k)) } aria-current={ ariaCurrent(res.Kind == k) }>{ kindLabels[k] }</a>
-					}
-				</nav>
-				<span class="muted">Best match first · tracks ranked by effort, not popularity</span>
-			</div>
-			if res.Empty() {
+			if q == "" {
+				<h1 class="results-title">Search</h1>
 				<section class="results-empty" role="status">
-					<h2>{ "Nothing matches “" + q + "”" }</h2>
-					<p>Try a shorter word, a different spelling, or the broader subject (“inference” instead of “vLLM 0.6 paged attention”).</p>
-					if len(res.Suggest) > 0 {
-						<div class="chips">
-							for _, t := range res.Suggest {
-								<a class="pill" href={ templ.SafeURL("/t/" + t.Slug) }>{ t.Name }</a>
-							}
-						</div>
-					}
+					<h2>Nothing to show yet</h2>
+					<p>Search tracks, topics, people and kukis by typing a word in the search box.</p>
 					<a href="/explore">Browse all tracks in Explore</a>
 				</section>
-			}
-			if len(res.Topics) > 0 {
-				<section aria-labelledby="r-topics">
-					@resultsHead("r-topics", "Topics", "", q, res.Kind)
-					<div class="topic-results">
-						for _, t := range res.Topics {
-							<a class="topic-result" href={ templ.SafeURL("/t/" + t.Slug) }>
-								<span class="topic-hash" aria-hidden="true">#</span>
-								<span>
-									<strong>
-										@marked(t.Name, q)
-									</strong>
-									<span>{ fmt.Sprintf("%d learning this", t.Learners) }</span>
-								</span>
-							</a>
-						}
-					</div>
-				</section>
-			}
-			if len(res.Tracks) > 0 {
-				<section aria-labelledby="r-tracks">
-					@resultsHead("r-tracks", "Tracks", "tracks", q, res.Kind)
-					<ul class="explore-list results-card">
-						for _, t := range res.Tracks {
-							<li class="explore-row">
-								<span class={ "avatar", "avatar-tile", "c-" + t.Color } aria-hidden="true">
-									@face(t.DisplayName, t.AvatarPath)
-								</span>
-								<div class="explore-main">
-									<div class="explore-head-line">
-										<a class="explore-title" href={ templ.SafeURL("/@" + t.Handle + "/" + t.Slug) }>
-											@marked(t.Title, q)
-										</a>
-										<a class="explore-by d-only" href={ templ.SafeURL("/@" + t.Handle) }>{ "by " + t.DisplayName }</a>
-										<span class="muted d-only">{ "· " + statusLabel(t.Status) }</span>
-										<span class="track-meta m-only">{ fmt.Sprintf("%s · %s · %d %s", t.DisplayName, statusLabel(t.Status), t.Posts, plural(int(t.Posts), "kuki", "kukis")) }</span>
-									</div>
-									@TopicChips(t.Topics, "topics-line")
-								</div>
-								<div class="explore-stats d-only">
-									@ActivityStrip(t.Weeks)
-									<span>{ fmt.Sprintf("%d %s", t.Posts, plural(int(t.Posts), "kuki", "kukis")) }<span class="d-only">{ " on this track" }</span></span>
-								</div>
-								if !t.Mine {
-									@FollowTrack(p, t.ID, t.Following, searchURL(q, res.Kind))
-								}
-							</li>
-						}
-					</ul>
-				</section>
-			}
-			if len(res.People) > 0 {
-				<section aria-labelledby="r-people">
-					@resultsHead("r-people", "People", "people", q, res.Kind)
-					<div class="people-results">
-						for _, u := range res.People {
-							<a class="person-result" href={ templ.SafeURL("/@" + u.Handle) }>
-								<span class={ "avatar", "c-" + u.Color } aria-hidden="true">
-									@face(u.DisplayName, u.AvatarPath)
-								</span>
-								<span class="person-text">
-									<strong>
-										@marked(u.DisplayName, q)
-										<span class="muted">
-											{ "@" }
-											@marked(u.Handle, q)
-										</span>
-									</strong>
-									if u.Bio != "" {
-										<span class="person-bio">
-											@marked(u.Bio, q)
-										</span>
-									}
-									<span class="muted d-only">{ fmt.Sprintf("%d %s", u.Tracks, plural(int(u.Tracks), "track", "tracks")) }</span>
-								</span>
-							</a>
-						}
-					</div>
-				</section>
-			}
-			if len(res.Kukis) > 0 {
-				<section aria-labelledby="r-kukis">
-					@resultsHead("r-kukis", "Kukis", "kukis", q, res.Kind)
-					for _, k := range res.Kukis {
-						<article class="kuki-result">
-							<div class="kuki-result-head d-only">
-								<span class={ "avatar", "avatar-solid", "c-" + k.Color } aria-hidden="true">
-									@face(k.DisplayName, k.AvatarPath)
-								</span>
-								<strong>{ k.DisplayName }</strong>
-								<span class="muted">{ Ago(k.CreatedAt) }</span>
-								<span class="chip">{ k.TrackTitle }</span>
-							</div>
-							<span class="kuki-result-meta m-only"><strong>{ k.DisplayName }</strong>{ " · " + k.TrackTitle + " · " + Ago(k.CreatedAt) }</span>
-							<p>
-								@marked(snippet(k.BodyHtml, q), q)
-							</p>
-							if k.Position > 1 {
-								<span class="kuki-chunk">{ fmt.Sprintf("Match in chunk %d", k.Position) }</span>
-							}
-							<a class="card-link" href={ templ.SafeURL("/p/" + k.ID) } aria-label={ "Open " + k.DisplayName + "’s kuki in " + k.TrackTitle }></a>
-						</article>
-					}
-				</section>
+			} else {
+				@searchResults(p, q, res)
 			}
 		</div>
+	}
+}
+
+templ searchResults(p Page, q string, res discover.Results) {
+	<h1 class="results-title">{ "Results for “" + q + "”" }</h1>
+	<div class="profile-tabs">
+		<nav class="profile-tabs-links" aria-label="Result type">
+			for _, k := range append([]string{""}, discover.Kinds...) {
+				<a href={ templ.SafeURL(searchURL(q, k)) } aria-current={ ariaCurrent(res.Kind == k) }>{ kindLabels[k] }</a>
+			}
+		</nav>
+		<span class="muted">Best match first · tracks ranked by effort, not popularity</span>
+	</div>
+	if res.Empty() {
+		<section class="results-empty" role="status">
+			<h2>{ "Nothing matches “" + q + "”" }</h2>
+			<p>Try a shorter word, a different spelling, or the broader subject (“inference” instead of “vLLM 0.6 paged attention”).</p>
+			if len(res.Suggest) > 0 {
+				<div class="chips">
+					for _, t := range res.Suggest {
+						<a class="pill" href={ templ.SafeURL("/t/" + t.Slug) }>{ t.Name }</a>
+					}
+				</div>
+			}
+			<a href="/explore">Browse all tracks in Explore</a>
+		</section>
+	}
+	if len(res.Topics) > 0 {
+		<section aria-labelledby="r-topics">
+			@resultsHead("r-topics", "Topics", "", q, res.Kind)
+			<div class="topic-results">
+				for _, t := range res.Topics {
+					<a class="topic-result" href={ templ.SafeURL("/t/" + t.Slug) }>
+						<span class="topic-hash" aria-hidden="true">#</span>
+						<span>
+							<strong>
+								@marked(t.Name, q)
+							</strong>
+							<span>{ fmt.Sprintf("%d learning this", t.Learners) }</span>
+						</span>
+					</a>
+				}
+			</div>
+		</section>
+	}
+	if len(res.Tracks) > 0 {
+		<section aria-labelledby="r-tracks">
+			@resultsHead("r-tracks", "Tracks", "tracks", q, res.Kind)
+			<ul class="explore-list results-card">
+				for _, t := range res.Tracks {
+					<li class="explore-row">
+						<span class={ "avatar", "avatar-tile", "c-" + t.Color } aria-hidden="true">
+							@face(t.DisplayName, t.AvatarPath)
+						</span>
+						<div class="explore-main">
+							<div class="explore-head-line">
+								<a class="explore-title" href={ templ.SafeURL("/@" + t.Handle + "/" + t.Slug) }>
+									@marked(t.Title, q)
+								</a>
+								<a class="explore-by d-only" href={ templ.SafeURL("/@" + t.Handle) }>{ "by " + t.DisplayName }</a>
+								<span class="muted d-only">{ "· " + statusLabel(t.Status) }</span>
+								<span class="track-meta m-only">{ fmt.Sprintf("%s · %s · %d %s", t.DisplayName, statusLabel(t.Status), t.Posts, plural(int(t.Posts), "kuki", "kukis")) }</span>
+							</div>
+							@TopicChips(t.Topics, "topics-line")
+						</div>
+						<div class="explore-stats d-only">
+							@ActivityStrip(t.Weeks)
+							<span>{ fmt.Sprintf("%d %s", t.Posts, plural(int(t.Posts), "kuki", "kukis")) }<span class="d-only">{ " on this track" }</span></span>
+						</div>
+						if !t.Mine {
+							@FollowTrack(p, t.ID, t.Following, searchURL(q, res.Kind))
+						}
+					</li>
+				}
+			</ul>
+		</section>
+	}
+	if len(res.People) > 0 {
+		<section aria-labelledby="r-people">
+			@resultsHead("r-people", "People", "people", q, res.Kind)
+			<div class="people-results">
+				for _, u := range res.People {
+					<a class="person-result" href={ templ.SafeURL("/@" + u.Handle) }>
+						<span class={ "avatar", "c-" + u.Color } aria-hidden="true">
+							@face(u.DisplayName, u.AvatarPath)
+						</span>
+						<span class="person-text">
+							<strong>
+								@marked(u.DisplayName, q)
+								<span class="muted">
+									{ "@" }
+									@marked(u.Handle, q)
+								</span>
+							</strong>
+							if u.Bio != "" {
+								<span class="person-bio">
+									@marked(u.Bio, q)
+								</span>
+							}
+							<span class="muted d-only">{ fmt.Sprintf("%d %s", u.Tracks, plural(int(u.Tracks), "track", "tracks")) }</span>
+						</span>
+					</a>
+				}
+			</div>
+		</section>
+	}
+	if len(res.Kukis) > 0 {
+		<section aria-labelledby="r-kukis">
+			@resultsHead("r-kukis", "Kukis", "kukis", q, res.Kind)
+			for _, k := range res.Kukis {
+				<article class="kuki-result">
+					<div class="kuki-result-head d-only">
+						<span class={ "avatar", "avatar-solid", "c-" + k.Color } aria-hidden="true">
+							@face(k.DisplayName, k.AvatarPath)
+						</span>
+						<strong>{ k.DisplayName }</strong>
+						<span class="muted">{ Ago(k.CreatedAt) }</span>
+						<span class="chip">{ k.TrackTitle }</span>
+					</div>
+					<span class="kuki-result-meta m-only"><strong>{ k.DisplayName }</strong>{ " · " + k.TrackTitle + " · " + Ago(k.CreatedAt) }</span>
+					<p>
+						@marked(snippet(k.BodyHtml, q), q)
+					</p>
+					if k.Position > 1 {
+						<span class="kuki-chunk">{ fmt.Sprintf("Match in chunk %d", k.Position) }</span>
+					}
+					<a class="card-link" href={ templ.SafeURL("/p/" + k.ID) } aria-label={ "Open " + k.DisplayName + "’s kuki in " + k.TrackTitle }></a>
+				</article>
+			}
+		</section>
 	}
 }
 

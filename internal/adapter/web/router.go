@@ -93,6 +93,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.HandleFunc("GET /rules", s.rules)
 	mux.HandleFunc("GET /privacy", s.privacy)
 	mux.HandleFunc("GET /explore", s.explore)
+	mux.HandleFunc("GET /search", s.search)
 	mux.HandleFunc("GET /t/{topic}", s.topicPage)
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("/", s.people)
