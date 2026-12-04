@@ -9,34 +9,18 @@ kukilog.)
 
 Needs Go (see `go.mod`) and Docker.
 
-### Quick start: signed in as a sample user, no Supabase needed
+### Quick start
 
 ```bash
-cp .env.example .env     # set SESSION_COOKIE_SECRET (openssl rand -hex 32); DEV_LOGIN=true is already in it
+cp .env.example .env     # set SESSION_COOKIE_SECRET (openssl rand -hex 32) and the four OAuth values
 make seed                # starts Postgres, adds sample people, tracks, kukis, reactions and follows
 make dev                 # generates code and runs the app on :8080
 ```
 
-Then open <http://localhost:8080/dev/login>. It signs you in as **Orkan** (`@orkan`), the sample user:
-his tracks have kukis with reactions (one with a Slop), and other sample people follow him, so the
-author-only screens (who reacted, followers) have something in them.
-
-- `/dev/login?as=truiz` signs in as another seeded person (`truiz`, `lena`, `meichen`, `priya`,
-  `jweber`, or any handle in your local database).
-- `/dev/login?next=/p/seed-post-01` opens a page right after signing in.
-- The sign-in page also shows a "Sign in as Orkan (local sample user)" button. Sign out works as usual.
-
-Without the Supabase values, GitHub/Google sign-in and image uploads don't work; everything else does.
-
-**This never works in production.** `DEV_LOGIN` is off unless set, the deploy never sets it, and the
-app refuses to start with `DEV_LOGIN=true` unless `APP_URL` is `http://localhost` or
-`http://127.0.0.1`. With it off, `/dev/login` doesn't exist and the sample-login cookie is ignored.
-
-### With real sign-in
-
-Fill in the Supabase values in `.env` (see [Supabase setup](#supabase-setup)) and run `make dev`.
-GitHub, Google and (when enabled) magic-link sign-in then work on localhost too. You can keep
-`DEV_LOGIN=true` alongside them, or set it to `false`.
+Sign in at <http://localhost:8080/login> with GitHub or Google. Both OAuth apps list
+`http://localhost:8080/auth/{github,google}/callback` (see [Sign-in setup](#sign-in-setup)). Your account
+is a new person, separate from the seeded sample people; follow some of them to fill your feed.
+Without the Supabase values, image uploads don't work; everything else does.
 
 Or run everything in containers: `docker compose up --build`.
 
@@ -58,8 +42,7 @@ The app signs people in with GitHub and Google itself and keeps its own session 
 `SESSION_COOKIE_SECRET` (changing that secret signs everyone out). Set all four OAuth variables or none.
 
 - **GitHub**: GitHub → Settings → Developer settings → OAuth Apps → New. Homepage `APP_URL`, callback
-  `{APP_URL}/auth/github/callback`. A GitHub OAuth app has one callback, so localhost needs its own app
-  (or use `DEV_LOGIN`). Copy the client ID and a client secret into `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
+  `{APP_URL}/auth/github/callback`. Add `http://localhost:8080/auth/github/callback` too for local sign-in. Copy the client ID and a client secret into `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
 - **Google**: in Google Cloud, configure the consent screen (scopes `openid`, `email`, `profile`,
   publishing status *In production*) and create a *Web application* OAuth client. Redirect URIs:
   `{APP_URL}/auth/google/callback` and `http://localhost:8080/auth/google/callback`. Copy the client

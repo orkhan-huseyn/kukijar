@@ -23,10 +23,6 @@ type bearerKey struct{}
 func (s *Server) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
-		if a := s.devActor(r); a != nil {
-			next.ServeHTTP(w, r.WithContext(withActor(ctx, a)))
-			return
-		}
 		if s.verifier == nil {
 			next.ServeHTTP(w, r)
 			return
@@ -73,7 +69,6 @@ func (s *Server) setSession(w http.ResponseWriter, a auth.Actor) {
 func (s *Server) clearSession(w http.ResponseWriter) {
 	s.setCookie(w, cookieAccess, "", -1)
 	s.setCookie(w, cookieRefresh, "", -1)
-	s.setCookie(w, cookieDev, "", -1)
 }
 
 // setCookie sets a cookie for maxAge; a negative maxAge deletes it.
