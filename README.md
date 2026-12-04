@@ -58,8 +58,8 @@ account with the same verified email as an existing one signs in as that same pe
 2. **Storage**: create a **public** bucket named `media` (or set `SUPABASE_STORAGE_BUCKET`).
 3. **Data API**: turn off the Data API for the `public` schema (or keep it on: every table has RLS
    enabled with no policies, so the anon key can't read app tables).
-4. **Database** (production only): use the pooler connection string in session mode as
-   `DATABASE_URL`. Locally the compose Postgres is fine; storage still uses Supabase.
+4. **Database**: not Supabase. Production uses Railway Postgres (see Deploy); locally the compose
+   Postgres is fine. Storage still uses Supabase.
 
 ## Deploy
 
@@ -72,9 +72,10 @@ One-time setup:
 
 1. Railway: a project with an **empty** service named `web` (don't connect the GitHub repo, or every
    push deploys). Generate its domain (port 8080) and create a project token for `production`.
+   Add a Postgres service to the same project and set `web`'s variable `DATABASE_URL` to
+   `${{Postgres.DATABASE_URL}}` (the private address; the workflow doesn't touch it).
 2. GitHub → Settings → Secrets and variables → Actions:
-   - Secrets: `RAILWAY_TOKEN`, `DATABASE_URL` (Supabase session pooler, port 5432),
-     `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_COOKIE_SECRET`, `CRON_SECRET` (`openssl rand -hex 32` each),
+   - Secrets: `RAILWAY_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_COOKIE_SECRET`, `CRON_SECRET` (`openssl rand -hex 32` each),
      `OAUTH_GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_SECRET`.
    - Variables: `APP_URL` (the Railway domain), `SUPABASE_URL`, `OAUTH_GITHUB_CLIENT_ID`, `GOOGLE_CLIENT_ID`;
      optional `RAILWAY_SERVICE` (default `web`), `SUPABASE_STORAGE_BUCKET` (default `media`).
