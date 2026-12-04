@@ -2,7 +2,7 @@
 
 Follow what people learn, not everything they post. People keep learning tracks and post short
 "kukis" to them; readers follow a person's tracks, react and save. A Go + templ + htmx app on
-Postgres, with Supabase for sign-in and image storage. (The repo and Go module are still named
+Postgres, with images in an S3-compatible bucket, all on Railway. (The repo and Go module are still named
 kukilog.)
 
 ## Run it locally
@@ -20,7 +20,7 @@ make dev                 # generates code and runs the app on :8080
 Sign in at <http://localhost:8080/login> with GitHub or Google. Both OAuth apps list
 `http://localhost:8080/auth/{github,google}/callback` (see [Sign-in setup](#sign-in-setup)). Your account
 is a new person, separate from the seeded sample people; follow some of them to fill your feed.
-Without the Supabase values, image uploads don't work; everything else does.
+Without the `BUCKET_*` values, image uploads don't work; everything else does.
 
 Or run everything in containers: `docker compose up --build`.
 
@@ -51,15 +51,11 @@ The app signs people in with GitHub and Google itself and keeps its own session 
 A GitHub or Google account signs in as the person who already used it (the `identities` table). A new
 account with the same verified email as an existing one signs in as that same person.
 
-## Supabase setup (image storage)
+## Image storage
 
-1. **Keys** (Project Settings → API): copy the project URL and the `service_role` key into
-   `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. The service role key is only used server-side, for uploading images.
-2. **Storage**: create a **public** bucket named `media` (or set `SUPABASE_STORAGE_BUCKET`).
-3. **Data API**: turn off the Data API for the `public` schema (or keep it on: every table has RLS
-   enabled with no policies, so the anon key can't read app tables).
-4. **Database**: not Supabase. Production uses Railway Postgres (see Deploy); locally the compose
-   Postgres is fine. Storage still uses Supabase.
+Images live in a private S3-compatible bucket; the app serves them at `/media/<path>` with a one-year
+cache, and post bodies store those relative URLs. Locally, fill the `BUCKET_*` values in `.env` from a
+dev bucket (Railway bucket → Credentials), or leave them empty to run without uploads.
 
 ## Deploy
 
@@ -74,15 +70,17 @@ One-time setup:
    push deploys). Generate its domain (port 8080) and create a project token for `production`.
    Add a Postgres service to the same project and set `web`'s variable `DATABASE_URL` to
    `${{Postgres.DATABASE_URL}}` (the private address; the workflow doesn't touch it).
+   Add a bucket too, and set `web`'s `BUCKET_ENDPOINT`, `BUCKET_REGION`, `BUCKET_NAME`,
+   `BUCKET_ACCESS_KEY_ID` and `BUCKET_SECRET_ACCESS_KEY` as references to the bucket's credentials.
 2. GitHub → Settings → Secrets and variables → Actions:
-   - Secrets: `RAILWAY_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_COOKIE_SECRET`, `CRON_SECRET` (`openssl rand -hex 32` each),
+   - Secrets: `RAILWAY_TOKEN`, `SESSION_COOKIE_SECRET`, `CRON_SECRET` (`openssl rand -hex 32` each),
      `OAUTH_GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_SECRET`.
-   - Variables: `APP_URL` (the Railway domain), `SUPABASE_URL`, `OAUTH_GITHUB_CLIENT_ID`, `GOOGLE_CLIENT_ID`;
-     optional `RAILWAY_SERVICE` (default `web`), `SUPABASE_STORAGE_BUCKET` (default `media`).
+   - Variables: `APP_URL` (the Railway domain), `OAUTH_GITHUB_CLIENT_ID`, `GOOGLE_CLIENT_ID`;
+     optional `RAILWAY_SERVICE` (default `web`).
      GitHub refuses repo secrets and variables whose names start with `GITHUB_`, hence the `OAUTH_` prefix;
      the workflow passes them to Railway as `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
 
-The `cron` workflow (keeps Supabase awake, runs daily jobs) is manual-only for now and uses the same
+The `cron` workflow (checks the site and database, runs daily jobs) is manual-only for now and uses the same
 `APP_URL` and `CRON_SECRET`.
 
 ## Layout

@@ -7,42 +7,46 @@ import (
 )
 
 type Config struct {
-	AppURL          string
-	Port            string
-	DatabaseURL     string
-	SupabaseURL     string // storage only
-	SupabaseService string
-	StorageBucket   string
-	GitHubClientID  string // GitHub and Google OAuth apps; sign-in is off until all four are set
-	GitHubSecret    string
-	GoogleClientID  string
-	GoogleSecret    string
-	SessionSecret   string
-	CronSecret      string
-	OriginSecret    string
-	Version         string // commit being served; the deploy workflow sets APP_VERSION
-	PostHogKey      string // project key (public); empty turns analytics and error reporting off
-	PostHogHost     string
+	AppURL         string
+	Port           string
+	DatabaseURL    string
+	BucketEndpoint string // S3-compatible bucket for images; Railway bucket → Credentials
+	BucketRegion   string
+	BucketKey      string
+	BucketSecret   string
+	BucketName     string
+	GitHubClientID string // GitHub and Google OAuth apps; sign-in is off until all four are set
+	GitHubSecret   string
+	GoogleClientID string
+	GoogleSecret   string
+	SessionSecret  string
+	CronSecret     string
+	OriginSecret   string
+	Version        string // commit being served; the deploy workflow sets APP_VERSION
+	PostHogKey     string // project key (public); empty turns analytics and error reporting off
+	PostHogHost    string
 }
 
 func Load() (Config, error) {
 	c := Config{
-		AppURL:          strings.TrimRight(os.Getenv("APP_URL"), "/"),
-		Port:            env("PORT", "8080"),
-		DatabaseURL:     os.Getenv("DATABASE_URL"),
-		SupabaseURL:     strings.TrimRight(os.Getenv("SUPABASE_URL"), "/"),
-		SupabaseService: os.Getenv("SUPABASE_SERVICE_ROLE_KEY"),
-		StorageBucket:   env("SUPABASE_STORAGE_BUCKET", "media"),
-		SessionSecret:   os.Getenv("SESSION_COOKIE_SECRET"),
-		GitHubClientID:  os.Getenv("GITHUB_CLIENT_ID"),
-		GitHubSecret:    os.Getenv("GITHUB_CLIENT_SECRET"),
-		GoogleClientID:  os.Getenv("GOOGLE_CLIENT_ID"),
-		GoogleSecret:    os.Getenv("GOOGLE_CLIENT_SECRET"),
-		CronSecret:      os.Getenv("CRON_SECRET"),
-		OriginSecret:    os.Getenv("ORIGIN_SECRET"),
-		Version:         os.Getenv("APP_VERSION"),
-		PostHogKey:      os.Getenv("POSTHOG_KEY"),
-		PostHogHost:     strings.TrimRight(env("POSTHOG_HOST", "https://eu.i.posthog.com"), "/"),
+		AppURL:         strings.TrimRight(os.Getenv("APP_URL"), "/"),
+		Port:           env("PORT", "8080"),
+		DatabaseURL:    os.Getenv("DATABASE_URL"),
+		BucketEndpoint: os.Getenv("BUCKET_ENDPOINT"),
+		BucketRegion:   env("BUCKET_REGION", "auto"),
+		BucketKey:      os.Getenv("BUCKET_ACCESS_KEY_ID"),
+		BucketSecret:   os.Getenv("BUCKET_SECRET_ACCESS_KEY"),
+		BucketName:     os.Getenv("BUCKET_NAME"),
+		SessionSecret:  os.Getenv("SESSION_COOKIE_SECRET"),
+		GitHubClientID: os.Getenv("GITHUB_CLIENT_ID"),
+		GitHubSecret:   os.Getenv("GITHUB_CLIENT_SECRET"),
+		GoogleClientID: os.Getenv("GOOGLE_CLIENT_ID"),
+		GoogleSecret:   os.Getenv("GOOGLE_CLIENT_SECRET"),
+		CronSecret:     os.Getenv("CRON_SECRET"),
+		OriginSecret:   os.Getenv("ORIGIN_SECRET"),
+		Version:        os.Getenv("APP_VERSION"),
+		PostHogKey:     os.Getenv("POSTHOG_KEY"),
+		PostHogHost:    strings.TrimRight(env("POSTHOG_HOST", "https://eu.i.posthog.com"), "/"),
 	}
 	if c.AppURL == "" {
 		return c, fmt.Errorf("APP_URL is required")

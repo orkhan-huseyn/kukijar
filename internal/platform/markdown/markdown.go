@@ -83,6 +83,7 @@ func (quoteSource) Transform(doc *ast.Document, reader text.Reader, pc parser.Co
 func policy(imagePrefix string) *bluemonday.Policy {
 	p := bluemonday.NewPolicy()
 	p.AllowStandardURLs()
+	p.AllowRelativeURLs(true) // our images are served at /media/ on the same host
 	p.RequireNoFollowOnLinks(true)
 	p.AddTargetBlankToFullyQualifiedLinks(true)
 	p.AllowElements("p", "br", "strong", "em", "del", "code", "pre", "blockquote", "ul", "ol", "li", "hr",

@@ -8,7 +8,27 @@ import (
 	"github.com/orkhan-huseyn/kukilog/internal/feature/media"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/storage"
 )
+
+// mediaFile streams a stored image from the private bucket. ServeMux has already cleaned the path,
+// so ".." can't climb out of /media/. Files are never overwritten, so browsers and CDNs keep them for a year.
+func (s *Server) mediaFile(w http.ResponseWriter, r *http.Request) {
+	f, err := s.store.Open(r.Context(), r.PathValue("path"))
+	if errors.Is(err, storage.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
+		logErr(r, "media", err)
+		http.Error(w, "storage error", http.StatusBadGateway)
+		return
+	}
+	defer f.Close()
+	w.Header().Set("Content-Type", f.ContentType)
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, r, "", f.Modified, f)
+}
 
 // upload takes one multipart "image" field and answers JSON for editor.js.
 // The body is streamed straight to the service; nothing is written to disk.

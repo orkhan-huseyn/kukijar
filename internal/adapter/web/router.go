@@ -24,6 +24,7 @@ import (
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/config"
 	applog "github.com/orkhan-huseyn/kukilog/internal/platform/log"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/storage"
 )
 
 // Deps are wired in main. Auth is nil when GitHub and Google aren't configured (sign-in disabled).
@@ -43,6 +44,7 @@ type Deps struct {
 	Discover      *discover.Service
 	Sharecard     *sharecard.Service
 	Notifications *notifications.Service
+	Store         *storage.Client // nil without a database, like the services
 }
 
 type Server struct {
@@ -61,16 +63,20 @@ type Server struct {
 	discover  *discover.Service
 	sharecard *sharecard.Service
 	notes     *notifications.Service
+	store     *storage.Client
 }
 
 func NewRouter(d Deps) http.Handler {
 	s := &Server{cfg: d.Cfg, pool: d.Pool, auth: d.Auth, verifier: d.Verifier, users: d.Users, tracks: d.Tracks, posts: d.Posts, media: d.Media,
 		follows: d.Follows, feed: d.Feed, reactions: d.Reactions, saves: d.Saves, discover: d.Discover, sharecard: d.Sharecard,
-		notes: d.Notifications}
+		notes: d.Notifications, store: d.Store}
 	templates.PostHogKey, templates.PostHogHost = d.Cfg.PostHogKey, d.Cfg.PostHogHost
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", staticHandler()))
+	if d.Store != nil {
+		mux.HandleFunc("GET /media/{path...}", s.mediaFile)
+	}
 	var prober cron.Prober
 	var pruner cron.Pruner
 	if d.Users != nil { // a nil *users.Service in the interface would not be nil
@@ -100,7 +106,7 @@ func NewRouter(d Deps) http.Handler {
 	return applog.Requests(s.authenticate(s.csrf(s.loadUser(mux))), s.serverError)
 }
 
-// healthz stays cheap; ?db=1 also pings Postgres so the daily cron keeps Supabase awake.
+// healthz stays cheap; ?db=1 also pings Postgres so the daily cron checks the database.
 // X-App-Version tells the deploy workflow when the new commit is the one answering.
 func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-App-Version", s.cfg.Version)

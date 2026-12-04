@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-const storage = "https://x.supabase.co/storage/v1/object/public/media/"
+const storage = "/media/"
 
 func render(t *testing.T, src string) string {
 	t.Helper()
@@ -48,6 +48,7 @@ func TestSanitizesXSS(t *testing.T) {
 		"```\n</div><script>alert(1)</script>\n```",
 		"```\"><script>alert(1)</script>\nx\n```",
 		"![track](https://evil.com/pixel.png)",
+		"![track](//evil.com/pixel.png)",
 		`<svg onload=alert(1)>`,
 	}
 	for _, src := range bad {
