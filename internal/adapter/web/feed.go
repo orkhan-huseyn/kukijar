@@ -31,10 +31,21 @@ func (s *Server) feedPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if len(f.Cards) == 0 {
-		if f.Suggested, err = s.tracks.Recent(ctx, me.ID, 6); err != nil {
+	// Suggestions only for the unfiltered feed; a single empty track gets its own message.
+	if len(f.Cards) == 0 && f.Active == "" {
+		recent, err := s.tracks.Recent(ctx, me.ID, 6)
+		if err != nil {
 			s.fail(w, r, err)
 			return
+		}
+		followed := map[string]bool{}
+		for _, t := range f.Followed {
+			followed[t.ID] = true
+		}
+		for _, t := range recent {
+			if !followed[t.ID] {
+				f.Suggested = append(f.Suggested, t)
+			}
 		}
 	}
 	p := s.page(r, "Feed · kukijar", "feed")

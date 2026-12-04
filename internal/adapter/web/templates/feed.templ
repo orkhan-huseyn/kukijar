@@ -23,6 +23,15 @@ func (f FeedPage) people() int {
 	return len(seen)
 }
 
+func (f FeedPage) activeTrack() (follows.FollowedTracksRow, bool) {
+	for _, t := range f.Followed {
+		if t.ID == f.Active {
+			return t, true
+		}
+	}
+	return follows.FollowedTracksRow{}, false
+}
+
 func filterURL(id string) string {
 	if id == "" {
 		return "/"
@@ -131,6 +140,8 @@ templ emptyFeed(f FeedPage) {
 	<div class="empty">
 		if len(f.Followed) == 0 {
 			<p><strong>Your feed is empty.</strong> Follow a few tracks and their new kukis show up here.</p>
+		} else if t, ok := f.activeTrack(); ok {
+			<p><strong>{ t.Title }</strong> has no kukis yet. You’ll see { t.DisplayName }’s first one here.</p>
 		} else {
 			<p>No kukis here yet.</p>
 		}
