@@ -67,7 +67,7 @@ templ Invite(p Page, inv InvitePage) {
 					}
 					if p.Viewer == nil {
 						<h2>Accept and create your account</h2>
-						@signInOptions(p, inv.Login, "Email me a link to accept")
+						@signInOptions(inv.Login)
 					} else {
 						<div class="signed-in-as">
 							<span class={ "avatar", "c-" + p.Viewer.Color } aria-hidden="true">

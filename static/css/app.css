@@ -115,8 +115,6 @@ label, legend { font-size: 14px; font-weight: 600; }
 .btn-auth.btn-primary { background: var(--ink); color: var(--on-ink); margin-top: 4px; }
 .btn-secondary { background: var(--card); color: var(--text-strong); border: 1px solid #c9c2b5; }
 .btn-auth:disabled { background: var(--bg); color: var(--text-3); border: 1px solid var(--border); cursor: default; }
-.or { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--text-muted); }
-.or span { flex: 1; height: 1px; background: var(--border); }
 .note-box { width: 100%; max-width: 420px; padding: 16px 20px; border: 1px dashed var(--border-strong); border-radius: 14px; display: flex; gap: 12px; align-items: flex-start; }
 .note-box span { font-size: 20px; line-height: 1.2; }
 .note-box p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-2); }

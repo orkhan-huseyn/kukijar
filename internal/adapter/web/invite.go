@@ -56,7 +56,7 @@ func (s *Server) renderInvite(w http.ResponseWriter, r *http.Request, status int
 		Code: code, State: string(inv.State), Note: inv.Note, Error: errMsg,
 		InviterName: inv.Inviter.DisplayName, InviterColor: inv.Inviter.Color, InviterPhoto: inv.Inviter.AvatarPath,
 		Expires: inv.ExpiresAt.Format("2 January"),
-		Login:   templates.LoginState{Enabled: s.auth != nil, MagicLink: s.cfg.MagicLinkEnabled, Next: "/invite/" + code},
+		Login:   templates.LoginState{Enabled: s.auth != nil, Next: "/invite/" + code},
 	}
 	if u := userFrom(r.Context()); u != nil {
 		pg.CanPost = u.CanPost

@@ -74,6 +74,20 @@ func taken(h string) error {
 	return apperr.Invalid("handle", "@"+h+" is taken. Try @"+h+"_reads or @"+h+"_learns")
 }
 
+// SignIn returns the user id a GitHub or Google account signs in as, creating the link on first sign-in.
+// email must be verified by the provider, or empty.
+func (s *Service) SignIn(ctx context.Context, provider, subject, email string) (string, error) {
+	p := SignInIdentityParams{Provider: provider, Subject: subject}
+	if email != "" {
+		p.Email = &email
+	}
+	id, err := s.q.SignInIdentity(ctx, p)
+	if errors.Is(err, pgx.ErrNoRows) { // a parallel first sign-in inserted the row; it's there now
+		id, err = s.q.SignInIdentity(ctx, p)
+	}
+	return id, err
+}
+
 // Onboard creates the profile for a newly signed-in actor. Calling it again returns the existing profile.
 func (s *Service) Onboard(ctx context.Context, actor *auth.Actor, in OnboardInput) (*User, error) {
 	if actor == nil {

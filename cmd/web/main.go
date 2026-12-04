@@ -62,7 +62,7 @@ func run() error {
 		}
 	}
 
-	deps := web.Deps{Cfg: cfg, Pool: pool}
+	deps := web.Deps{Cfg: cfg, Pool: pool, Verifier: auth.NewVerifier(cfg.SessionSecret)}
 	if pool != nil {
 		deps.Users = users.NewService(pool)
 		deps.Tracks = tracks.NewService(pool, deps.Users)
@@ -78,11 +78,8 @@ func run() error {
 		deps.Sharecard = sharecard.NewService(pool, store)
 		deps.Notifications = notifications.NewService(pool)
 	}
-	if cfg.SupabaseURL != "" {
-		deps.Auth = auth.NewClient(cfg.SupabaseURL, cfg.SupabaseAnonKey)
-		if deps.Verifier, err = auth.NewVerifier(ctx, cfg.SupabaseURL); err != nil {
-			return err
-		}
+	if cfg.SignInEnabled() && deps.Users != nil {
+		deps.Auth = auth.NewClient(cfg.GitHubClientID, cfg.GitHubSecret, cfg.GoogleClientID, cfg.GoogleSecret)
 	}
 
 	srv := &http.Server{

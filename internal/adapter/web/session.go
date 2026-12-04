@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -13,14 +12,14 @@ import (
 
 const (
 	cookieAccess  = "kk_at"
-	cookieRefresh = "kk_rt"
-	sessionMaxAge = 30 * 24 * time.Hour
+	cookieRefresh = "kk_rt" // Supabase-era refresh token; only ever deleted now
+	sessionMaxAge = auth.SessionTTL
 )
 
 type bearerKey struct{}
 
 // authenticate puts the Actor in the context from a Bearer token (API/mobile) or the session cookies (web),
-// refreshing an expired cookie session with the refresh token.
+// renewing a cookie session hourly, so 30 days without a visit signs someone out, as it did with Supabase.
 func (s *Server) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -52,19 +51,14 @@ func (s *Server) cookieActor(w http.ResponseWriter, r *http.Request) *auth.Actor
 		return nil
 	}
 	a, err := s.verifier.Verify(at.Value)
-	if err == nil {
-		return a
+	if err != nil { // expired, tampered with, or a Supabase token from before the switch
+		s.clearSession(w)
+		return nil
 	}
-	if rt, rerr := r.Cookie(cookieRefresh); errors.Is(err, auth.ErrExpired) && rerr == nil {
-		if sess, err := s.auth.Refresh(r.Context(), rt.Value); err == nil {
-			if a, err := s.verifier.Verify(sess.AccessToken); err == nil {
-				s.setSession(w, sess)
-				return a
-			}
-		}
+	if time.Since(a.IssuedAt) > auth.RenewAfter {
+		s.setSession(w, *a)
 	}
-	s.clearSession(w)
-	return nil
+	return a
 }
 
 func withActor(ctx context.Context, a *auth.Actor) context.Context {
@@ -72,9 +66,8 @@ func withActor(ctx context.Context, a *auth.Actor) context.Context {
 	return auth.WithActor(ctx, a)
 }
 
-func (s *Server) setSession(w http.ResponseWriter, sess *auth.Session) {
-	s.setCookie(w, cookieAccess, sess.AccessToken, sessionMaxAge)
-	s.setCookie(w, cookieRefresh, sess.RefreshToken, sessionMaxAge)
+func (s *Server) setSession(w http.ResponseWriter, a auth.Actor) {
+	s.setCookie(w, cookieAccess, s.verifier.Issue(a), sessionMaxAge)
 }
 
 func (s *Server) clearSession(w http.ResponseWriter) {
