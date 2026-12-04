@@ -26,7 +26,7 @@ import (
 	applog "github.com/orkhan-huseyn/kukilog/internal/platform/log"
 )
 
-// Deps are wired in main. Auth and Verifier are nil when Supabase isn't configured (sign-in disabled).
+// Deps are wired in main. Auth is nil when GitHub and Google aren't configured (sign-in disabled).
 type Deps struct {
 	Cfg           config.Config
 	Pool          *pgxpool.Pool

@@ -29,13 +29,17 @@ jobs:
           APP_URL: ${{ vars.APP_URL }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SESSION_COOKIE_SECRET: ${{ secrets.SESSION_COOKIE_SECRET }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          GITHUB_CLIENT_ID: ${{ vars.OAUTH_GITHUB_CLIENT_ID }}
+          GITHUB_CLIENT_SECRET: ${{ secrets.OAUTH_GITHUB_CLIENT_SECRET }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: |
           missing=""
-          for k in RAILWAY_TOKEN APP_URL SUPABASE_URL DATABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY SESSION_COOKIE_SECRET CRON_SECRET; do
+          for k in RAILWAY_TOKEN APP_URL SUPABASE_URL DATABASE_URL SUPABASE_SERVICE_ROLE_KEY SESSION_COOKIE_SECRET CRON_SECRET \
+                   GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
             eval "v=\${$k}"
             [ -n "$v" ] || missing="$missing $k"
           done
@@ -49,16 +53,18 @@ jobs:
           APP_URL: ${{ vars.APP_URL }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_STORAGE_BUCKET: ${{ vars.SUPABASE_STORAGE_BUCKET || 'media' }}
-          MAGIC_LINK_ENABLED: ${{ vars.MAGIC_LINK_ENABLED || 'false' }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SESSION_COOKIE_SECRET: ${{ secrets.SESSION_COOKIE_SECRET }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          GITHUB_CLIENT_ID: ${{ vars.OAUTH_GITHUB_CLIENT_ID }}
+          GITHUB_CLIENT_SECRET: ${{ secrets.OAUTH_GITHUB_CLIENT_SECRET }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           POSTHOG_KEY: ${{ vars.POSTHOG_KEY }}
         run: |
-          for k in APP_URL SUPABASE_URL SUPABASE_STORAGE_BUCKET MAGIC_LINK_ENABLED DATABASE_URL \
-                   SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY SESSION_COOKIE_SECRET CRON_SECRET; do
+          for k in APP_URL SUPABASE_URL SUPABASE_STORAGE_BUCKET DATABASE_URL SUPABASE_SERVICE_ROLE_KEY \
+                   SESSION_COOKIE_SECRET CRON_SECRET GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
             eval "v=\${$k}"
             railway variable set "$k=$v" --service "$SERVICE" --skip-deploys >/dev/null
           done

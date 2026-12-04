@@ -87,3 +87,26 @@ func TestUpdateProfile(t *testing.T) {
 		t.Fatalf("signed out: %v", err)
 	}
 }
+
+func TestSignIn(t *testing.T) {
+	s := NewService(dbtest.Pool(t))
+	ctx := context.Background()
+
+	gh, err := s.SignIn(ctx, "github", "42", "a@x.com")
+	if err != nil || gh == "" {
+		t.Fatalf("first sign-in: %q %v", gh, err)
+	}
+	if again, err := s.SignIn(ctx, "github", "42", "changed@x.com"); err != nil || again != gh {
+		t.Fatalf("same account must keep its id: %q %v", again, err)
+	}
+	if g, err := s.SignIn(ctx, "google", "g-1", "A@X.com"); err != nil || g != gh {
+		t.Fatalf("same verified email must link to the same person: %q want %q, %v", g, gh, err)
+	}
+	other, err := s.SignIn(ctx, "google", "g-2", "")
+	if err != nil || other == gh {
+		t.Fatalf("no email: want a new person, got %q %v", other, err)
+	}
+	if again, _ := s.SignIn(ctx, "google", "g-3", ""); again == other {
+		t.Fatal("unverified (empty) emails must never link people")
+	}
+}

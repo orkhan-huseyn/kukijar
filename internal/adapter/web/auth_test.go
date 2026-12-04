@@ -1,9 +1,6 @@
 package web
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -14,8 +11,10 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
+	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
 	"github.com/orkhan-huseyn/kukilog/internal/platform/config"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/db/dbtest"
 )
 
 func TestSafeNext(t *testing.T) {
@@ -26,30 +25,35 @@ func TestSafeNext(t *testing.T) {
 	}
 }
 
-// TestGitHubPKCEFlow runs login → callback → authenticated request against a fake Supabase.
-func TestGitHubPKCEFlow(t *testing.T) {
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	var supa *httptest.Server
+// TestOAuthFlow runs login → callback → authenticated request against a fake GitHub and Google.
+func TestOAuthFlow(t *testing.T) {
 	exchanges := 0
-	supa = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		exchanges++
-		var body map[string]string
-		json.NewDecoder(r.Body).Decode(&body)
-		if body["auth_code"] != "good" || body["code_verifier"] == "" {
-			http.Error(w, "{}", 400)
-			return
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/github/token", "/google/token":
+			exchanges++
+			r.ParseForm()
+			if r.PostForm.Get("code") != "good" || r.PostForm.Get("code_verifier") == "" || r.PostForm.Get("client_secret") == "" {
+				json.NewEncoder(w).Encode(map[string]string{"error": "bad_verification_code"}) // GitHub's 200 error
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]string{"access_token": "tok"})
+		case "/github/api/user":
+			json.NewEncoder(w).Encode(map[string]any{"id": 42, "login": "orkan", "name": "Orkan H"})
+		case "/github/api/user/emails":
+			json.NewEncoder(w).Encode([]map[string]any{{"email": "o@x.com", "primary": true, "verified": true}})
+		case "/google/api/v1/userinfo":
+			json.NewEncoder(w).Encode(map[string]any{"sub": "g-1", "email": "O@x.com", "email_verified": true, "name": "Orkan"})
+		default:
+			http.NotFound(w, r)
 		}
-		tok, _ := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{"sub": "u1", "aud": "authenticated",
-			"iss": supa.URL + "/auth/v1", "exp": time.Now().Add(time.Hour).Unix()}).SignedString(key)
-		json.NewEncoder(w).Encode(map[string]any{"access_token": tok, "refresh_token": "r", "user": map[string]string{"id": "u1"}})
 	}))
-	defer supa.Close()
+	defer fake.Close()
 
-	h := NewRouter(Deps{
-		Cfg:      config.Config{AppURL: "http://app", SessionSecret: "k"},
-		Auth:     auth.NewClient(supa.URL, "anon"),
-		Verifier: auth.NewStaticVerifier(supa.URL, &key.PublicKey),
-	})
+	cfg := config.Config{AppURL: "http://app", SessionSecret: "k"}
+	verifier := auth.NewVerifier(cfg.SessionSecret)
+	h := NewRouter(Deps{Cfg: cfg, Auth: auth.NewTestClient(fake.URL), Verifier: verifier,
+		Users: users.NewService(dbtest.Pool(t))})
 	do := func(req *http.Request, cookies []*http.Cookie) *http.Response {
 		for _, c := range cookies {
 			req.AddCookie(c)
@@ -58,60 +62,87 @@ func TestGitHubPKCEFlow(t *testing.T) {
 		h.ServeHTTP(rec, req)
 		return rec.Result()
 	}
+	start := func(provider string) (state string, flow []*http.Cookie) {
+		res := do(httptest.NewRequest("GET", "/auth/"+provider+"?next=/write", nil), nil)
+		loc, _ := url.Parse(res.Header.Get("Location"))
+		q := loc.Query()
+		if res.StatusCode != 303 || q.Get("state") == "" || q.Get("code_challenge") != q.Get("state") ||
+			q.Get("redirect_uri") != "http://app/auth/"+provider+"/callback" || q.Get("client_id") == "" {
+			t.Fatalf("authorize redirect: %d %s", res.StatusCode, loc)
+		}
+		return q.Get("state"), res.Cookies()
+	}
+	signIn := func(provider string) *auth.Actor {
+		state, flow := start(provider)
+		res := do(httptest.NewRequest("GET", "/auth/"+provider+"/callback?code=good&state="+state, nil), flow)
+		if res.StatusCode != 303 || res.Header.Get("Location") != "/write" {
+			t.Fatalf("%s callback: %d %s", provider, res.StatusCode, res.Header.Get("Location"))
+		}
+		for _, c := range res.Cookies() {
+			if c.Name == cookiePKCE && c.MaxAge >= 0 {
+				t.Fatalf("verifier cookie kept after sign-in, not deleted: %+v", c)
+			}
+			if c.Name == cookieAccess && c.Value != "" {
+				if !c.HttpOnly || c.SameSite != http.SameSiteLaxMode {
+					t.Fatalf("session cookie flags: %+v", c)
+				}
+				a, err := verifier.Verify(c.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return a
+			}
+		}
+		t.Fatal("no session cookie set")
+		return nil
+	}
 
-	res := do(httptest.NewRequest("GET", "/auth/github?next=/write", nil), nil)
-	loc, _ := url.Parse(res.Header.Get("Location"))
-	if res.StatusCode != 303 || loc.Query().Get("code_challenge") == "" || loc.Query().Get("redirect_to") != "http://app/auth/callback" {
-		t.Fatalf("authorize redirect: %d %s", res.StatusCode, loc)
+	gh := signIn("github")
+	if gh.Provider != "github" || gh.Username != "orkan" || gh.Name != "Orkan H" || gh.Email != "o@x.com" {
+		t.Fatalf("github actor: %+v", gh)
 	}
-	flow := res.Cookies()
-	if res := do(httptest.NewRequest("GET", "/auth/google", nil), nil); res.StatusCode != 303 {
-		t.Fatalf("google: %d", res.StatusCode)
+	if g := signIn("google"); g.UserID != gh.UserID {
+		t.Fatalf("same verified email should be the same person: %s vs %s", g.UserID, gh.UserID)
 	}
-	res = do(httptest.NewRequest("GET", "/auth/callback?error=access_denied", nil), flow)
+
+	state, flow := start("github")
+	res := do(httptest.NewRequest("GET", "/auth/github/callback?error=access_denied", nil), flow)
 	if res.StatusCode != 303 || res.Header.Get("Location") != "/login?cancelled=1&next=%2Fwrite" {
 		t.Fatalf("cancelled sign-in: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
-	if res := do(httptest.NewRequest("GET", "/auth/twitter", nil), nil); res.StatusCode != 404 {
-		t.Fatalf("unknown provider: %d", res.StatusCode)
-	}
-
-	if res := do(httptest.NewRequest("GET", "/auth/callback?code=good", nil), nil); res.StatusCode != 400 {
-		t.Fatalf("callback without verifier cookie: %d", res.StatusCode)
-	}
-	if res := do(httptest.NewRequest("GET", "/auth/callback?code=bad", nil), flow); res.StatusCode != 400 {
-		t.Fatalf("callback with bad code: %d", res.StatusCode)
-	}
-	res = do(httptest.NewRequest("GET", "/auth/callback?code=good", nil), flow)
-	if res.StatusCode != 303 || res.Header.Get("Location") != "/write" {
-		t.Fatalf("callback: %d %s", res.StatusCode, res.Header.Get("Location"))
-	}
-	for _, c := range res.Cookies() {
-		if c.Name == cookiePKCE && c.MaxAge >= 0 {
-			t.Fatalf("verifier cookie kept after sign-in, not deleted: %+v", c)
+	for name, path := range map[string]string{
+		"unknown provider": "/auth/twitter",
+		"unknown callback": "/auth/twitter/callback?code=good&state=" + state,
+	} {
+		if res := do(httptest.NewRequest("GET", path, nil), flow); res.StatusCode != 404 {
+			t.Errorf("%s: %d", name, res.StatusCode)
 		}
 	}
 	before := exchanges
-	empty := []*http.Cookie{{Name: cookiePKCE, Value: ""}}
-	if res := do(httptest.NewRequest("GET", "/auth/callback?code=good", nil), empty); res.StatusCode != 400 || exchanges != before {
-		t.Fatalf("callback with empty verifier: %d, exchanged %d times", res.StatusCode, exchanges-before)
-	}
-	var session []*http.Cookie
-	for _, c := range res.Cookies() {
-		if c.Name == cookieAccess && c.Value != "" {
-			if !c.HttpOnly || c.SameSite != http.SameSiteLaxMode {
-				t.Fatalf("session cookie flags: %+v", c)
-			}
-			session = append(session, c)
+	for name, c := range map[string]struct {
+		query   string
+		cookies []*http.Cookie
+	}{
+		"no verifier cookie":    {"code=good&state=" + state, nil},
+		"empty verifier cookie": {"code=good&state=" + state, []*http.Cookie{{Name: cookiePKCE, Value: ""}}},
+		"wrong state":           {"code=good&state=other", flow},
+		"no state":              {"code=good", flow},
+	} {
+		if res := do(httptest.NewRequest("GET", "/auth/github/callback?"+c.query, nil), c.cookies); res.StatusCode != 400 {
+			t.Errorf("%s: %d", name, res.StatusCode)
 		}
 	}
-	if len(session) != 1 {
-		t.Fatal("no access cookie set")
+	if exchanges != before {
+		t.Fatalf("rejected callbacks still exchanged the code %d times", exchanges-before)
 	}
+	if res := do(httptest.NewRequest("GET", "/auth/github/callback?code=bad&state="+state, nil), flow); res.StatusCode != 400 {
+		t.Fatalf("callback with bad code: %d", res.StatusCode)
+	}
+
+	session := []*http.Cookie{{Name: cookieAccess, Value: verifier.Issue(*gh)}}
 	if res := do(httptest.NewRequest("GET", "/login", nil), session); res.StatusCode != 303 {
 		t.Fatalf("signed-in /login should redirect, got %d", res.StatusCode)
 	}
-
 	bearer := httptest.NewRequest("GET", "/login", nil)
 	bearer.Header.Set("Authorization", "Bearer "+session[0].Value)
 	if res := do(bearer, nil); res.StatusCode != 303 {
@@ -121,6 +152,18 @@ func TestGitHubPKCEFlow(t *testing.T) {
 	bad.Header.Set("Authorization", "Bearer "+strings.Repeat("x", 20))
 	if res := do(bad, nil); res.StatusCode != 401 {
 		t.Fatalf("bad bearer: %d", res.StatusCode)
+	}
+
+	old := *gh
+	old.IssuedAt = time.Now().Add(-48 * time.Hour)
+	stale, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": gh.UserID, "iss": "kukijar", "provider": "github",
+		"iat": old.IssuedAt.Unix(), "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("session:k"))
+	renewed := false
+	for _, c := range do(httptest.NewRequest("GET", "/login", nil), []*http.Cookie{{Name: cookieAccess, Value: stale}}).Cookies() {
+		renewed = renewed || (c.Name == cookieAccess && c.Value != "" && c.Value != stale)
+	}
+	if !renewed {
+		t.Fatal("a session older than an hour should be renewed")
 	}
 }
 

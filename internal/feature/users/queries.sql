@@ -86,3 +86,18 @@ WHERE id = $1 AND can_post AND probation;
 
 -- name: OnProbation :many
 SELECT id FROM users WHERE can_post AND probation;
+
+-- name: SignInIdentity :one
+-- Finds who an account signs in as. A new account joins the person with the same verified email, else gets a new id.
+WITH found AS (
+    SELECT i.user_id FROM identities i WHERE i.provider = @provider::text AND i.subject = @subject::text
+), linked AS (
+    SELECT i.user_id FROM identities i WHERE lower(i.email) = lower(sqlc.narg(email)::text) LIMIT 1
+), added AS (
+    INSERT INTO identities (provider, subject, user_id, email)
+    SELECT @provider::text, @subject::text, COALESCE((SELECT user_id FROM linked), gen_random_uuid()), sqlc.narg(email)::text
+    WHERE NOT EXISTS (SELECT 1 FROM found)
+    ON CONFLICT (provider, subject) DO NOTHING
+    RETURNING identities.user_id
+)
+SELECT user_id FROM found UNION ALL SELECT user_id FROM added;

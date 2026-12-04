@@ -52,28 +52,31 @@ non-local database.
 Other commands: `make generate` (templ + sqlc), `make build`, `make migrate`
 (the app also migrates itself on startup).
 
-## Supabase setup
+## Sign-in setup
 
-1. **Keys** (Project Settings → API): copy the project URL, the `anon` key and the `service_role` key
-   into `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`. The service role key
-   is only used server-side, for uploading images.
-2. **JWT signing keys** (Project Settings → JWT Keys): the app verifies sessions with the project's
-   public keys, so the project must use asymmetric signing keys (the default for new projects).
-3. **Auth → URL configuration**: Site URL = `APP_URL`. Redirect URLs: `{APP_URL}/auth/callback`
-   and `http://localhost:8080/auth/callback`.
-4. **Auth → Providers**:
-   - GitHub: create a GitHub OAuth app whose callback is the URL Supabase shows on that page.
-   - Google: in Google Cloud, configure the consent screen (scopes `openid`, `email`, `profile`,
-     publishing status *In production*) and create a *Web application* OAuth client. Authorized
-     JavaScript origins: `APP_URL` and `http://localhost:8080`. Redirect URI: the callback URL
-     Supabase shows. Paste the client ID and secret into Supabase.
-   - Email: magic link only (no passwords). Keep `MAGIC_LINK_ENABLED=false` until there is a custom
-     domain with SMTP; Supabase's built-in mailer only sends to your own team.
-5. **Storage**: create a **public** bucket named `media` (or set `SUPABASE_STORAGE_BUCKET`).
-6. **Data API**: turn off the Data API for the `public` schema (or keep it on: every table has RLS
+The app signs people in with GitHub and Google itself and keeps its own session cookie, signed with
+`SESSION_COOKIE_SECRET` (changing that secret signs everyone out). Set all four OAuth variables or none.
+
+- **GitHub**: GitHub → Settings → Developer settings → OAuth Apps → New. Homepage `APP_URL`, callback
+  `{APP_URL}/auth/github/callback`. A GitHub OAuth app has one callback, so localhost needs its own app
+  (or use `DEV_LOGIN`). Copy the client ID and a client secret into `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
+- **Google**: in Google Cloud, configure the consent screen (scopes `openid`, `email`, `profile`,
+  publishing status *In production*) and create a *Web application* OAuth client. Redirect URIs:
+  `{APP_URL}/auth/google/callback` and `http://localhost:8080/auth/google/callback`. Copy the client
+  ID and secret into `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+
+A GitHub or Google account signs in as the person who already used it (the `identities` table). A new
+account with the same verified email as an existing one signs in as that same person.
+
+## Supabase setup (image storage)
+
+1. **Keys** (Project Settings → API): copy the project URL and the `service_role` key into
+   `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. The service role key is only used server-side, for uploading images.
+2. **Storage**: create a **public** bucket named `media` (or set `SUPABASE_STORAGE_BUCKET`).
+3. **Data API**: turn off the Data API for the `public` schema (or keep it on: every table has RLS
    enabled with no policies, so the anon key can't read app tables).
-7. **Database** (production only): use the pooler connection string in session mode as
-   `DATABASE_URL`. Locally the compose Postgres is fine; auth and storage still use Supabase.
+4. **Database** (production only): use the pooler connection string in session mode as
+   `DATABASE_URL`. Locally the compose Postgres is fine; storage still uses Supabase.
 
 ## Deploy
 
@@ -87,11 +90,13 @@ One-time setup:
 1. Railway: a project with an **empty** service named `web` (don't connect the GitHub repo, or every
    push deploys). Generate its domain (port 8080) and create a project token for `production`.
 2. GitHub → Settings → Secrets and variables → Actions:
-   - Secrets: `RAILWAY_TOKEN`, `DATABASE_URL` (Supabase session pooler, port 5432), `SUPABASE_ANON_KEY`,
-     `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_COOKIE_SECRET`, `CRON_SECRET` (`openssl rand -hex 32` each).
-   - Variables: `APP_URL` (the Railway domain), `SUPABASE_URL`; optional `RAILWAY_SERVICE` (default `web`),
-     `SUPABASE_STORAGE_BUCKET` (default `media`), `MAGIC_LINK_ENABLED` (default `false`).
-3. Supabase → Authentication → URL configuration: Site URL = `APP_URL`, redirect URL `{APP_URL}/auth/callback`.
+   - Secrets: `RAILWAY_TOKEN`, `DATABASE_URL` (Supabase session pooler, port 5432),
+     `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_COOKIE_SECRET`, `CRON_SECRET` (`openssl rand -hex 32` each),
+     `OAUTH_GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_SECRET`.
+   - Variables: `APP_URL` (the Railway domain), `SUPABASE_URL`, `OAUTH_GITHUB_CLIENT_ID`, `GOOGLE_CLIENT_ID`;
+     optional `RAILWAY_SERVICE` (default `web`), `SUPABASE_STORAGE_BUCKET` (default `media`).
+     GitHub refuses repo secrets and variables whose names start with `GITHUB_`, hence the `OAUTH_` prefix;
+     the workflow passes them to Railway as `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
 
 The `cron` workflow (keeps Supabase awake, runs daily jobs) is manual-only for now and uses the same
 `APP_URL` and `CRON_SECRET`.

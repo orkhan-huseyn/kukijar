@@ -440,6 +440,35 @@ func (q *Queries) SetCanPost(ctx context.Context, arg SetCanPostParams) error {
 	return err
 }
 
+const signInIdentity = `-- name: SignInIdentity :one
+WITH found AS (
+    SELECT i.user_id FROM identities i WHERE i.provider = $1::text AND i.subject = $2::text
+), linked AS (
+    SELECT i.user_id FROM identities i WHERE lower(i.email) = lower($3::text) LIMIT 1
+), added AS (
+    INSERT INTO identities (provider, subject, user_id, email)
+    SELECT $1::text, $2::text, COALESCE((SELECT user_id FROM linked), gen_random_uuid()), $3::text
+    WHERE NOT EXISTS (SELECT 1 FROM found)
+    ON CONFLICT (provider, subject) DO NOTHING
+    RETURNING identities.user_id
+)
+SELECT user_id FROM found UNION ALL SELECT user_id FROM added
+`
+
+type SignInIdentityParams struct {
+	Provider string
+	Subject  string
+	Email    *string
+}
+
+// Finds who an account signs in as. A new account joins the person with the same verified email, else gets a new id.
+func (q *Queries) SignInIdentity(ctx context.Context, arg SignInIdentityParams) (string, error) {
+	row := q.db.QueryRow(ctx, signInIdentity, arg.Provider, arg.Subject, arg.Email)
+	var user_id string
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const spendInvite = `-- name: SpendInvite :execrows
 UPDATE users SET invites_left = invites_left - 1
 WHERE id = $1 AND invites_left > 0 AND can_post AND NOT probation
