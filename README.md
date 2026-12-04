@@ -1,23 +1,53 @@
-# kukilog
+# kukijar
 
-Follow what people learn, not everything they post. A Go + templ + htmx app on Postgres, with
-Supabase for sign-in and image storage.
+Follow what people learn, not everything they post. People keep learning tracks and post short
+"kukis" to them; readers follow a person's tracks, react and save. A Go + templ + htmx app on
+Postgres, with Supabase for sign-in and image storage. (The repo and Go module are still named
+kukilog.)
 
 ## Run it locally
 
 Needs Go (see `go.mod`) and Docker.
 
+### Quick start: signed in as a sample user, no Supabase needed
+
 ```bash
-cp .env.example .env     # then fill in the Supabase values and secrets
-make dev                 # starts Postgres in Docker, generates code, runs the app on :8080
+cp .env.example .env     # set SESSION_COOKIE_SECRET (openssl rand -hex 32); DEV_LOGIN=true is already in it
+make seed                # starts Postgres, adds sample people, tracks, kukis, reactions and follows
+make dev                 # generates code and runs the app on :8080
 ```
+
+Then open <http://localhost:8080/dev/login>. It signs you in as **Orkan** (`@orkan`), the sample user:
+his tracks have kukis with reactions (one with a Slop), and other sample people follow him, so the
+author-only screens (who reacted, followers) have something in them.
+
+- `/dev/login?as=truiz` signs in as another seeded person (`truiz`, `lena`, `meichen`, `priya`,
+  `jweber`, or any handle in your local database).
+- `/dev/login?next=/p/seed-post-01` opens a page right after signing in.
+- The sign-in page also shows a "Sign in as Orkan (local sample user)" button. Sign out works as usual.
+
+Without the Supabase values, GitHub/Google sign-in and image uploads don't work; everything else does.
+
+**This never works in production.** `DEV_LOGIN` is off unless set, the deploy never sets it, and the
+app refuses to start with `DEV_LOGIN=true` unless `APP_URL` is `http://localhost` or
+`http://127.0.0.1`. With it off, `/dev/login` doesn't exist and the sample-login cookie is ignored.
+
+### With real sign-in
+
+Fill in the Supabase values in `.env` (see [Supabase setup](#supabase-setup)) and run `make dev`.
+GitHub, Google and (when enabled) magic-link sign-in then work on localhost too. You can keep
+`DEV_LOGIN=true` alongside them, or set it to `false`.
 
 Or run everything in containers: `docker compose up --build`.
 
-Tests need a Postgres; `make test` uses the compose one. Each test gets its own schema.
+### Tests and other commands
 
-Demo data: `make seed` adds people, tracks and posts across fields, and makes every local account
-follow some of them (it refuses to run against a non-local database).
+`make test` starts the compose Postgres and runs every test; each test gets its own schema. A plain
+`go test ./...` without `TEST_DATABASE_URL` skips the database tests.
+
+Demo data: `make seed` adds people, tracks, kukis, reactions and follows across fields, and makes
+every local account follow some of them. Running it again is safe. It refuses to run against a
+non-local database.
 
 Other commands: `make generate` (templ + sqlc), `make build`, `make migrate`
 (the app also migrates itself on startup).
