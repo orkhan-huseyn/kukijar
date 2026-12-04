@@ -55,12 +55,14 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SESSION_COOKIE_SECRET: ${{ secrets.SESSION_COOKIE_SECRET }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          POSTHOG_KEY: ${{ vars.POSTHOG_KEY }}
         run: |
           for k in APP_URL SUPABASE_URL SUPABASE_STORAGE_BUCKET MAGIC_LINK_ENABLED DATABASE_URL \
                    SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY SESSION_COOKIE_SECRET CRON_SECRET; do
             eval "v=\${$k}"
             railway variable set "$k=$v" --service "$SERVICE" --skip-deploys >/dev/null
           done
+          [ -z "$POSTHOG_KEY" ] || railway variable set "POSTHOG_KEY=$POSTHOG_KEY" --service "$SERVICE" --skip-deploys >/dev/null
           railway variable set "PORT=8080" --service "$SERVICE" --skip-deploys >/dev/null
           railway variable set "APP_VERSION=$GITHUB_SHA" --service "$SERVICE" --skip-deploys >/dev/null
 

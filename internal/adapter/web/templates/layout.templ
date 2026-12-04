@@ -40,6 +40,9 @@ func ogType(p Page) string {
 // AssetVersion is appended to static URLs; set by the web package at startup.
 var AssetVersion = "dev"
 
+// PostHogKey and PostHogHost are set by the web package from config; an empty key loads no analytics.
+var PostHogKey, PostHogHost string
+
 func asset(path string) string { return path + "?v=" + AssetVersion }
 
 // onProfile marks the top bar avatar on the viewer's own profile, either tab.
@@ -131,6 +134,10 @@ templ document(p Page) {
 				<script src={ asset("/static/katex/auto-render.min.js") } defer></script>
 			}
 			<script src={ asset("/static/js/app.js") } defer></script>
+			if PostHogKey != "" {
+				<meta name="posthog" content={ PostHogKey } data-host={ PostHogHost }/>
+				<script src={ asset("/static/js/analytics.js") } defer></script>
+			}
 		</head>
 		<body hx-headers={ `{"X-CSRF-Token":"` + p.CSRF + `"}` }>
 			{ children... }

@@ -68,6 +68,7 @@ func NewRouter(d Deps) http.Handler {
 	s := &Server{cfg: d.Cfg, pool: d.Pool, auth: d.Auth, verifier: d.Verifier, users: d.Users, tracks: d.Tracks, posts: d.Posts, media: d.Media,
 		follows: d.Follows, feed: d.Feed, reactions: d.Reactions, saves: d.Saves, discover: d.Discover, sharecard: d.Sharecard,
 		notes: d.Notifications}
+	templates.PostHogKey, templates.PostHogHost = d.Cfg.PostHogKey, d.Cfg.PostHogHost
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", staticHandler()))

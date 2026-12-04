@@ -49,6 +49,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	applog.ReportErrors(cfg.PostHogKey, cfg.PostHogHost, cfg.Version)
 
 	var pool *pgxpool.Pool
 	if cfg.DatabaseURL != "" {

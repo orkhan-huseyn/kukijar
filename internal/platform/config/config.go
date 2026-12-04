@@ -21,6 +21,8 @@ type Config struct {
 	OriginSecret     string
 	Version          string // commit being served; the deploy workflow sets APP_VERSION
 	DevLogin         bool   // DEV_LOGIN=true: /dev/login signs in as any user without OAuth. Local only.
+	PostHogKey       string // project key (public); empty turns analytics and error reporting off
+	PostHogHost      string
 }
 
 func Load() (Config, error) {
@@ -38,6 +40,8 @@ func Load() (Config, error) {
 		OriginSecret:     os.Getenv("ORIGIN_SECRET"),
 		Version:          os.Getenv("APP_VERSION"),
 		DevLogin:         os.Getenv("DEV_LOGIN") == "true",
+		PostHogKey:       os.Getenv("POSTHOG_KEY"),
+		PostHogHost:      strings.TrimRight(env("POSTHOG_HOST", "https://eu.i.posthog.com"), "/"),
 	}
 	if c.AppURL == "" {
 		return c, fmt.Errorf("APP_URL is required")
