@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http/httptest"
 	"testing"
 
@@ -53,5 +54,15 @@ func TestSearchNeedsSignIn(t *testing.T) {
 		if got := rec.Header().Get("Location"); got != loc {
 			t.Errorf("%s: got %d %q, want %q", path, rec.Code, got, loc)
 		}
+	}
+}
+
+func TestServerErrorSkipsClosedClient(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	rec := httptest.NewRecorder()
+	(&Server{}).serverError(rec, httptest.NewRequest("GET", "/", nil).WithContext(ctx))
+	if rec.Code != 499 || rec.Body.Len() != 0 {
+		t.Fatalf("got %d with %d body bytes, want 499 and no page", rec.Code, rec.Body.Len())
 	}
 }
