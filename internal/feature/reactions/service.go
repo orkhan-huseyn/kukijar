@@ -254,3 +254,40 @@ func summarize(w map[string]float32) Summary {
 	}
 	return sum
 }
+
+// Reactors is the author's private "who reacted" list. Counts are fine here: only the author sees them.
+type Reactors struct {
+	Counts map[string]int // per kind, Slop included
+	Total  int            // every positive reaction
+	People []ReactorsRow  // newest first, never Slop
+}
+
+// WhoReacted is for the post's author only.
+func (s *Service) WhoReacted(ctx context.Context, actor *auth.Actor, postID string, limit int) (Reactors, error) {
+	var out Reactors
+	if actor == nil {
+		return out, apperr.ErrForbidden
+	}
+	author, err := s.q.PostAuthor(ctx, postID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, apperr.ErrNotFound
+	} else if err != nil {
+		return out, err
+	}
+	if author != actor.UserID {
+		return out, apperr.ErrForbidden
+	}
+	counts, err := s.q.CountKinds(ctx, postID)
+	if err != nil {
+		return out, err
+	}
+	out.Counts = make(map[string]int, len(counts))
+	for _, c := range counts {
+		out.Counts[c.Kind] = int(c.N)
+		if c.Kind != "slop" {
+			out.Total += int(c.N)
+		}
+	}
+	out.People, err = s.q.Reactors(ctx, ReactorsParams{PostID: postID, Lim: int32(limit)})
+	return out, err
+}

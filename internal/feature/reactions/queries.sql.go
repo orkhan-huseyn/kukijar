@@ -10,6 +10,35 @@ import (
 	"time"
 )
 
+const countKinds = `-- name: CountKinds :many
+SELECT kind, count(*)::int AS n FROM reactions WHERE post_id = $1 GROUP BY kind
+`
+
+type CountKindsRow struct {
+	Kind string
+	N    int32
+}
+
+func (q *Queries) CountKinds(ctx context.Context, postID string) ([]CountKindsRow, error) {
+	rows, err := q.db.Query(ctx, countKinds, postID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountKindsRow
+	for rows.Next() {
+		var i CountKindsRow
+		if err := rows.Scan(&i.Kind, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const delete = `-- name: Delete :exec
 DELETE FROM reactions WHERE user_id = $1 AND post_id = $2
 `
@@ -67,6 +96,60 @@ func (q *Queries) PostAuthor(ctx context.Context, id string) (string, error) {
 	var author_id string
 	err := row.Scan(&author_id)
 	return author_id, err
+}
+
+const reactors = `-- name: Reactors :many
+SELECT u.handle, u.display_name, u.color, u.avatar_path, r.kind, r.created_at,
+       coalesce((SELECT t.title FROM posts p JOIN tracks t ON t.id = p.track_id
+                 WHERE p.author_id = u.id ORDER BY p.created_at DESC LIMIT 1), '')::text AS track
+FROM reactions r JOIN users u ON u.id = r.user_id
+WHERE r.post_id = $1 AND r.kind <> 'slop'
+ORDER BY r.created_at DESC
+LIMIT $2
+`
+
+type ReactorsParams struct {
+	PostID string
+	Lim    int32
+}
+
+type ReactorsRow struct {
+	Handle      string
+	DisplayName string
+	Color       string
+	AvatarPath  *string
+	Kind        string
+	CreatedAt   time.Time
+	Track       string
+}
+
+// Who reacted (never Slop), newest first, with the track they posted to last.
+func (q *Queries) Reactors(ctx context.Context, arg ReactorsParams) ([]ReactorsRow, error) {
+	rows, err := q.db.Query(ctx, reactors, arg.PostID, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReactorsRow
+	for rows.Next() {
+		var i ReactorsRow
+		if err := rows.Scan(
+			&i.Handle,
+			&i.DisplayName,
+			&i.Color,
+			&i.AvatarPath,
+			&i.Kind,
+			&i.CreatedAt,
+			&i.Track,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setFolded = `-- name: SetFolded :execrows

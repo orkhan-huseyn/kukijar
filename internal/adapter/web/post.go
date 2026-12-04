@@ -44,6 +44,13 @@ func (s *Server) postPage(w http.ResponseWriter, r *http.Request) {
 	soc.Primary = true
 	var fold templates.PostFold
 	if me != nil && me.ID == t.Post.AuthorID {
+		// shortcut: newest 500 reactions only; page from the server if a kuki ever gets more
+		rx, err := s.reactions.WhoReacted(r.Context(), auth.ActorFrom(r.Context()), t.Post.ID, 500)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		soc.Reactors, soc.Excerpt = &rx, markdown.Excerpt(t.Chunks[0].BodyHtml, 60)
 		fold.Reopened = r.URL.Query().Get("reopened") == "1"
 		if t.Post.Folded {
 			if fold.Reasons, err = s.reactions.SlopReasons(r.Context(), auth.ActorFrom(r.Context()), t.Post.ID); err != nil {

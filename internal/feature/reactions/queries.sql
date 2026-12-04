@@ -26,3 +26,16 @@ UPDATE posts SET folded = $2 WHERE id = $1 AND folded <> $2;
 
 -- name: SlopReasons :many
 SELECT slop_reason, created_at FROM reactions WHERE post_id = $1 AND kind = 'slop' ORDER BY created_at;
+
+-- name: Reactors :many
+-- Who reacted (never Slop), newest first, with the track they posted to last.
+SELECT u.handle, u.display_name, u.color, u.avatar_path, r.kind, r.created_at,
+       coalesce((SELECT t.title FROM posts p JOIN tracks t ON t.id = p.track_id
+                 WHERE p.author_id = u.id ORDER BY p.created_at DESC LIMIT 1), '')::text AS track
+FROM reactions r JOIN users u ON u.id = r.user_id
+WHERE r.post_id = $1 AND r.kind <> 'slop'
+ORDER BY r.created_at DESC
+LIMIT sqlc.arg(lim);
+
+-- name: CountKinds :many
+SELECT kind, count(*)::int AS n FROM reactions WHERE post_id = $1 GROUP BY kind;

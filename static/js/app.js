@@ -93,7 +93,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 // Follow picker, share and status menus: click outside (or the sheet backdrop) or Esc closes them.
-const popovers = "details.follow-picker[open], details.share[open], details.status-menu[open], details.notes-sheet[open], details.followers[open]";
+const popovers = "details.follow-picker[open], details.share[open], details.status-menu[open], details.notes-sheet[open], details.followers[open], details.reactors[open]";
 document.addEventListener("click", (e) => {
   document.querySelectorAll(popovers).forEach((d) => {
     if (!d.contains(e.target) || e.target.closest(".sheet-backdrop")) d.open = false;
@@ -327,4 +327,13 @@ document.querySelectorAll("details.followers").forEach((d) => {
   }));
   more.addEventListener("click", () => { shown += 20; render(); });
   render();
+});
+
+// Who reacted (kuki author only): the tabs filter the rows already on the page.
+document.querySelectorAll("details.reactors").forEach((d) => {
+  const tabs = d.querySelectorAll("[data-rx-kind]");
+  tabs.forEach((t) => t.addEventListener("click", () => {
+    tabs.forEach((x) => x.setAttribute("aria-selected", String(x === t)));
+    d.querySelectorAll("[data-rx]").forEach((r) => { r.hidden = !!t.dataset.rxKind && r.dataset.rx !== t.dataset.rxKind; });
+  }));
 });

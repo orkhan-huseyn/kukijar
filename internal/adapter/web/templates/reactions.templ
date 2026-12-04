@@ -1,6 +1,12 @@
 package templates
 
-import "net/url"
+import (
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
 
 import "github.com/orkhan-huseyn/kukilog/internal/feature/reactions"
 
@@ -15,6 +21,8 @@ type Social struct {
 	Next      string // where to return without htmx
 	ShareURL  string // absolute link to the post
 	Primary   bool   // post page: the Share button is the ink one
+	Reactors  *reactions.Reactors // post page, author only: who reacted
+	Excerpt   string              // post page: names the kuki in the who-reacted header
 }
 
 func reactAria(s Social) string {
@@ -73,7 +81,9 @@ templ ReactBar(p Page, s Social) {
 				</form>
 			</details>
 		}
-		if len(s.Reactions.Top) > 0 {
+		if s.Reactors != nil && len(s.Reactions.Top) > 0 {
+			@whoReacted(s)
+		} else if len(s.Reactions.Top) > 0 {
 			<span class="stack" aria-hidden="true">
 				for _, k := range s.Reactions.Top {
 					<span>{ k.Emoji }</span>
@@ -175,4 +185,96 @@ templ bookmark(filled bool) {
 	} else {
 		<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"></path></svg>
 	}
+}
+
+// whoReacted is only ever rendered for the kuki's author: readers never see who reacted or how many.
+// A pop-up on desktop, a sheet from the bottom on phones. The tabs filter in the browser; without JS
+// the list shows everyone and × reloads the page.
+templ whoReacted(s Social) {
+	{{ rx := s.Reactors }}
+	<details class="reactors">
+		<summary class="rx-btn" aria-label={ s.Reactions.Text + ". See who reacted" }>
+			<span class="stack" aria-hidden="true">
+				for _, k := range s.Reactions.Top {
+					<span>{ k.Emoji }</span>
+				}
+			</span>
+			<span class="summary">{ s.Reactions.Text }</span>
+			<span class="rx-see d-only">See who reacted</span>
+			<svg class="m-only" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg>
+		</summary>
+		<span class="sheet-backdrop rx-backdrop" aria-hidden="true"></span>
+		<div class="fl-dialog rx-dialog" role="dialog" aria-modal="true" aria-labelledby={ "rx-h-" + s.PostID }>
+			<span class="rx-grip m-only" aria-hidden="true"></span>
+			<div class="fl-head rx-head">
+				<div class="fl-titles">
+					<h2 id={ "rx-h-" + s.PostID }>Reactions</h2>
+					if s.Excerpt != "" {
+						<span class="d-only">to “{ s.Excerpt }”</span>
+					}
+				</div>
+				<a class="fl-close sheet-close" href={ templ.SafeURL("/p/" + s.PostID) } aria-label="Close reactions">
+					<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+				</a>
+			</div>
+			<div class="rx-tabs" role="tablist" aria-label="Filter by reaction">
+				<button class="rx-tab" type="button" role="tab" aria-selected="true" data-rx-kind="" aria-label={ countAria("All reactions", rx.Total) }>
+					<span aria-hidden="true">All</span><span class="rx-n" aria-hidden="true">{ strconv.Itoa(rx.Total) }</span>
+				</button>
+				for _, k := range reactions.Kinds {
+					if k.ID != "slop" && rx.Counts[k.ID] > 0 {
+						<button class="rx-tab" type="button" role="tab" aria-selected="false" data-rx-kind={ k.ID } aria-label={ countAria(k.Label, rx.Counts[k.ID]) }>
+							<span class="rx-emoji" aria-hidden="true">{ k.Emoji }</span><span class="rx-n" aria-hidden="true">{ strconv.Itoa(rx.Counts[k.ID]) }</span>
+						</button>
+					}
+				}
+			</div>
+			<p class="fl-private rx-private">
+				@lockIcon("13")
+				<span>Only you see who reacted and how many.<span class="d-only">{ " Readers see the top 3 and “" + s.Reactions.Text + "”." }</span></span>
+			</p>
+			<ul class="fl-list rx-list" aria-label="People who reacted">
+				for _, r := range rx.People {
+					{{ k, _ := reactions.KindByID(r.Kind) }}
+					<li class="fl-row" data-rx={ r.Kind }>
+						<a class={ "avatar", "fl-av", "rx-av", "c-" + r.Color } href={ templ.SafeURL("/@" + r.Handle) } aria-hidden="true" tabindex="-1">
+							@face(r.DisplayName, r.AvatarPath)
+							<span class={ "rx-badge", "r-" + k.ID }>{ k.Emoji }</span>
+						</a>
+						<div class="fl-who">
+							<a href={ templ.SafeURL("/@" + r.Handle) }>{ r.DisplayName } <span class="d-only">{ "@" + r.Handle }</span></a>
+							<span class="fl-meta">
+								{ k.Label }
+								if r.Track != "" {
+									{ " · learning " + learningWhat(r.Track) }
+								}
+							</span>
+						</div>
+						<time class="rx-time" datetime={ r.CreatedAt.Format(time.RFC3339) }>{ Ago(r.CreatedAt) }</time>
+					</li>
+				}
+				if n := rx.Counts["slop"]; n > 0 {
+					<li class="rx-slop">
+						<span class="rx-slop-icon" aria-hidden="true">🗑️</span>
+						<span>
+							{ fmt.Sprintf("%d %s marked this as slop. Who stays anonymous. ", n, plural(n, "reader", "readers")) }
+							<a href="/notifications">Read the { plural(n, "reason", "reasons") }</a>
+						</span>
+					</li>
+				}
+			</ul>
+		</div>
+	</details>
+}
+
+func countAria(label string, n int) string {
+	return fmt.Sprintf("%s, %d %s", label, n, plural(n, "person", "people"))
+}
+
+// learningWhat keeps "learning Learning Korean" from repeating itself.
+func learningWhat(track string) string {
+	if len(track) > 9 && strings.EqualFold(track[:9], "learning ") {
+		return track[9:]
+	}
+	return track
 }

@@ -1368,3 +1368,47 @@ a.topic-chip:hover { background: var(--border); color: var(--text); }
   .fl-foot > span { display: none; }
   .fl-foot:not(:has(.btn:not([hidden]))) { display: none; }
 }
+
+/* Kuki page, author only: who reacted. Reuses the followers dialog (.fl-*); a bottom sheet on phones. */
+.rx-btn { height: 38px; padding: 0 12px 0 8px; border-radius: 999px; display: inline-flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; color: var(--text-3); }
+.rx-btn::-webkit-details-marker { display: none; }
+.rx-btn:hover { background: var(--divider); }
+.rx-see { font-size: 13px; font-weight: 600; color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+.reactors[open] .rx-backdrop { display: block; position: fixed; inset: 0; z-index: 40; background: rgba(22,22,26,.38); }
+.reactors[open] .rx-dialog { position: fixed; z-index: 41; top: 96px; left: 50%; transform: translateX(-50%); width: 540px; max-width: calc(100% - 32px);
+  max-height: min(760px, calc(100vh - 120px)); box-sizing: border-box; background: var(--card); border-radius: 16px; box-shadow: 0 16px 48px rgba(22,22,26,.18);
+  display: flex; flex-direction: column; overflow: hidden; }
+.rx-head { padding: 16px 12px 10px 20px; border-bottom: 0; }
+.rx-tabs { flex: none; display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--divider); overflow-x: auto; scrollbar-width: none; }
+.rx-tab { flex: none; height: 44px; padding: 0 10px; border: 0; border-bottom: 2px solid transparent; background: transparent; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; font: 500 14px var(--sans); color: var(--text); }
+.rx-tab[aria-selected="true"] { border-bottom-color: var(--ink); font-weight: 600; }
+.rx-emoji { font-size: 18px; }
+.rx-n { font-size: 13px; color: var(--text-3); }
+.rx-private { flex: none; padding: 10px 20px 4px; }
+.rx-list { padding-top: 4px; }
+.rx-av { position: relative; overflow: visible; }
+.rx-av img { border-radius: 50%; }
+.rx-badge { position: absolute; right: -4px; bottom: -4px; width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--card);
+  display: flex; align-items: center; justify-content: center; font-size: 12px; line-height: 1; }
+.rx-time { flex: none; font-size: 13px; color: var(--text-muted); }
+.rx-slop { margin: 8px -8px 0; padding: 12px 20px 16px; border-top: 1px solid var(--divider); display: flex; align-items: flex-start; gap: 10px;
+  font-size: 13px; line-height: 1.45; color: var(--text-2); }
+.rx-slop a { color: var(--text); font-weight: 600; text-underline-offset: 2px; }
+.rx-slop-icon { width: 28px; height: 28px; flex: none; border-radius: 50%; background: #efede8; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+@media (max-width: 760px) {
+  .rx-btn { height: 44px; padding: 0 8px 0 4px; gap: 8px; }
+  .reactors[open] .rx-dialog { inset: 96px 0 0; transform: none; width: auto; max-width: none; max-height: none; border-radius: 22px 22px 0 0; box-shadow: none;
+    animation: rx-up .22s cubic-bezier(.2,.8,.3,1); }
+  @keyframes rx-up { from { transform: translateY(100%); } }
+  .rx-grip { align-self: center; flex: none; width: 40px; height: 4px; border-radius: 2px; background: #d6d0c4; margin: 10px 0 6px; }
+  .rx-head { padding: 0 8px 0 16px; align-items: center; background: none; }
+  .rx-head h2 { font-size: 19px; }
+  .rx-head .fl-close { width: 44px; height: 44px; }
+  .rx-tabs { padding: 0 8px; }
+  .rx-tab { padding: 0 9px; gap: 5px; }
+  .rx-private { padding: 10px 16px 2px; }
+  .rx-list { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .rx-time { font-size: 12px; }
+  .rx-slop { margin: 8px 0 0; padding: 12px 8px 0; }
+}

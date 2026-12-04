@@ -83,6 +83,17 @@ func TestReactAndFold(t *testing.T) {
 	if got := sums["p2"]; got.Text != "" || got.Mine != nil {
 		t.Fatalf("no reactions: %+v", got)
 	}
+	if _, err := s.WhoReacted(ctx, users[1], "p1", 10); !errors.Is(err, apperr.ErrForbidden) {
+		t.Fatalf("reader saw who reacted: %v", err)
+	}
+	who, err := s.WhoReacted(ctx, author, "p1", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// users 1-2 slop (hidden), 3 insight, 4 sweet
+	if who.Total != 2 || who.Counts["slop"] != 2 || len(who.People) != 2 || who.People[0].Kind != "insight" || who.People[0].Track != "" {
+		t.Fatalf("who reacted: %+v", who)
+	}
 	if err := s.Remove(ctx, users[4], "p1"); err != nil {
 		t.Fatal(err)
 	}
