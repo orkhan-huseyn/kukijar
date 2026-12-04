@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 )
@@ -19,6 +20,7 @@ type Config struct {
 	MagicLinkEnabled bool
 	OriginSecret     string
 	Version          string // commit being served; the deploy workflow sets APP_VERSION
+	DevLogin         bool   // DEV_LOGIN=true: /dev/login signs in as any user without OAuth. Local only.
 }
 
 func Load() (Config, error) {
@@ -35,9 +37,13 @@ func Load() (Config, error) {
 		MagicLinkEnabled: os.Getenv("MAGIC_LINK_ENABLED") == "true",
 		OriginSecret:     os.Getenv("ORIGIN_SECRET"),
 		Version:          os.Getenv("APP_VERSION"),
+		DevLogin:         os.Getenv("DEV_LOGIN") == "true",
 	}
 	if c.AppURL == "" {
 		return c, fmt.Errorf("APP_URL is required")
+	}
+	if u, err := url.Parse(c.AppURL); c.DevLogin && (err != nil || u.Scheme != "http" || (u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1")) {
+		return c, fmt.Errorf("DEV_LOGIN only works when APP_URL is http://localhost or http://127.0.0.1")
 	}
 	if c.SessionSecret == "" {
 		return c, fmt.Errorf("SESSION_COOKIE_SECRET is required")

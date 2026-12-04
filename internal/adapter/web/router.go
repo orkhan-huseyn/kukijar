@@ -78,6 +78,7 @@ func NewRouter(d Deps) http.Handler {
 	}
 	cron.Register(mux, d.Cfg.CronSecret, prober, pruner)
 	s.authRoutes(mux)
+	s.devRoutes(mux)
 	s.onboardingRoutes(mux)
 	s.inviteRoutes(mux)
 	s.myInviteRoutes(mux)

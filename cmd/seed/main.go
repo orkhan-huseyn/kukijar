@@ -133,6 +133,30 @@ var slopSeed = map[string]map[string]string{
 	},
 }
 
+// Reactions from the other seed people, so the sample user (orkan, see /dev/login) has
+// something in "See who reacted". Minutes after the post; Slop needs a reason.
+var reactionSeed = []struct {
+	post, handle, kind, reason string
+	afterMin                   int
+}{
+	{"seed-post-01", "truiz", "sweet", "", 20},
+	{"seed-post-01", "lena", "insight", "", 35},
+	{"seed-post-01", "meichen", "sweet", "", 50},
+	{"seed-post-01", "priya", "dope", "", 70},
+	{"seed-post-01", "jweber", "slop", "Mostly the vLLM docs retold; show your own numbers.", 90},
+	{"seed-post-02", "priya", "learned", "", 60},
+	{"seed-post-02", "jweber", "curious", "", 120},
+	{"seed-post-02", "truiz", "insight", "", 300},
+	{"seed-post-04", "priya", "sweet", "", 30},
+	{"seed-post-05", "orkan", "insight", "", 40},
+	{"seed-post-08", "orkan", "sweet", "", 60},
+}
+
+// Seed people who follow orkan: an all-tracks follow and track follows, for the followers list.
+var orkanFollowers = []struct{ handle, track string }{
+	{"truiz", ""}, {"priya", "seed-trk-inference"}, {"lena", "seed-trk-inference"}, {"jweber", ""},
+}
+
 // follows the seed gives every real (non-seed) local user, so the feed has something in it.
 var demoFollows = []struct{ author, track string }{
 	{"orkan", "seed-trk-inference"},
@@ -219,6 +243,27 @@ func seed(ctx context.Context, pool *pgxpool.Pool) error {
 				p.id, i+1, c, html); err != nil {
 				return err
 			}
+		}
+	}
+
+	for _, rs := range reactionSeed {
+		var reason *string
+		if rs.reason != "" {
+			reason = &rs.reason
+		}
+		_, err := pool.Exec(ctx, `INSERT INTO reactions (user_id, post_id, kind, slop_reason, weight, created_at)
+			SELECT $1, id, $3, $4, 1, created_at + make_interval(mins => $5) FROM posts WHERE id = $2
+			ON CONFLICT DO NOTHING`, ids[rs.handle], rs.post, rs.kind, reason, rs.afterMin)
+		if err != nil {
+			return err
+		}
+	}
+	for _, f := range orkanFollowers {
+		_, err := pool.Exec(ctx, `INSERT INTO follows (id, follower_id, author_id, track_id)
+			VALUES ('seed-follow-' || $1 || '-orkan', $2, $3, nullif($4, '')) ON CONFLICT DO NOTHING`,
+			f.handle, ids[f.handle], ids["orkan"], f.track)
+		if err != nil {
+			return err
 		}
 	}
 

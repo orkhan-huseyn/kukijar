@@ -40,6 +40,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int, st templates.LoginState) {
 	st.Enabled = s.auth != nil
 	st.MagicLink = s.cfg.MagicLinkEnabled
+	st.DevLogin = s.cfg.DevLogin
 	s.render(w, r, status, templates.Login(s.page(r, "Sign in · kukijar", ""), st))
 }
 

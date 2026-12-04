@@ -23,11 +23,15 @@ type bearerKey struct{}
 // refreshing an expired cookie session with the refresh token.
 func (s *Server) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		if a := s.devActor(r); a != nil {
+			next.ServeHTTP(w, r.WithContext(withActor(ctx, a)))
+			return
+		}
 		if s.verifier == nil {
 			next.ServeHTTP(w, r)
 			return
 		}
-		ctx := r.Context()
 		if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 			a, err := s.verifier.Verify(strings.TrimPrefix(h, "Bearer "))
 			if err != nil {
@@ -75,6 +79,7 @@ func (s *Server) setSession(w http.ResponseWriter, sess *auth.Session) {
 func (s *Server) clearSession(w http.ResponseWriter) {
 	s.setCookie(w, cookieAccess, "", -1)
 	s.setCookie(w, cookieRefresh, "", -1)
+	s.setCookie(w, cookieDev, "", -1)
 }
 
 func (s *Server) setCookie(w http.ResponseWriter, name, value string, maxAge time.Duration) {
