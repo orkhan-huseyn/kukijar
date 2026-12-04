@@ -133,7 +133,7 @@ var slopSeed = map[string]map[string]string{
 	},
 }
 
-// Reactions from the other seed people, so the sample user (orkan, see /dev/login) has
+// Reactions from the other seed people, so the sample user (orkan) has
 // something in "See who reacted". Minutes after the post; Slop needs a reason.
 var reactionSeed = []struct {
 	post, handle, kind, reason string
