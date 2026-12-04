@@ -6,7 +6,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"runtime"
 	"strings"
+	"time"
 
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
@@ -55,8 +57,13 @@ func userFrom(ctx context.Context) *users.User {
 	return u
 }
 
+// logErr logs at error level with the request's details, pointing the log line's source at the caller.
 func logErr(r *http.Request, msg string, err error) {
-	slog.Error(msg, "err", err, "path", r.URL.Path)
+	var pc [1]uintptr
+	runtime.Callers(2, pc[:])
+	rec := slog.NewRecord(time.Now(), slog.LevelError, msg, pc[0])
+	rec.Add("err", err, "method", r.Method, "path", r.URL.Path, "user_agent", r.UserAgent(), "referer", r.Referer())
+	_ = slog.Default().Handler().Handle(r.Context(), rec)
 }
 
 // requireUser sends signed-out visitors to sign in and reports whether the handler should go on.

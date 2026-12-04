@@ -68,7 +68,8 @@ func (s *Server) cookieActor(w http.ResponseWriter, r *http.Request) *auth.Actor
 }
 
 func withActor(ctx context.Context, a *auth.Actor) context.Context {
-	return context.WithValue(auth.WithActor(ctx, a), applog.UserIDKey{}, a.UserID)
+	applog.SetUser(ctx, a.UserID)
+	return auth.WithActor(ctx, a)
 }
 
 func (s *Server) setSession(w http.ResponseWriter, sess *auth.Session) {
