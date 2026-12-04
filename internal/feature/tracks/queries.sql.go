@@ -24,6 +24,15 @@ func (q *Queries) AddTrackTopic(ctx context.Context, arg AddTrackTopicParams) er
 	return err
 }
 
+const clearTrackTopics = `-- name: ClearTrackTopics :exec
+DELETE FROM track_topics WHERE track_id = $1
+`
+
+func (q *Queries) ClearTrackTopics(ctx context.Context, trackID string) error {
+	_, err := q.db.Exec(ctx, clearTrackTopics, trackID)
+	return err
+}
+
 const createTrack = `-- name: CreateTrack :one
 INSERT INTO tracks (id, owner_id, slug, title, description)
 VALUES ($1, $2, $3, $4, $5)
@@ -60,12 +69,27 @@ func (q *Queries) CreateTrack(ctx context.Context, arg CreateTrackParams) (Track
 }
 
 const getTrack = `-- name: GetTrack :one
-SELECT id, owner_id, slug, title, description, status, created_at FROM tracks WHERE id = $1
+SELECT t.id, t.owner_id, t.slug, t.title, t.description, t.status, t.created_at,
+       coalesce((SELECT string_agg(tp.name, ', ' ORDER BY tp.name)
+                 FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
+                 WHERE tt.track_id = t.id), '')::text AS topics
+FROM tracks t WHERE t.id = $1
 `
 
-func (q *Queries) GetTrack(ctx context.Context, id string) (Track, error) {
+type GetTrackRow struct {
+	ID          string
+	OwnerID     string
+	Slug        string
+	Title       string
+	Description string
+	Status      string
+	CreatedAt   time.Time
+	Topics      string
+}
+
+func (q *Queries) GetTrack(ctx context.Context, id string) (GetTrackRow, error) {
 	row := q.db.QueryRow(ctx, getTrack, id)
-	var i Track
+	var i GetTrackRow
 	err := row.Scan(
 		&i.ID,
 		&i.OwnerID,
@@ -74,6 +98,7 @@ func (q *Queries) GetTrack(ctx context.Context, id string) (Track, error) {
 		&i.Description,
 		&i.Status,
 		&i.CreatedAt,
+		&i.Topics,
 	)
 	return i, err
 }
@@ -314,6 +339,30 @@ func (q *Queries) SlugsLike(ctx context.Context, arg SlugsLikeParams) ([]string,
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateTrack = `-- name: UpdateTrack :execrows
+UPDATE tracks SET title = $3, description = $4 WHERE id = $1 AND owner_id = $2
+`
+
+type UpdateTrackParams struct {
+	ID          string
+	OwnerID     string
+	Title       string
+	Description string
+}
+
+func (q *Queries) UpdateTrack(ctx context.Context, arg UpdateTrackParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateTrack,
+		arg.ID,
+		arg.OwnerID,
+		arg.Title,
+		arg.Description,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertTopic = `-- name: UpsertTopic :one

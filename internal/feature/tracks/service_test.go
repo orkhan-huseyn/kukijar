@@ -85,4 +85,21 @@ func TestCreate(t *testing.T) {
 			t.Errorf("%+v: want validation error, got %v", bad, err)
 		}
 	}
+
+	// Editing: owner only, the link stays, topics are replaced.
+	if _, err := s.Owned(ctx, other, tr.ID); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("stranger opened the edit form: %v", err)
+	}
+	if err := s.Update(ctx, other, tr.ID, CreateInput{Title: "Mine now"}); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("stranger edited a track: %v", err)
+	}
+	if err := s.Update(ctx, a, tr.ID, CreateInput{Title: " "}); !errors.As(err, &ve) {
+		t.Fatalf("empty title saved: %v", err)
+	}
+	if err := s.Update(ctx, a, tr.ID, CreateInput{Title: "  Serving  LLMs ", Description: "vLLM", Topics: []string{"CUDA"}, Slug: "ignored"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Owned(ctx, a, tr.ID); err != nil || got.Title != "Serving LLMs" || got.Description != "vLLM" || got.Topics != "CUDA" || got.Slug != "learning-inference" {
+		t.Fatalf("after edit: %+v %v", got, err)
+	}
 }

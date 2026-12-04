@@ -17,6 +17,8 @@ func (s *Server) trackRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /tracks/slug", s.trackSlug)
 	mux.HandleFunc("POST /tracks", s.createTrack)
 	mux.HandleFunc("POST /tracks/{id}/status", s.trackStatus)
+	mux.HandleFunc("GET /tracks/{id}/edit", s.editTrackForm)
+	mux.HandleFunc("POST /tracks/{id}/edit", s.updateTrack)
 }
 
 // people serves /@handle and /@handle/track. Go's mux can't match "@" inside a segment, so the
@@ -170,12 +172,21 @@ func (s *Server) renderTrackForm(w http.ResponseWriter, r *http.Request, status 
 		s.fail(w, r, err)
 		return
 	}
-	f.First = len(mine) == 0
+	f.First = len(mine) == 0 && f.EditID == ""
+	title := "New track · kukijar"
+	if f.EditID != "" {
+		title = "Edit track · kukijar"
+		for _, t := range mine {
+			if t.ID == f.EditID {
+				f.Weeks, f.RecentPosts = t.Weeks, t.RecentPosts
+			}
+		}
+	}
 	if f.Known, err = s.discover.TopTopics(r.Context(), 200); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, r, status, templates.NewTrack(s.page(r, "New track · kukijar", ""), f))
+	s.render(w, r, status, templates.NewTrack(s.page(r, title, ""), f))
 }
 
 // trackSlug is the htmx check under the Link field.
@@ -224,6 +235,50 @@ func (s *Server) createTrack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/tracks/new?created="+t.Slug, http.StatusSeeOther)
+}
+
+// editTrackForm is the New track page with the owner's track filled in; ?saved=1 shows "Changes saved".
+func (s *Server) editTrackForm(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	t, err := s.tracks.Owned(r.Context(), auth.ActorFrom(r.Context()), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	f := templates.TrackForm{Title: t.Title, Slug: t.Slug, Description: t.Description, Topics: strings.ReplaceAll(t.Topics, ", ", ","),
+		EditID: t.ID, EditTitle: t.Title, Status: t.Status, Saved: r.URL.Query().Get("saved") == "1"}
+	s.renderTrackForm(w, r, http.StatusOK, f)
+}
+
+func (s *Server) updateTrack(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	actor := auth.ActorFrom(r.Context())
+	t, err := s.tracks.Owned(r.Context(), actor, r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	f := templates.TrackForm{Title: r.PostFormValue("title"), Slug: t.Slug, Description: r.PostFormValue("description"),
+		Topics: r.PostFormValue("topics"), EditID: t.ID, EditTitle: t.Title, Status: t.Status}
+	var topics []string
+	if strings.TrimSpace(f.Topics) != "" {
+		topics = strings.Split(f.Topics, ",")
+	}
+	err = s.tracks.Update(r.Context(), actor, t.ID, tracks.CreateInput{Title: f.Title, Description: f.Description, Topics: topics})
+	var ve *apperr.ValidationError
+	if errors.As(err, &ve) {
+		f.Errors = map[string]string{ve.Field: ve.Msg}
+		s.renderTrackForm(w, r, http.StatusUnprocessableEntity, f)
+		return
+	} else if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/tracks/"+t.ID+"/edit?saved=1", http.StatusSeeOther)
 }
 
 func (s *Server) trackStatus(w http.ResponseWriter, r *http.Request) {

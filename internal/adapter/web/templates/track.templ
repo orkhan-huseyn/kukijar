@@ -64,10 +64,16 @@ templ Track(p Page, tp TrackPage) {
 				}
 				@TopicChips(tp.Track.Topics, "topics-wrap")
 				if tp.IsOwner {
-					<a class="new-post" href={ templ.SafeURL("/write?track=" + tp.Track.ID) }>
-						<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"></path><path d="m14 8 3 3"></path></svg>
-						Post a kuki
-					</a>
+					<div class="owner-acts">
+						<a class="new-post" href={ templ.SafeURL("/write?track=" + tp.Track.ID) }>
+							<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"></path><path d="m14 8 3 3"></path></svg>
+							Post a kuki
+						</a>
+						<a class="new-post" href={ templ.SafeURL("/tracks/" + tp.Track.ID + "/edit") }>
+							<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"></path><path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L12 15l-4 1 1-4z"></path></svg>
+							<span class="d-only">Edit track</span><span class="m-only">Edit</span>
+						</a>
+					</div>
 				} else {
 					<div class="track-follow">
 						@FollowTrack(p, tp.Track.ID, tp.Following, "/@"+tp.OwnerHandle+"/"+tp.Track.Slug)
@@ -96,9 +102,25 @@ type TrackForm struct {
 	Topics      string // names joined by commas
 	Next        string
 	Errors      map[string]string
-	First       bool                   // no tracks yet: the "first track" wording
+	First       bool                    // no tracks yet: the "first track" wording
 	Known       []discover.TopTopicsRow // topic suggestions
-	CreatedID   string                 // set on the "Track created" card
+	CreatedID   string                  // set on the "Track created" card
+	// Editing an existing track: the link is locked and the page says Edit track.
+	EditID      string
+	EditTitle   string // the saved name, for the back link
+	Saved       bool   // the "Changes saved" card
+	Status      string
+	Weeks       []int32
+	RecentPosts int32
+}
+
+func (f TrackForm) editing() bool { return f.EditID != "" }
+
+func (f TrackForm) status() string {
+	if f.Status == "" {
+		return "active"
+	}
+	return f.Status
 }
 
 func (f TrackForm) topicList() []string {
@@ -112,14 +134,21 @@ func (f TrackForm) topicList() []string {
 }
 
 func (f TrackForm) heading() string {
+	if f.editing() {
+		return "Edit track"
+	}
 	if f.First && f.CreatedID == "" {
 		return "Start your first track"
 	}
 	return "New track"
 }
 
-// back is where the back link and Cancel go: the feed for a first track, else your profile.
+// back is where the back link and Cancel go: the track when editing, the feed for a first track,
+// else your profile.
 func (f TrackForm) back(p Page) (href, label, aria string) {
+	if f.editing() {
+		return "/@" + p.Viewer.Handle + "/" + f.Slug, f.EditTitle, "Back to the track"
+	}
 	if f.First {
 		return "/", "Feed", "Back to the feed"
 	}
@@ -129,6 +158,7 @@ func (f TrackForm) back(p Page) (href, label, aria string) {
 func backHref(f TrackForm, p Page) string { h, _, _ := f.back(p); return h }
 
 // NewTrack is one page for both widths: the phone hides the aside and moves Create into the header.
+// It also edits a track (f.EditID), with the same fields and the link locked.
 templ NewTrack(p Page, f TrackForm) {
 	@Layout(p) {
 		<div class="nt-page">
@@ -141,18 +171,27 @@ templ NewTrack(p Page, f TrackForm) {
 				<h1>
 					<span class="d-only">{ f.heading() }</span>
 					<span class="m-only">
-						if f.First && f.CreatedID == "" {
+						if f.editing() {
+							Edit track
+						} else if f.First && f.CreatedID == "" {
 							Your first track
 						} else {
 							New track
 						}
 					</span>
 				</h1>
-				if f.CreatedID == "" {
+				if f.editing() && !f.Saved {
+					<button class="btn btn-primary m-only nt-create" type="submit" form="nt-form">Save</button>
+				} else if f.CreatedID == "" && !f.editing() {
 					<button class="btn btn-primary m-only nt-create" type="submit" form="nt-form">Create</button>
 				}
 			</div>
-			if f.CreatedID == "" {
+			if f.editing() && !f.Saved {
+				<p class="nt-sub">
+					<span class="d-only">Change the name, description or topics. Its kukis and followers stay as they are, and followers aren’t notified.</span>
+					<span class="m-only">Its kukis and followers stay as they are. Followers aren’t notified.</span>
+				</p>
+			} else if f.CreatedID == "" && !f.editing() {
 				<p class="nt-sub">
 					if f.First {
 						<span class="d-only">You’re in. Before you post, make a track: one thing you’re learning. Every kuki you post goes in a track, and readers follow tracks, not people.</span>
@@ -164,7 +203,9 @@ templ NewTrack(p Page, f TrackForm) {
 				</p>
 			}
 			<div class="nt-grid">
-				if f.CreatedID != "" {
+				if f.Saved {
+					@trackSaved(p, f)
+				} else if f.CreatedID != "" {
 					@trackCreated(p, f)
 				} else {
 					@trackForm(p, f)
@@ -178,7 +219,10 @@ templ NewTrack(p Page, f TrackForm) {
 									@face(p.Viewer.Name, p.Viewer.Photo)
 								</span>
 								<strong>{ p.Viewer.Name }</strong>
-								<span class="nt-pv-status"><span class="status-dot" aria-hidden="true"></span>Active</span>
+								<span class="nt-pv-status">
+									@statusIcon(f.status())
+									{ statusLabel(f.status()) }
+								</span>
 							</div>
 							<strong class={ "nt-pv-title", templ.KV("is-empty", f.Title == "") } data-pv-title>
 								if f.Title == "" {
@@ -194,24 +238,37 @@ templ NewTrack(p Page, f TrackForm) {
 								}
 							</div>
 							<div class="nt-pv-foot">
-								@ActivityStrip(nil)
-								<span class="muted small">No kukis yet</span>
+								@ActivityStrip(f.Weeks)
+								if f.editing() {
+									<span class="muted small">{ fmt.Sprintf("%d %s · last 12 weeks", f.RecentPosts, plural(int(f.RecentPosts), "kuki", "kukis")) }</span>
+								} else {
+									<span class="muted small">No kukis yet</span>
+								}
 							</div>
 						</div>
 					</div>
 					<div class="card nt-tips">
-						<h2>What makes a good track</h2>
-						<ul>
-							<li>One thing you’re learning, named so a stranger knows what to expect.</li>
-							<li>Separate tracks for separate subjects. People follow tracks, not you, so they pick only what they care about.</li>
-							<li>Every kuki goes in a track. Show the real work: code, a proof, a source, a mistake.</li>
-						</ul>
+						if f.editing() {
+							<h2>Before you change it</h2>
+							<ul>
+								<li>Keep it about the same subject. If you’re learning something new, start a new track so followers can choose.</li>
+								<li>Renaming doesn’t move kukis or followers, and the link stays the same.</li>
+								<li>Topics only affect Explore, never anyone’s feed.</li>
+							</ul>
+						} else {
+							<h2>What makes a good track</h2>
+							<ul>
+								<li>One thing you’re learning, named so a stranger knows what to expect.</li>
+								<li>Separate tracks for separate subjects. People follow tracks, not you, so they pick only what they care about.</li>
+								<li>Every kuki goes in a track. Show the real work: code, a proof, a source, a mistake.</li>
+							</ul>
+						}
 						<a href="/rules">Read the house rules</a>
 					</div>
 				</aside>
 			</div>
 		</div>
-		if f.CreatedID == "" {
+		if f.CreatedID == "" && !f.Saved {
 			@templ.JSONScript("known-topics", f.Known)
 			<script src={ asset("/static/js/track-form.js") } defer></script>
 		}
@@ -219,7 +276,7 @@ templ NewTrack(p Page, f TrackForm) {
 }
 
 templ trackForm(p Page, f TrackForm) {
-	<form id="nt-form" class="card nt-form" method="post" action="/tracks" novalidate>
+	<form id="nt-form" class="card nt-form" method="post" action={ templ.SafeURL(formAction(f)) } novalidate>
 		<input type="hidden" name="csrf" value={ p.CSRF }/>
 		<input type="hidden" name="next" value={ f.Next }/>
 		<div class="nt-fields">
@@ -243,29 +300,46 @@ templ trackForm(p Page, f TrackForm) {
 						{ f.Errors["title"] }
 					</span>
 				} else {
-					<span class="hint" id="title-help">Up to 80 characters. You can rename it later.</span>
+					<span class="hint" id="title-help">
+						if f.editing() {
+							Up to 80 characters.
+						} else {
+							Up to 80 characters. You can rename it later.
+						}
+					</span>
 				}
 			</div>
 			<div class="field">
 				<label for="slug">Link</label>
-				<div class="input input-wrap nt-slug">
-					<span class="mono" aria-hidden="true"><span class="d-only">kukijar/</span>{ "@" + p.Viewer.Handle + "/" }</span>
-					<input
-						id="slug"
-						name="slug"
-						maxlength="60"
-						value={ f.Slug }
-						spellcheck="false"
-						autocapitalize="none"
-						autocomplete="off"
-						aria-describedby="slug-msg"
-						hx-get="/tracks/slug"
-						hx-trigger="input changed delay:300ms"
-						hx-target="#slug-msg"
-						hx-swap="outerHTML"
-					/>
-				</div>
-				@SlugMsg(f.Slug, f.Errors["slug"])
+				if f.editing() {
+					<div class="input input-wrap nt-slug nt-slug-locked">
+						<input id="slug" readonly value={ "kukijar/@" + p.Viewer.Handle + "/" + f.Slug } aria-describedby="slug-msg"/>
+						@lockIcon("15")
+					</div>
+					<span class="hint" id="slug-msg">
+						<span class="d-only">The link stays the same when you rename, so shared links and RSS keep working.</span>
+						<span class="m-only">Stays the same when you rename, so old links and RSS keep working.</span>
+					</span>
+				} else {
+					<div class="input input-wrap nt-slug">
+						<span class="mono" aria-hidden="true"><span class="d-only">kukijar/</span>{ "@" + p.Viewer.Handle + "/" }</span>
+						<input
+							id="slug"
+							name="slug"
+							maxlength="60"
+							value={ f.Slug }
+							spellcheck="false"
+							autocapitalize="none"
+							autocomplete="off"
+							aria-describedby="slug-msg"
+							hx-get="/tracks/slug"
+							hx-trigger="input changed delay:300ms"
+							hx-target="#slug-msg"
+							hx-swap="outerHTML"
+						/>
+					</div>
+					@SlugMsg(f.Slug, f.Errors["slug"])
+				}
 			</div>
 			<div class="field">
 				<label for="description">Description <span class="muted">(optional)</span></label>
@@ -306,13 +380,23 @@ templ trackForm(p Page, f TrackForm) {
 				}
 			</fieldset>
 			<p class="nt-active">
-				<span class="status-dot" aria-hidden="true"></span>
-				<span>Starts as <strong>Active</strong>. <span class="d-only">You can pause</span><span class="m-only">Pause</span> or complete it later from the track page.</span>
+				@statusIcon(f.status())
+				if f.editing() {
+					<span>Status: <strong>{ statusLabel(f.status()) }</strong>. <span class="d-only">Pause or complete it from the track page.</span><span class="m-only">Change it from the track page.</span></span>
+				} else {
+					<span>Starts as <strong>Active</strong>. <span class="d-only">You can pause</span><span class="m-only">Pause</span> or complete it later from the track page.</span>
+				}
 			</p>
 		</div>
 		<div class="nt-foot">
 			if len(f.Errors) > 0 {
-				<span class="form-error" role="alert">Fix the highlighted fields to create the track.</span>
+				<span class="form-error" role="alert">
+					if f.editing() {
+						Fix the highlighted fields to save.
+					} else {
+						Fix the highlighted fields to create the track.
+					}
+				</span>
 			}
 			<div class="nt-actions d-only">
 				<a class="btn btn-ghost" href={ templ.SafeURL(backHref(f, p)) }>
@@ -322,7 +406,13 @@ templ trackForm(p Page, f TrackForm) {
 						Cancel
 					}
 				</a>
-				<button class="btn btn-primary" type="submit">Create track</button>
+				<button class="btn btn-primary" type="submit">
+					if f.editing() {
+						Save changes
+					} else {
+						Create track
+					}
+				</button>
 			</div>
 		</div>
 	</form>
@@ -349,6 +439,35 @@ templ trackCreated(p Page, f TrackForm) {
 					Post your first kuki
 				</a>
 				<a class="btn btn-outline" href={ templ.SafeURL("/@" + p.Viewer.Handle + "/" + f.Slug) }>Go to the track</a>
+			</div>
+		</section>
+	</div>
+}
+
+func formAction(f TrackForm) string {
+	if f.editing() {
+		return "/tracks/" + f.EditID + "/edit"
+	}
+	return "/tracks"
+}
+
+templ trackSaved(p Page, f TrackForm) {
+	<div class="nt-done-wrap">
+		<section class="card nt-done" role="status" aria-labelledby="nt-done-h">
+			<div class="nt-done-head">
+				<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"></circle><path d="M7.5 12.5l3 3 6-6.5"></path></svg>
+				<h2 id="nt-done-h">Changes saved</h2>
+			</div>
+			<div class="nt-done-name">
+				<strong>{ f.Title }</strong>
+				<span class="mono">{ "kukijar/@" + p.Viewer.Handle + "/" + f.Slug }</span>
+			</div>
+			<p>
+				<span class="d-only">The new name, description and topics show on the track, your profile, Explore and RSS. The link didn’t change.</span>
+				<span class="m-only">The track, your profile, Explore and RSS show the changes. The link didn’t change.</span>
+			</p>
+			<div class="nt-done-acts">
+				<a class="btn btn-primary" href={ templ.SafeURL("/@" + p.Viewer.Handle + "/" + f.Slug) }>Back to the track</a>
 			</div>
 		</section>
 	</div>

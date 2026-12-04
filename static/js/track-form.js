@@ -21,7 +21,7 @@
 
   title.addEventListener("input", () => {
     const next = slugify(title.value);
-    if (slug.value === fromTitle && next !== fromTitle) { slug.value = next; check(); }
+    if (!slug.readOnly && slug.value === fromTitle && next !== fromTitle) { slug.value = next; check(); }
     fromTitle = next;
     const t = title.value.trim();
     pv("title").textContent = t || "Your track’s name";

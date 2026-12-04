@@ -37,7 +37,17 @@ FROM tracks t JOIN users u ON u.id = t.owner_id
 WHERE u.handle = $1 AND t.slug = $2;
 
 -- name: GetTrack :one
-SELECT * FROM tracks WHERE id = $1;
+SELECT t.*,
+       coalesce((SELECT string_agg(tp.name, ', ' ORDER BY tp.name)
+                 FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
+                 WHERE tt.track_id = t.id), '')::text AS topics
+FROM tracks t WHERE t.id = $1;
+
+-- name: UpdateTrack :execrows
+UPDATE tracks SET title = $3, description = $4 WHERE id = $1 AND owner_id = $2;
+
+-- name: ClearTrackTopics :exec
+DELETE FROM track_topics WHERE track_id = $1;
 
 -- name: SetStatus :execrows
 UPDATE tracks SET status = $3 WHERE id = $1 AND owner_id = $2;

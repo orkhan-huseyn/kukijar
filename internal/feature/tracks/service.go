@@ -42,30 +42,13 @@ func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput)
 	if err := s.mustPost(ctx, actor); err != nil {
 		return nil, err
 	}
-	title := strings.Join(strings.Fields(in.Title), " ")
-	desc := strings.TrimSpace(in.Description)
-	var topics []string
-	for _, t := range in.Topics {
-		if t = strings.Join(strings.Fields(t), " "); t != "" && !slices.Contains(topics, t) {
-			topics = append(topics, t)
-		}
-	}
-	switch {
-	case title == "" || utf8.RuneCountInString(title) > 80:
-		return nil, apperr.Invalid("title", "Give the track a name up to 80 characters")
-	case utf8.RuneCountInString(desc) > 200:
-		return nil, apperr.Invalid("description", "Keep the description to 200 characters")
-	case len(topics) > 3:
-		return nil, apperr.Invalid("topics", "Pick up to 3 topics")
-	}
-	for _, t := range topics {
-		if utf8.RuneCountInString(t) > 40 || Slugify(t) == "" {
-			return nil, apperr.Invalid("topics", "Topics are short names like “Inference Engineering”")
-		}
+	title, desc, topics, err := clean(in.Title, in.Description, in.Topics)
+	if err != nil {
+		return nil, err
 	}
 
 	var tr Track
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		slug := in.Slug
 		var err error
@@ -91,18 +74,83 @@ func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput)
 				return err
 			}
 		}
-		for _, t := range topics {
-			id, err := q.UpsertTopic(ctx, UpsertTopicParams{Slug: Slugify(t), Name: t})
-			if err != nil {
-				return err
-			}
-			if err := q.AddTrackTopic(ctx, AddTrackTopicParams{TrackID: tr.ID, TopicID: id}); err != nil {
-				return err
-			}
-		}
-		return nil
+		return addTopics(ctx, q, tr.ID, topics)
 	})
 	return &tr, err
+}
+
+// clean trims a track's fields and checks them the same way for creating and editing.
+func clean(title, desc string, in []string) (string, string, []string, error) {
+	title = strings.Join(strings.Fields(title), " ")
+	desc = strings.TrimSpace(desc)
+	var topics []string
+	for _, t := range in {
+		if t = strings.Join(strings.Fields(t), " "); t != "" && !slices.Contains(topics, t) {
+			topics = append(topics, t)
+		}
+	}
+	switch {
+	case title == "" || utf8.RuneCountInString(title) > 80:
+		return "", "", nil, apperr.Invalid("title", "Give the track a name up to 80 characters")
+	case utf8.RuneCountInString(desc) > 200:
+		return "", "", nil, apperr.Invalid("description", "Keep the description to 200 characters")
+	case len(topics) > 3:
+		return "", "", nil, apperr.Invalid("topics", "Pick up to 3 topics")
+	}
+	for _, t := range topics {
+		if utf8.RuneCountInString(t) > 40 || Slugify(t) == "" {
+			return "", "", nil, apperr.Invalid("topics", "Topics are short names like “Inference Engineering”")
+		}
+	}
+	return title, desc, topics, nil
+}
+
+func addTopics(ctx context.Context, q *Queries, trackID string, topics []string) error {
+	for _, t := range topics {
+		id, err := q.UpsertTopic(ctx, UpsertTopicParams{Slug: Slugify(t), Name: t})
+		if err != nil {
+			return err
+		}
+		if err := q.AddTrackTopic(ctx, AddTrackTopicParams{TrackID: trackID, TopicID: id}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Owned is one of the actor's own tracks, for the edit form. Someone else's reads as missing.
+func (s *Service) Owned(ctx context.Context, actor *auth.Actor, id string) (*GetTrackRow, error) {
+	t, err := s.q.GetTrack(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (actor == nil || t.OwnerID != actor.UserID)) {
+		return nil, apperr.ErrNotFound
+	}
+	return &t, err
+}
+
+// Update renames a track and replaces its description and topics. The link never changes, and
+// followers aren't notified. Only its owner may edit it.
+func (s *Service) Update(ctx context.Context, actor *auth.Actor, id string, in CreateInput) error {
+	if actor == nil {
+		return apperr.ErrForbidden
+	}
+	title, desc, topics, err := clean(in.Title, in.Description, in.Topics)
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		n, err := q.UpdateTrack(ctx, UpdateTrackParams{ID: id, OwnerID: actor.UserID, Title: title, Description: desc})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return apperr.ErrNotFound // missing, or someone else's: don't reveal which
+		}
+		if err := q.ClearTrackTopics(ctx, id); err != nil {
+			return err
+		}
+		return addTopics(ctx, q, id, topics)
+	})
 }
 
 func (s *Service) mustPost(ctx context.Context, actor *auth.Actor) error {

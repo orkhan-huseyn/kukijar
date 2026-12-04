@@ -1297,3 +1297,15 @@ a.topic-chip:hover { background: var(--border); color: var(--text); }
   .ni-explore { height: 48px; border-radius: 12px; border: 1px solid var(--ink); color: var(--ink); font-size: 15px; font-weight: 600; text-decoration: none; display: flex; align-items: center; justify-content: center; }
   .ni-links a:not(.ni-explore) { align-self: center; min-height: 44px; display: inline-flex; align-items: center; }
 }
+
+/* Edit track: the link can't change. */
+.nt-slug-locked { padding: 0 14px; gap: 10px; background: var(--bg-header); border-color: var(--border); color: var(--text-muted); }
+.nt-slug-locked input { flex: 1; min-width: 0; padding: 0; background: transparent; color: var(--text-2); }
+.nt-active .status-icon { flex: none; }
+
+/* Track page, owner only: Post a kuki · Edit track. */
+.owner-acts { margin: 4px 0 0 -8px; display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+.owner-acts .new-post { margin: 0; }
+@media (max-width: 760px) {
+  .owner-acts .new-post { height: 44px; }
+}
