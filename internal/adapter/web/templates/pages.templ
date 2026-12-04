@@ -117,3 +117,48 @@ templ ruleHead(id, emoji, title, tint string) {
 		<h2 id={ id }>{ title }</h2>
 	</div>
 }
+
+// Privacy is the public privacy policy.
+templ Privacy(p Page) {
+	@Layout(p) {
+		<div class="rules privacy">
+			<header class="privacy-head">
+				<h1>Privacy</h1>
+				<p>Last updated December 4, 2026</p>
+			</header>
+			<p class="privacy-lead">We collect only what we need to run kukijar. We don’t sell your data, show ads or use tracking tools.</p>
+			<section class="rule" aria-labelledby="p-collect">
+				<h2 id="p-collect">What we collect</h2>
+				<ul class="privacy-list">
+					<li><strong>Sign-in details.</strong> Your email and name from GitHub, Google or an email link. We never use your GitHub or Google photo.</li>
+					<li><strong>Your profile.</strong> Handle, display name, bio, and a photo if you upload one. We remove location data from photos.</li>
+					<li><strong>What you do here.</strong> Your kukis and tracks, reactions, saves, follows and invites.</li>
+					<li><strong>Basic logs.</strong> The page, time, result and your user ID for each request, to fix errors and stop abuse.</li>
+				</ul>
+			</section>
+			<section class="rule" aria-labelledby="p-public">
+				<h2 id="p-public">Public and private</h2>
+				<p>Your profile, tracks and kukis are public. Your saves, notifications and settings are private. A Slop reason is seen only by the author and moderators, and never shows who sent it.</p>
+			</section>
+			<section class="rule" aria-labelledby="p-cookies">
+				<h2 id="p-cookies">Browser cookies</h2>
+				<p>Only the ones that keep you signed in and protect forms. No analytics or ad cookies.</p>
+			</section>
+			<section class="rule" aria-labelledby="p-services">
+				<h2 id="p-services">Who helps us run it</h2>
+				<p><strong>Supabase</strong> stores our data and images and handles sign-in. <strong>Railway</strong> runs our servers. They use your data only to provide that service.</p>
+			</section>
+			<section class="rule" aria-labelledby="p-choices">
+				<h2 id="p-choices">Your choices</h2>
+				<ul class="privacy-list">
+					<li>Edit your profile, remove your photo or delete your kukis any time.</li>
+					<li>To delete your account or get a copy of your data, email us. We’ll do it within 30 days.</li>
+				</ul>
+			</section>
+			<section class="privacy-contact" aria-labelledby="p-contact">
+				<h2 id="p-contact">Questions?</h2>
+				<p>Email <a href="mailto:orkhan.r.huseyn@gmail.com">orkhan.r.huseyn@gmail.com</a>. If this policy changes, we’ll update the date above and tell you in the app for big changes.</p>
+			</section>
+		</div>
+	}
+}

@@ -20,7 +20,7 @@ func TestHealthz(t *testing.T) {
 
 func TestPages(t *testing.T) {
 	h := NewRouter(Deps{Cfg: config.Config{AppURL: "http://x"}})
-	for path, want := range map[string]int{"/": 200, "/rules": 200, "/nope": 404, "/static/css/app.css": 200} {
+	for path, want := range map[string]int{"/": 200, "/rules": 200, "/privacy": 200, "/nope": 404, "/static/css/app.css": 200} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
 		if rec.Code != want {

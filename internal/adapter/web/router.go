@@ -92,6 +92,7 @@ func NewRouter(d Deps) http.Handler {
 	s.notificationRoutes(mux)
 	mux.HandleFunc("GET /og/p/{file}", s.shareCard)
 	mux.HandleFunc("GET /rules", s.rules)
+	mux.HandleFunc("GET /privacy", s.privacy)
 	mux.HandleFunc("GET /explore", s.explore)
 	mux.HandleFunc("GET /t/{topic}", s.topicPage)
 	mux.HandleFunc("GET /{$}", s.home)
@@ -163,6 +164,14 @@ func (s *Server) rules(w http.ResponseWriter, r *http.Request) {
 	p.Canonical = s.cfg.AppURL + "/rules"
 	p.Footer = true
 	s.render(w, r, http.StatusOK, templates.Rules(p))
+}
+
+func (s *Server) privacy(w http.ResponseWriter, r *http.Request) {
+	p := s.page(r, "Privacy · kukijar", "privacy")
+	p.Description = "What kukijar collects, what is public, and your choices."
+	p.Canonical = s.cfg.AppURL + "/privacy"
+	p.Footer = true
+	s.render(w, r, http.StatusOK, templates.Privacy(p))
 }
 
 func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {

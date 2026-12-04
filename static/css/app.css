@@ -957,6 +957,18 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .rule-show { font-weight: 600; color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 .rules-never { border: 1px dashed #c9c2b4; border-radius: 18px; padding: 18px 22px; display: flex; flex-wrap: wrap; gap: 10px 24px; justify-content: center; font-size: 15px; font-weight: 600; }
 
+.privacy { max-width: 760px; gap: 24px; }
+.privacy-head { display: flex; flex-direction: column; gap: 8px; }
+.privacy-head h1 { font-size: 44px; line-height: 1.08; font-weight: 700; letter-spacing: -0.035em; color: var(--ink); }
+.privacy-head p { margin: 0; font-size: 14px; color: var(--text-muted); }
+.privacy-lead { margin: 0; background: var(--ink); color: #fff; border-radius: 18px; padding: 22px 26px; font-size: 18px; line-height: 1.5; font-weight: 500; }
+.privacy .rule { padding: 22px 26px; gap: 10px; }
+.privacy h2 { margin: 0; font-size: 19px; font-weight: 700; }
+.privacy .rule p, .privacy-list { line-height: 1.55; }
+.rule .privacy-list { list-style: disc; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; color: var(--text-2); }
+.privacy-contact { border: 1px dashed #c9c2b4; border-radius: 18px; padding: 18px 26px; display: flex; flex-direction: column; gap: 6px; }
+.privacy-contact h2 { font-size: 17px; }
+.privacy-contact p { margin: 0; font-size: 15px; line-height: 1.55; color: var(--text-2); }
 .site-foot { border-top: 1px solid var(--border); }
 .site-foot-in { max-width: 1120px; margin: 0 auto; display: flex; align-items: center; gap: 24px; flex-wrap: wrap; padding: 28px 24px 40px; }
 .site-foot-in .brand { display: flex; align-items: center; gap: 6px; text-decoration: none; color: var(--ink); }
@@ -972,6 +984,9 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
   .rules-three { padding: 20px; gap: 14px; }
   .rules-grid { gap: 12px; }
   .rule { padding: 18px; }
+  .privacy-head h1 { font-size: 34px; }
+  .privacy-lead { padding: 20px; font-size: 16px; }
+  .privacy .rule, .privacy-contact { padding: 18px; }
   .rule-bars li > span:first-child { width: 104px; }
   .rule-bars .bar { width: calc(var(--w) * 0.7); }
   body:has(.site-foot) main { padding-bottom: 12px; }

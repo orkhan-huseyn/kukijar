@@ -165,6 +165,7 @@ templ siteFoot(p Page) {
 			<nav aria-label="Footer">
 				<a href="/explore">Explore</a>
 				<a href="/rules" aria-current={ current(p, "rules") }>House rules</a>
+				<a href="/privacy" aria-current={ current(p, "privacy") }>Privacy</a>
 				<a href="/explore">RSS feeds</a>
 				if p.Viewer == nil {
 					<a href="/login">Sign in</a>
