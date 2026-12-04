@@ -538,6 +538,7 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .thread-foot { border-top: 1px solid var(--divider); padding: 12px 20px; background: #fcfbf8; }
 .post-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .post-actions .spacer { flex: 1; }
+.post-actions .share { margin-left: auto; } /* stays right when the row wraps, so its right-anchored menu stays on screen */
 .react-bar { position: relative; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .react { position: relative; }
 .react summary { list-style: none; }
