@@ -59,11 +59,20 @@ func userFrom(ctx context.Context) *users.User {
 
 // logErr logs at error level with the request's details, pointing the log line's source at the caller.
 func logErr(r *http.Request, msg string, err error) {
+	if clientGone(r) {
+		return // the visitor left; their canceled queries are not our errors
+	}
 	var pc [1]uintptr
 	runtime.Callers(2, pc[:])
 	rec := slog.NewRecord(time.Now(), slog.LevelError, msg, pc[0])
 	rec.Add("err", err, "method", r.Method, "path", r.URL.Path, "user_agent", r.UserAgent(), "referer", r.Referer())
 	_ = slog.Default().Handler().Handle(r.Context(), rec)
+}
+
+// clientGone reports whether the visitor closed the connection. Only Canceled: no request-wide
+// deadline exists, so a DeadlineExceeded comes from our own timeouts and is a real error.
+func clientGone(r *http.Request) bool {
+	return errors.Is(r.Context().Err(), context.Canceled)
 }
 
 // requireUser sends signed-out visitors to sign in and reports whether the handler should go on.

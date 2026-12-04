@@ -180,6 +180,10 @@ func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) serverError(w http.ResponseWriter, r *http.Request) {
+	if clientGone(r) {
+		w.WriteHeader(499) // nginx's "client closed request": keeps the access log line off the 5xx warn level
+		return
+	}
 	s.render(w, r, http.StatusInternalServerError, templates.Message(s.page(r, "Error · kukijar", ""),
 		"Something went wrong on our side.", "Please try again in a moment."))
 }
