@@ -1,0 +1,125 @@
+package templates
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/orkhan-huseyn/kukilog/internal/feature/reactions"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/markdown"
+)
+
+type SlopReasonsPage struct {
+	All  []reactions.SlopGroup
+	Show string // "" | folded | open
+}
+
+type slopTab struct {
+	Key, Label string
+	N          int
+}
+
+func (pg SlopReasonsPage) tabs() []slopTab {
+	folded := 0
+	for _, g := range pg.All {
+		if g.Folded {
+			folded++
+		}
+	}
+	return []slopTab{{"", "All", len(pg.All)}, {"folded", "Folded", folded}, {"open", "Still open", len(pg.All) - folded}}
+}
+
+func (pg SlopReasonsPage) shown() []reactions.SlopGroup {
+	if pg.Show != "folded" && pg.Show != "open" {
+		return pg.All
+	}
+	var out []reactions.SlopGroup
+	for _, g := range pg.All {
+		if g.Folded == (pg.Show == "folded") {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+func slopTabURL(key string) string {
+	if key == "" {
+		return "/slop-reasons"
+	}
+	return "/slop-reasons?show=" + key
+}
+
+// SlopAnchor is the id each kuki's group has on /slop-reasons, so other pages can link straight to it.
+func SlopAnchor(postID string) string { return "k-" + postID }
+
+// postedAgo reads "posted 3h ago", or "posted 2 Jan" once Ago turns into a date.
+func postedAgo(t time.Time) string {
+	a := Ago(t)
+	if a == "now" {
+		return "posted just now"
+	}
+	if strings.Contains(a, " ") {
+		return "posted " + a
+	}
+	return "posted " + a + " ago"
+}
+
+// SlopReasons is one page for both widths, like Invites.
+templ SlopReasons(p Page, pg SlopReasonsPage) {
+	@Layout(p) {
+		<div class="post-layout inv-page sr-page">
+			<div class="post-main">
+				<div class="inv-head sr-head">
+					<a class="back inv-back" href={ templ.SafeURL("/@" + p.Viewer.Handle) } aria-label="Back to your profile">
+						<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"></path></svg>
+						<span class="d-only">Your profile</span>
+					</a>
+					<div class="sr-title">
+						<h1>Slop reasons</h1>
+						<span class="sr-lock">
+							@lockIcon("13")
+							Only you
+						</span>
+					</div>
+				</div>
+				<p class="sr-intro">
+					<span class="d-only">Every reason readers gave when they marked one of your kukis as slop, grouped by kuki. Readers stay anonymous. Use it to see what to fix, not who said it.</span>
+					<span class="m-only">What readers said when they marked your kukis as slop, grouped by kuki. Readers stay anonymous.</span>
+				</p>
+				if len(pg.All) == 0 {
+					<p class="muted">No one has marked your kukis as slop.</p>
+				} else {
+					<nav class="sr-tabs" aria-label="Filter kukis">
+						for _, t := range pg.tabs() {
+							<a class="sr-tab" href={ templ.SafeURL(slopTabURL(t.Key)) } aria-current={ ariaCurrent(pg.Show == t.Key || (t.Key == "" && pg.Show != "folded" && pg.Show != "open")) }>
+								{ t.Label }<span class="sr-n">{ fmt.Sprint(t.N) }</span>
+							</a>
+						}
+					</nav>
+					for _, g := range pg.shown() {
+						<section id={ SlopAnchor(g.PostID) } class="card sr-group" aria-label={ markdown.Excerpt(g.PostHTML, 70) }>
+							<div class="sr-top">
+								<div class="sr-meta">
+									<span class="sr-track">{ g.Track } · { postedAgo(g.PostedAt) }</span>
+									if g.Folded {
+										<span class="sr-status">Folded</span>
+									} else {
+										<span class="sr-status open">Still open</span>
+									}
+								</div>
+								<a class="sr-post" href={ templ.SafeURL("/p/" + g.PostID) }>{ markdown.Excerpt(g.PostHTML, 70) }</a>
+								<span class="sr-count"><span aria-hidden="true">🗑️</span>{ fmt.Sprintf("%d %s marked this as slop", len(g.Reasons), plural(len(g.Reasons), "reader", "readers")) }</span>
+							</div>
+							<ul class="sr-reasons">
+								for _, r := range g.Reasons {
+									<li><q>{ r.Text }</q><span>A reader · { Ago(r.At) }</span></li>
+								}
+							</ul>
+						</section>
+					}
+				}
+				<p class="sr-foot">A kuki folds once enough trusted readers mark it as slop. One or two marks only show up here. <a href="/rules">How folding works<span class="d-only"> →</span></a></p>
+			</div>
+		</div>
+	}
+}

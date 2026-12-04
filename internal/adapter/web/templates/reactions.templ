@@ -258,7 +258,7 @@ templ whoReacted(s Social) {
 						<span class="rx-slop-icon" aria-hidden="true">🗑️</span>
 						<span>
 							{ fmt.Sprintf("%d %s marked this as slop. Who stays anonymous. ", n, plural(n, "reader", "readers")) }
-							<a href="/notifications">Read the { plural(n, "reason", "reasons") }</a>
+							<a href={ templ.SafeURL("/slop-reasons#" + SlopAnchor(s.PostID)) }>Read the { plural(n, "reason", "reasons") }</a>
 						</span>
 					</li>
 				}

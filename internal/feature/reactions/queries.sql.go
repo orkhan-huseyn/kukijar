@@ -10,6 +10,56 @@ import (
 	"time"
 )
 
+const authorSlopReasons = `-- name: AuthorSlopReasons :many
+SELECT p.id AS post_id, p.folded, p.created_at AS posted_at, t.title AS track_title,
+       COALESCE(c.body_html, '')::text AS post_html, r.slop_reason, r.created_at
+FROM reactions r
+JOIN posts p ON p.id = r.post_id
+JOIN tracks t ON t.id = p.track_id
+LEFT JOIN chunks c ON c.post_id = p.id AND c.position = 1
+WHERE p.author_id = $1 AND r.kind = 'slop'
+ORDER BY p.created_at DESC, p.id, r.created_at
+`
+
+type AuthorSlopReasonsRow struct {
+	PostID     string
+	Folded     bool
+	PostedAt   time.Time
+	TrackTitle string
+	PostHtml   string
+	SlopReason *string
+	CreatedAt  time.Time
+}
+
+// Every Slop reason on one author's kukis, newest kuki first; never who sent it.
+func (q *Queries) AuthorSlopReasons(ctx context.Context, authorID string) ([]AuthorSlopReasonsRow, error) {
+	rows, err := q.db.Query(ctx, authorSlopReasons, authorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AuthorSlopReasonsRow
+	for rows.Next() {
+		var i AuthorSlopReasonsRow
+		if err := rows.Scan(
+			&i.PostID,
+			&i.Folded,
+			&i.PostedAt,
+			&i.TrackTitle,
+			&i.PostHtml,
+			&i.SlopReason,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countKinds = `-- name: CountKinds :many
 SELECT kind, count(*)::int AS n FROM reactions WHERE post_id = $1 GROUP BY kind
 `

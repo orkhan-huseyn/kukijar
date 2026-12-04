@@ -11,6 +11,7 @@ import (
 
 func (s *Server) notificationRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /notifications", s.notificationsPage)
+	mux.HandleFunc("GET /slop-reasons", s.slopReasonsPage)
 	mux.HandleFunc("POST /settings/notifications", s.toggleNotification)
 }
 
@@ -74,4 +75,18 @@ func (s *Server) toggleNotification(w http.ResponseWriter, r *http.Request) {
 		next = "/notifications?sheet=1"
 	}
 	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+// slopReasonsPage lists every Slop reason on the viewer's own kukis; only they see it.
+func (s *Server) slopReasonsPage(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	groups, err := s.reactions.MySlopReasons(r.Context(), auth.ActorFrom(r.Context()))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	view := templates.SlopReasonsPage{All: groups, Show: r.URL.Query().Get("show")}
+	s.render(w, r, http.StatusOK, templates.SlopReasons(s.page(r, "Slop reasons · kukijar", ""), view))
 }

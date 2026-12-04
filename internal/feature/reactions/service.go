@@ -184,6 +184,37 @@ func (s *Service) SlopReasons(ctx context.Context, actor *auth.Actor, postID str
 	return out, err
 }
 
+// SlopGroup is one of the actor's kukis with every Slop reason on it.
+type SlopGroup struct {
+	PostID, PostHTML, Track string
+	Folded                  bool
+	PostedAt                time.Time
+	Reasons                 []Reason
+}
+
+// MySlopReasons lists Slop reasons on all of the actor's kukis, newest kuki first.
+func (s *Service) MySlopReasons(ctx context.Context, actor *auth.Actor) ([]SlopGroup, error) {
+	if actor == nil {
+		return nil, apperr.ErrForbidden
+	}
+	rows, err := s.q.AuthorSlopReasons(ctx, actor.UserID)
+	if err != nil {
+		return nil, err
+	}
+	var out []SlopGroup
+	for _, r := range rows {
+		if r.SlopReason == nil {
+			continue
+		}
+		if len(out) == 0 || out[len(out)-1].PostID != r.PostID {
+			out = append(out, SlopGroup{PostID: r.PostID, PostHTML: r.PostHtml, Track: r.TrackTitle, Folded: r.Folded, PostedAt: r.PostedAt})
+		}
+		g := &out[len(out)-1]
+		g.Reasons = append(g.Reasons, Reason{Text: *r.SlopReason, At: r.CreatedAt})
+	}
+	return out, nil
+}
+
 // Summary is what readers see under a post. It has no numbers by design.
 type Summary struct {
 	Top  []Kind // up to 3, heaviest first, never Slop

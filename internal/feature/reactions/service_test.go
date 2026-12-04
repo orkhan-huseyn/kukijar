@@ -94,6 +94,16 @@ func TestReactAndFold(t *testing.T) {
 	if who.Total != 2 || who.Counts["slop"] != 2 || len(who.People) != 2 || who.People[0].Kind != "insight" || who.People[0].Track != "" {
 		t.Fatalf("who reacted: %+v", who)
 	}
+	mine, err := s.MySlopReasons(ctx, author)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mine) != 1 || mine[0].PostID != "p1" || len(mine[0].Reasons) != 2 || mine[0].Reasons[0].Text != "copied from the docs" {
+		t.Fatalf("my slop reasons: %+v", mine)
+	}
+	if other, _ := s.MySlopReasons(ctx, users[1]); len(other) != 0 {
+		t.Fatalf("a reader saw slop reasons on someone else's kuki: %+v", other)
+	}
 	if err := s.Remove(ctx, users[4], "p1"); err != nil {
 		t.Fatal(err)
 	}
