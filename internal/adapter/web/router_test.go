@@ -41,3 +41,17 @@ func TestCronNeedsSecret(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchNeedsSignIn(t *testing.T) {
+	h := NewRouter(Deps{Cfg: config.Config{AppURL: "http://x"}})
+	for path, loc := range map[string]string{
+		"/search?q=go":  "/login?next=%2Fsearch%3Fq%3Dgo",
+		"/explore?q=go": "/search?q=go", // old links move to /search
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		if got := rec.Header().Get("Location"); got != loc {
+			t.Errorf("%s: got %d %q, want %q", path, rec.Code, got, loc)
+		}
+	}
+}

@@ -209,12 +209,12 @@ templ topBar(p Page) {
 				}
 				<a href="/explore" aria-current={ current(p, "explore") }>Explore</a>
 			</nav>
-			<form class="search" action="/explore" method="get" role="search">
-				@searchIcon("16")
-				<label for="q" class="sr-only">Search</label>
-				<input id="q" name="q" type="search" placeholder="Search tracks, topics, people" value={ p.Query }/>
-			</form>
 			if p.Viewer != nil {
+				<form class="search" action="/search" method="get" role="search">
+					@searchIcon("16")
+					<label for="q" class="sr-only">Search</label>
+					<input id="q" name="q" type="search" placeholder="Search tracks, topics, people" value={ p.Query }/>
+				</form>
 				<a class="btn btn-primary" href="/write" aria-label="Post a kuki">
 					@plusIcon("16")
 					Post
