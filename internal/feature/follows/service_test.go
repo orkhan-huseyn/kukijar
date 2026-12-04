@@ -44,6 +44,23 @@ func TestFollows(t *testing.T) {
 		t.Fatalf("selected state: %+v", st)
 	}
 
+	// Only the owner sees who follows a track.
+	if _, err := s.TrackFollowers(ctx, sel, author.UserID, inf.ID, "", "", 20); !errors.Is(err, apperr.ErrForbidden) {
+		t.Fatalf("a follower saw the list: %v", err)
+	}
+	if f, err := s.TrackFollowers(ctx, author, author.UserID, inf.ID, "", "", 20); err != nil || f.Total != 2 || f.AllTracks != 1 || len(f.People) != 2 {
+		t.Fatalf("inference followers: %+v %v", f, err)
+	}
+	if f, _ := s.TrackFollowers(ctx, author, author.UserID, ddia.ID, "", "", 20); f.Total != 1 || len(f.People) != 1 || !f.People[0].AllTracks {
+		t.Fatalf("ddia followers: %+v", f)
+	}
+	if f, _ := s.TrackFollowers(ctx, author, author.UserID, inf.ID, "track", "USERB", 20); len(f.People) != 1 || f.People[0].Handle != "userb" || f.Total != 2 {
+		t.Fatalf("filtered followers: %+v", f)
+	}
+	if f, _ := s.TrackFollowers(ctx, author, author.UserID, inf.ID, "all", "userb", 20); len(f.People) != 0 {
+		t.Fatalf("scope ignored: %+v", f)
+	}
+
 	// A new track: the selective follower is asked, the all-tracks follower already gets it.
 	cuda, _ := ts.Create(ctx, author, tracks.CreateInput{Title: "CUDA"})
 	if p, _ := s.Prompts(ctx, sel); len(p) != 1 || p[0].ID != cuda.ID {

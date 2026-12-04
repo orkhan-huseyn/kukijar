@@ -7,6 +7,7 @@ package follows
 
 import (
 	"context"
+	"time"
 )
 
 const deleteFollowsOfAuthor = `-- name: DeleteFollowsOfAuthor :exec
@@ -165,6 +166,90 @@ func (q *Queries) PendingPrompts(ctx context.Context, followerID string) ([]Pend
 			&i.Slug,
 			&i.Handle,
 			&i.DisplayName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const trackFollowerCounts = `-- name: TrackFollowerCounts :one
+SELECT count(*)::int AS total, count(*) FILTER (WHERE track_id IS NULL)::int AS all_tracks
+FROM follows WHERE author_id = $1 AND (track_id IS NULL OR track_id = $2)
+`
+
+type TrackFollowerCountsParams struct {
+	OwnerID string
+	TrackID *string
+}
+
+type TrackFollowerCountsRow struct {
+	Total     int32
+	AllTracks int32
+}
+
+// For the track's owner only: everyone who sees this track in their feed, split by kind of follow.
+func (q *Queries) TrackFollowerCounts(ctx context.Context, arg TrackFollowerCountsParams) (TrackFollowerCountsRow, error) {
+	row := q.db.QueryRow(ctx, trackFollowerCounts, arg.OwnerID, arg.TrackID)
+	var i TrackFollowerCountsRow
+	err := row.Scan(&i.Total, &i.AllTracks)
+	return i, err
+}
+
+const trackFollowers = `-- name: TrackFollowers :many
+SELECT u.handle, u.display_name, u.color, u.avatar_path, (f.track_id IS NULL)::bool AS all_tracks, f.created_at
+FROM follows f JOIN users u ON u.id = f.follower_id
+WHERE f.author_id = $1 AND (f.track_id IS NULL OR f.track_id = $2)
+  AND ($3::text = '' OR ($3 = 'all') = (f.track_id IS NULL))
+  AND ($4::text = '' OR u.display_name ILIKE '%' || $4 || '%' OR u.handle ILIKE '%' || $4 || '%')
+ORDER BY f.created_at DESC
+LIMIT $5
+`
+
+type TrackFollowersParams struct {
+	OwnerID string
+	TrackID *string
+	Scope   string
+	Q       string
+	Lim     int32
+}
+
+type TrackFollowersRow struct {
+	Handle      string
+	DisplayName string
+	Color       string
+	AvatarPath  *string
+	AllTracks   bool
+	CreatedAt   time.Time
+}
+
+// scope: ” everyone, 'all' all-tracks follows, 'track' only-this-track follows. Newest first.
+func (q *Queries) TrackFollowers(ctx context.Context, arg TrackFollowersParams) ([]TrackFollowersRow, error) {
+	rows, err := q.db.Query(ctx, trackFollowers,
+		arg.OwnerID,
+		arg.TrackID,
+		arg.Scope,
+		arg.Q,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TrackFollowersRow
+	for rows.Next() {
+		var i TrackFollowersRow
+		if err := rows.Scan(
+			&i.Handle,
+			&i.DisplayName,
+			&i.Color,
+			&i.AvatarPath,
+			&i.AllTracks,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

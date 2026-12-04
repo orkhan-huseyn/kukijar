@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
@@ -122,6 +123,10 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, handle, slug 
 	if me := userFrom(r.Context()); me != nil && me.ID == owner.ID {
 		tp.IsOwner = true
 		tp.Saved = r.URL.Query().Get("saved") == "1"
+		if err := s.loadFollowers(r, &tp); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	st, err := s.follows.Of(r.Context(), auth.ActorFrom(r.Context()), owner.ID)
 	if err != nil {
@@ -141,6 +146,23 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, handle, slug 
 	p.Content, p.Description, p.Canonical = true, t.Description, s.cfg.AppURL+url
 	p.RSS = s.cfg.AppURL + url + "/rss.xml"
 	s.render(w, r, http.StatusOK, templates.Track(p, tp))
+}
+
+// loadFollowers fills the owner's followers list from ?followers=everyone|all|track, fq and n.
+func (s *Server) loadFollowers(r *http.Request, tp *templates.TrackPage) error {
+	v := r.URL.Query()
+	tp.FollowersOpen = v.Has("followers")
+	if sc := v.Get("followers"); sc == "all" || sc == "track" {
+		tp.FScope = sc
+	}
+	tp.FQuery = strings.TrimSpace(v.Get("fq"))
+	tp.FLimit = 20
+	if n, err := strconv.Atoi(v.Get("n")); err == nil && n > tp.FLimit {
+		tp.FLimit = min(n, 500)
+	}
+	var err error
+	tp.Followers, err = s.follows.TrackFollowers(r.Context(), auth.ActorFrom(r.Context()), tp.Track.OwnerID, tp.Track.ID, tp.FScope, tp.FQuery, tp.FLimit)
+	return err
 }
 
 func cardView(c posts.Card, trackTitle, trackURL string) templates.Card {
