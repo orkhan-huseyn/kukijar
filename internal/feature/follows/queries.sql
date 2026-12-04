@@ -37,11 +37,9 @@ SELECT count(*)::int AS total, count(*) FILTER (WHERE track_id IS NULL)::int AS 
 FROM follows WHERE author_id = sqlc.arg(owner_id) AND (track_id IS NULL OR track_id = sqlc.arg(track_id));
 
 -- name: TrackFollowers :many
--- scope: '' everyone, 'all' all-tracks follows, 'track' only-this-track follows. Newest first.
+-- Newest first.
 SELECT u.handle, u.display_name, u.color, u.avatar_path, (f.track_id IS NULL)::bool AS all_tracks, f.created_at
 FROM follows f JOIN users u ON u.id = f.follower_id
 WHERE f.author_id = sqlc.arg(owner_id) AND (f.track_id IS NULL OR f.track_id = sqlc.arg(track_id))
-  AND (sqlc.arg(scope)::text = '' OR (sqlc.arg(scope) = 'all') = (f.track_id IS NULL))
-  AND (sqlc.arg(q)::text = '' OR u.display_name ILIKE '%' || sqlc.arg(q) || '%' OR u.handle ILIKE '%' || sqlc.arg(q) || '%')
 ORDER BY f.created_at DESC
 LIMIT sqlc.arg(lim);

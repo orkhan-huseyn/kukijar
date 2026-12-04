@@ -296,3 +296,35 @@ document.addEventListener("click", async (e) => {
     toast("Couldn’t copy. Select the link and copy it instead.");
   }
 });
+
+// Followers list (track owner only): search as you type, filter chips and "Show more", all over the
+// rows already on the page. Shows 20 matching rows at a time.
+document.querySelectorAll("details.followers").forEach((d) => {
+  const rows = [...d.querySelectorAll(".fl-row")];
+  const q = d.querySelector("[data-fl-q]");
+  const more = d.querySelector("[data-fl-more]");
+  const none = d.querySelector("[data-fl-none]");
+  const chips = d.querySelectorAll("[data-fl-scope]");
+  let scope = "", shown = 20, timer;
+  const render = () => {
+    const term = q.value.trim().toLowerCase();
+    const hits = rows.filter((r) => (!scope || (r.dataset.all === "true") === (scope === "all")) && (!term || r.dataset.q.includes(term)));
+    rows.forEach((r) => { r.hidden = true; });
+    hits.slice(0, shown).forEach((r) => { r.hidden = false; });
+    more.hidden = hits.length <= shown;
+    if (none) {
+      none.hidden = hits.length > 0;
+      none.textContent = term ? `No followers match “${q.value.trim()}”.` : "No followers here.";
+    }
+  };
+  q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { shown = 20; render(); }, 200); });
+  q.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+  chips.forEach((c) => c.addEventListener("click", () => {
+    scope = c.dataset.flScope;
+    chips.forEach((x) => x.setAttribute("aria-pressed", String(x === c)));
+    shown = 20;
+    render();
+  }));
+  more.addEventListener("click", () => { shown += 20; render(); });
+  render();
+});

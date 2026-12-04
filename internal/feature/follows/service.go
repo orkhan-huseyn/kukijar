@@ -164,9 +164,8 @@ type Followers struct {
 	People           []TrackFollowersRow
 }
 
-// TrackFollowers lists a track's followers for its owner. scope is "", "all" or "track"; q
-// matches names and handles.
-func (s *Service) TrackFollowers(ctx context.Context, actor *auth.Actor, ownerID, trackID, scope, q string, limit int) (Followers, error) {
+// TrackFollowers lists a track's followers for its owner, at most limit of them.
+func (s *Service) TrackFollowers(ctx context.Context, actor *auth.Actor, ownerID, trackID string, limit int) (Followers, error) {
 	var f Followers
 	if actor == nil || actor.UserID != ownerID {
 		return f, apperr.ErrForbidden
@@ -176,6 +175,6 @@ func (s *Service) TrackFollowers(ctx context.Context, actor *auth.Actor, ownerID
 		return f, err
 	}
 	f.Total, f.AllTracks = int(c.Total), int(c.AllTracks)
-	f.People, err = s.q.TrackFollowers(ctx, TrackFollowersParams{OwnerID: ownerID, TrackID: &trackID, Scope: scope, Q: q, Lim: int32(limit)})
+	f.People, err = s.q.TrackFollowers(ctx, TrackFollowersParams{OwnerID: ownerID, TrackID: &trackID, Lim: int32(limit)})
 	return f, err
 }

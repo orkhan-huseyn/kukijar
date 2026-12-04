@@ -2,7 +2,6 @@ package templates
 
 import (
 	"fmt"
-	"net/url"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -23,32 +22,12 @@ type TrackPage struct {
 	Saved       bool // the owner just changed the status
 	Cards       []Card
 	Next        string // cursor for older posts
-	// Owner only: who follows this track. The list opens from ?followers=<scope>.
+	// Owner only: who follows this track. ?followers opens the list.
 	Followers     follows.Followers
 	FollowersOpen bool
-	FScope        string // "", "all" or "track"
-	FQuery        string
-	FLimit        int
 }
 
 func (tp TrackPage) url() string { return "/@" + tp.OwnerHandle + "/" + tp.Track.Slug }
-
-// followersURL keeps the list open with a filter, search and length.
-func (tp TrackPage) followersURL(scope, q string, limit int) string {
-	if scope == "" {
-		scope = "everyone"
-	}
-	v := url.Values{"followers": {scope}}
-	if q != "" {
-		v.Set("fq", q)
-	}
-	if limit > followersPage {
-		v.Set("n", strconv.Itoa(limit))
-	}
-	return tp.url() + "?" + v.Encode()
-}
-
-const followersPage = 20
 
 type followerChip struct {
 	Scope, Label string
@@ -593,7 +572,7 @@ templ followersList(tp TrackPage) {
 		<summary class="new-post fl-btn" aria-label={ fmt.Sprintf("%d followers of this track. Only you see this. Show followers", f.Total) } title="Only you see this number and the list">
 			<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20a6.5 6.5 0 0 1 13 0"></path><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2A6.5 6.5 0 0 1 21.5 20"></path></svg>
 			<span><strong>{ strconv.Itoa(f.Total) }</strong> { plural(f.Total, "follower", "followers") }</span>
-			<span class="fl-lock d-only">
+			<span class="fl-lock">
 				@lockIcon("12")
 			</span>
 		</summary>
@@ -616,28 +595,27 @@ templ followersList(tp TrackPage) {
 					@lockIcon("13")
 					<span>Only you see this list and the number.<span class="d-only">{ " Readers never see follower counts." }</span></span>
 				</p>
-				<form class="fl-search" method="get" action={ templ.SafeURL(tp.url()) } role="search">
-					<input type="hidden" name="followers" value={ orEveryone(tp.FScope) }/>
+				<div class="fl-search" role="search">
 					<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4 4"></path></svg>
-					<input class="input" type="search" name="fq" value={ tp.FQuery } aria-label="Search followers" placeholder="Search followers" maxlength="60"/>
-				</form>
-				<nav class="fl-chips" aria-label="Show">
+					<input class="input" type="search" aria-label="Search followers" placeholder="Search followers" maxlength="60" autocomplete="off" data-fl-q/>
+				</div>
+				<div class="fl-chips" role="group" aria-label="Show">
 					for _, c := range tp.chips() {
-						<a class="fl-chip" href={ templ.SafeURL(tp.followersURL(c.Scope, tp.FQuery, 0)) } aria-current={ boolAttr(c.Scope == tp.FScope) }>
+						<button class="fl-chip" type="button" data-fl-scope={ c.Scope } aria-pressed={ boolAttr(c.Scope == "") }>
 							{ c.Label }
 							<span>{ strconv.Itoa(c.Count) }</span>
-						</a>
+						</button>
 					}
-				</nav>
+				</div>
 			</div>
 			<ul class="fl-list" aria-label="Followers">
 				for _, r := range f.People {
-					<li class="fl-row">
+					<li class="fl-row" data-q={ strings.ToLower(r.DisplayName + " " + r.Handle) } data-all={ boolAttr(r.AllTracks) }>
 						<a class={ "avatar", "fl-av", "c-" + r.Color } href={ templ.SafeURL("/@" + r.Handle) } aria-hidden="true" tabindex="-1">
 							@face(r.DisplayName, r.AvatarPath)
 						</a>
 						<div class="fl-who">
-							<a href={ templ.SafeURL("/@" + r.Handle) }>{ r.DisplayName } <span>{ "@" + r.Handle }</span></a>
+							<a href={ templ.SafeURL("/@" + r.Handle) }>{ r.DisplayName } <span class="d-only">{ "@" + r.Handle }</span></a>
 							<span class="fl-meta">
 								<span class="d-only">{ followScope(r.AllTracks, true) } · since { r.CreatedAt.Format("Jan 2") }</span>
 								<span class="m-only">{ followScope(r.AllTracks, false) } · { r.CreatedAt.Format("Jan 2") }</span>
@@ -646,33 +624,17 @@ templ followersList(tp TrackPage) {
 					</li>
 				}
 				if len(f.People) == 0 {
-					<li class="fl-empty">
-						if tp.FQuery != "" {
-							No followers match “{ tp.FQuery }”.
-						} else if f.Total == 0 {
-							No one follows this track yet.
-						} else {
-							No followers here.
-						}
-					</li>
+					<li class="fl-empty">No one follows this track yet.</li>
+				} else {
+					<li class="fl-empty" data-fl-none hidden></li>
 				}
 			</ul>
 			<div class="fl-foot">
 				<span class="d-only">Newest first. “All your tracks” means they follow everything you post. Tap a name to see their profile.</span>
-				<span class="m-only">Newest first. “All your tracks” means they follow everything you post.</span>
-				if len(f.People) == tp.FLimit {
-					<a class="btn btn-outline btn-sm" href={ templ.SafeURL(tp.followersURL(tp.FScope, tp.FQuery, tp.FLimit+followersPage)) }>Show more</a>
-				}
+				<button class="btn btn-outline btn-sm" type="button" data-fl-more hidden>Show more</button>
 			</div>
 		</div>
 	</details>
-}
-
-func orEveryone(scope string) string {
-	if scope == "" {
-		return "everyone"
-	}
-	return scope
 }
 
 func followScope(all, long bool) string {

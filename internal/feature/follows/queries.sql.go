@@ -204,17 +204,13 @@ const trackFollowers = `-- name: TrackFollowers :many
 SELECT u.handle, u.display_name, u.color, u.avatar_path, (f.track_id IS NULL)::bool AS all_tracks, f.created_at
 FROM follows f JOIN users u ON u.id = f.follower_id
 WHERE f.author_id = $1 AND (f.track_id IS NULL OR f.track_id = $2)
-  AND ($3::text = '' OR ($3 = 'all') = (f.track_id IS NULL))
-  AND ($4::text = '' OR u.display_name ILIKE '%' || $4 || '%' OR u.handle ILIKE '%' || $4 || '%')
 ORDER BY f.created_at DESC
-LIMIT $5
+LIMIT $3
 `
 
 type TrackFollowersParams struct {
 	OwnerID string
 	TrackID *string
-	Scope   string
-	Q       string
 	Lim     int32
 }
 
@@ -227,15 +223,9 @@ type TrackFollowersRow struct {
 	CreatedAt   time.Time
 }
 
-// scope: ” everyone, 'all' all-tracks follows, 'track' only-this-track follows. Newest first.
+// Newest first.
 func (q *Queries) TrackFollowers(ctx context.Context, arg TrackFollowersParams) ([]TrackFollowersRow, error) {
-	rows, err := q.db.Query(ctx, trackFollowers,
-		arg.OwnerID,
-		arg.TrackID,
-		arg.Scope,
-		arg.Q,
-		arg.Lim,
-	)
+	rows, err := q.db.Query(ctx, trackFollowers, arg.OwnerID, arg.TrackID, arg.Lim)
 	if err != nil {
 		return nil, err
 	}

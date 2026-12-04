@@ -3,7 +3,6 @@ package web
 import (
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
@@ -148,20 +147,13 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, handle, slug 
 	s.render(w, r, http.StatusOK, templates.Track(p, tp))
 }
 
-// loadFollowers fills the owner's followers list from ?followers=everyone|all|track, fq and n.
+// loadFollowers fills the owner's followers list; ?followers opens it. Search, filters and
+// "Show more" run in the browser over this one list.
 func (s *Server) loadFollowers(r *http.Request, tp *templates.TrackPage) error {
-	v := r.URL.Query()
-	tp.FollowersOpen = v.Has("followers")
-	if sc := v.Get("followers"); sc == "all" || sc == "track" {
-		tp.FScope = sc
-	}
-	tp.FQuery = strings.TrimSpace(v.Get("fq"))
-	tp.FLimit = 20
-	if n, err := strconv.Atoi(v.Get("n")); err == nil && n > tp.FLimit {
-		tp.FLimit = min(n, 500)
-	}
+	tp.FollowersOpen = r.URL.Query().Has("followers")
 	var err error
-	tp.Followers, err = s.follows.TrackFollowers(r.Context(), auth.ActorFrom(r.Context()), tp.Track.OwnerID, tp.Track.ID, tp.FScope, tp.FQuery, tp.FLimit)
+	// shortcut: newest 500 only; page from the server if a track ever gets more followers than that
+	tp.Followers, err = s.follows.TrackFollowers(r.Context(), auth.ActorFrom(r.Context()), tp.Track.OwnerID, tp.Track.ID, 500)
 	return err
 }
 
