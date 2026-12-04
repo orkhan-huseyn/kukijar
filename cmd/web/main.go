@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -66,9 +67,13 @@ func run() error {
 	if pool != nil {
 		deps.Users = users.NewService(pool)
 		deps.Tracks = tracks.NewService(pool, deps.Users)
-		store := storage.New(cfg.SupabaseURL, cfg.SupabaseService, cfg.StorageBucket)
-		templates.MediaPrefix = store.PublicPrefix()
-		deps.Posts = posts.NewService(pool, deps.Users, markdown.New(store.PublicPrefix()))
+		store, err := storage.New(cfg.BucketEndpoint, cfg.BucketRegion, cfg.BucketKey, cfg.BucketSecret, cfg.BucketName)
+		if err != nil {
+			return fmt.Errorf("image storage: %w", err)
+		}
+		deps.Store = store
+		templates.MediaPrefix = storage.PublicPrefix
+		deps.Posts = posts.NewService(pool, deps.Users, markdown.New(storage.PublicPrefix))
 		deps.Media = media.NewService(pool, store, deps.Users)
 		deps.Follows = follows.NewService(pool)
 		deps.Feed = feed.NewService(pool)

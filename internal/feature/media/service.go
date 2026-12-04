@@ -1,4 +1,4 @@
-// Package media accepts post images: it checks them, strips metadata and stores them in Supabase Storage.
+// Package media accepts post images: it checks them, strips metadata and stores them in the image bucket.
 package media
 
 import (

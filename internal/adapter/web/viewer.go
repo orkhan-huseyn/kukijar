@@ -44,7 +44,7 @@ func (s *Server) loadUser(next http.Handler) http.Handler {
 }
 
 func onboardingExempt(path string) bool {
-	for _, p := range []string{"/onboarding", "/auth/", "/logout", "/static/", "/healthz", "/internal/"} {
+	for _, p := range []string{"/onboarding", "/auth/", "/logout", "/static/", "/media/", "/healthz", "/internal/"} {
 		if strings.HasPrefix(path, p) {
 			return true
 		}

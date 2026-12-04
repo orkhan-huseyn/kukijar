@@ -1,4 +1,5 @@
-// Package storage uploads files to a public Supabase Storage bucket. Nothing touches local disk.
+// Package storage keeps files in an S3-compatible bucket (a Railway bucket in production).
+// The bucket is private; the app serves its files at PublicPrefix. Nothing touches local disk.
 package storage
 
 import (
@@ -6,87 +7,111 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
+	"net/url"
 	"time"
+
+	"github.com/minio/minio-go/v7"
+	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
+// PublicPrefix is where the app serves the bucket's files; the markdown sanitizer only allows images from here.
+// It is relative so stored post bodies never name a host.
+const PublicPrefix = "/media/"
+
 type Client struct {
-	baseURL    string // SUPABASE_URL
-	serviceKey string
-	bucket     string
-	http       *http.Client
+	mc     *minio.Client
+	bucket string
 }
 
-func New(baseURL, serviceKey, bucket string) *Client {
-	return &Client{baseURL: baseURL, serviceKey: serviceKey, bucket: bucket, http: &http.Client{Timeout: 30 * time.Second}}
+var errNoBucket = errors.New("storage: no bucket configured (BUCKET_ENDPOINT)")
+
+// New connects to the bucket at endpoint, e.g. https://t3.storageapi.dev.
+// With no endpoint (local dev without a bucket) every call fails, so uploads don't work but the rest of the app does.
+func New(endpoint, region, accessKey, secretKey, bucket string) (*Client, error) {
+	if endpoint == "" {
+		return &Client{}, nil
+	}
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Host == "" {
+		return nil, fmt.Errorf("storage: bad endpoint %q", endpoint)
+	}
+	mc, err := minio.New(u.Host, &minio.Options{
+		Creds:  credentials.NewStaticV4(accessKey, secretKey, ""),
+		Secure: u.Scheme != "http",
+		Region: region,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &Client{mc: mc, bucket: bucket}, nil
 }
 
-// PublicPrefix is where the bucket's files are served; the markdown sanitizer only allows images from here.
-func (c *Client) PublicPrefix() string {
-	return c.baseURL + "/storage/v1/object/public/" + c.bucket + "/"
-}
+// PublicPrefix is the method form of the constant, for callers that hold a *Client.
+func (c *Client) PublicPrefix() string { return PublicPrefix }
 
-// Put streams body to path and returns its public URL.
+// Put stores body at path and returns its public URL.
 func (c *Client) Put(ctx context.Context, path, contentType string, body io.Reader) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/storage/v1/object/"+c.bucket+"/"+path, body)
+	if c.mc == nil {
+		return "", errNoBucket
+	}
+	size := int64(-1) // unknown size makes minio buffer a multipart upload; callers pass in-memory readers
+	if l, ok := body.(interface{ Len() int }); ok {
+		size = int64(l.Len())
+	}
+	_, err := c.mc.PutObject(ctx, c.bucket, path, body, size, minio.PutObjectOptions{ContentType: contentType})
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("storage put %s: %w", path, err)
 	}
-	req.Header.Set("Authorization", "Bearer "+c.serviceKey)
-	req.Header.Set("apikey", c.serviceKey)
-	req.Header.Set("Content-Type", contentType)
-	req.Header.Set("Cache-Control", "max-age=31536000") // file names are never reused, so caches can keep them
-	res, err := c.http.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer res.Body.Close()
-	if res.StatusCode >= 300 {
-		msg, _ := io.ReadAll(io.LimitReader(res.Body, 512))
-		return "", fmt.Errorf("storage put %s: %d %s", path, res.StatusCode, msg)
-	}
-	return c.PublicPrefix() + path, nil
+	return PublicPrefix + path, nil
 }
 
-// ErrNotFound is returned by Get when nothing is stored at the path.
+// ErrNotFound is returned by Get and Open when nothing is stored at the path.
 var ErrNotFound = errors.New("storage: not found")
 
-// Get reads a public file, up to 10 MB.
+// Get reads a file, up to 10 MB.
 func (c *Client) Get(ctx context.Context, path string) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.PublicPrefix()+path, nil)
+	f, err := c.Open(ctx, path)
 	if err != nil {
 		return nil, err
 	}
-	res, err := c.http.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer res.Body.Close()
-	switch {
-	case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusBadRequest: // Supabase answers 400 for missing objects
-		return nil, ErrNotFound
-	case res.StatusCode >= 300:
-		return nil, fmt.Errorf("storage get %s: %d", path, res.StatusCode)
-	}
-	return io.ReadAll(io.LimitReader(res.Body, 10<<20))
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, 10<<20))
 }
 
-// Delete removes the file at path.
+// File is an open stored file; it seeks, so http.ServeContent can answer range requests.
+type File struct {
+	io.ReadSeekCloser
+	ContentType string
+	Modified    time.Time
+}
+
+// Open returns the file at path for streaming. The caller closes it.
+func (c *Client) Open(ctx context.Context, path string) (*File, error) {
+	if c.mc == nil {
+		return nil, errNoBucket
+	}
+	obj, err := c.mc.GetObject(ctx, c.bucket, path, minio.GetObjectOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("storage get %s: %w", path, err)
+	}
+	info, err := obj.Stat() // GetObject is lazy; this is where a missing file shows up
+	if err != nil {
+		obj.Close()
+		if minio.ToErrorResponse(err).Code == "NoSuchKey" {
+			return nil, ErrNotFound
+		}
+		return nil, fmt.Errorf("storage get %s: %w", path, err)
+	}
+	return &File{ReadSeekCloser: obj, ContentType: info.ContentType, Modified: info.LastModified}, nil
+}
+
+// Delete removes the file at path. Deleting a missing file is not an error.
 func (c *Client) Delete(ctx context.Context, path string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, c.baseURL+"/storage/v1/object/"+c.bucket+"/"+path, nil)
-	if err != nil {
-		return err
+	if c.mc == nil {
+		return errNoBucket
 	}
-	req.Header.Set("Authorization", "Bearer "+c.serviceKey)
-	req.Header.Set("apikey", c.serviceKey)
-	res, err := c.http.Do(req)
-	if err != nil {
-		return err
-	}
-	defer res.Body.Close()
-	if res.StatusCode >= 300 {
-		msg, _ := io.ReadAll(io.LimitReader(res.Body, 512))
-		return fmt.Errorf("storage delete %s: %d %s", path, res.StatusCode, msg)
+	if err := c.mc.RemoveObject(ctx, c.bucket, path, minio.RemoveObjectOptions{}); err != nil {
+		return fmt.Errorf("storage delete %s: %w", path, err)
 	}
 	return nil
 }

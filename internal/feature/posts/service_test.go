@@ -165,7 +165,7 @@ func TestUpdateAndImageCap(t *testing.T) {
 }
 
 func TestTextLength(t *testing.T) {
-	if n := TextLength("abc ![a photo](https://x.supabase.co/storage/v1/object/public/media/u/01ABC.jpg) é"); n != 6 {
+	if n := TextLength("abc ![a photo](/media/u/01ABC.jpg) é"); n != 6 {
 		t.Fatalf("got %d", n)
 	}
 }

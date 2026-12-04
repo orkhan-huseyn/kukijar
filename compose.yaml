@@ -1,4 +1,4 @@
-# Local development: Postgres here, auth and storage from your Supabase project (see .env.example).
+# Local development: Postgres here; sign-in and an optional image bucket come from .env (see .env.example).
 services:
   db:
     image: postgres:17-alpine
