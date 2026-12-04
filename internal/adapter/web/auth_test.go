@@ -30,7 +30,9 @@ func TestSafeNext(t *testing.T) {
 func TestGitHubPKCEFlow(t *testing.T) {
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	var supa *httptest.Server
+	exchanges := 0
 	supa = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		exchanges++
 		var body map[string]string
 		json.NewDecoder(r.Body).Decode(&body)
 		if body["auth_code"] != "good" || body["code_verifier"] == "" {
@@ -83,6 +85,16 @@ func TestGitHubPKCEFlow(t *testing.T) {
 	res = do(httptest.NewRequest("GET", "/auth/callback?code=good", nil), flow)
 	if res.StatusCode != 303 || res.Header.Get("Location") != "/write" {
 		t.Fatalf("callback: %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	for _, c := range res.Cookies() {
+		if c.Name == cookiePKCE && c.MaxAge >= 0 {
+			t.Fatalf("verifier cookie kept after sign-in, not deleted: %+v", c)
+		}
+	}
+	before := exchanges
+	empty := []*http.Cookie{{Name: cookiePKCE, Value: ""}}
+	if res := do(httptest.NewRequest("GET", "/auth/callback?code=good", nil), empty); res.StatusCode != 400 || exchanges != before {
+		t.Fatalf("callback with empty verifier: %d, exchanged %d times", res.StatusCode, exchanges-before)
 	}
 	var session []*http.Cookie
 	for _, c := range res.Cookies() {

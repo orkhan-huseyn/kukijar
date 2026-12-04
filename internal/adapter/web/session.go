@@ -83,9 +83,14 @@ func (s *Server) clearSession(w http.ResponseWriter) {
 	s.setCookie(w, cookieDev, "", -1)
 }
 
+// setCookie sets a cookie for maxAge; a negative maxAge deletes it.
 func (s *Server) setCookie(w http.ResponseWriter, name, value string, maxAge time.Duration) {
+	age := int(maxAge.Seconds())
+	if maxAge < 0 {
+		age = -1 // int(-1ns.Seconds()) is 0, which would keep the cookie for the browser session
+	}
 	http.SetCookie(w, &http.Cookie{
-		Name: name, Value: value, Path: "/", MaxAge: int(maxAge.Seconds()),
+		Name: name, Value: value, Path: "/", MaxAge: age,
 		HttpOnly: true, Secure: strings.HasPrefix(s.cfg.AppURL, "https://"), SameSite: http.SameSiteLaxMode,
 	})
 }

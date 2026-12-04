@@ -96,7 +96,7 @@ func (s *Server) authCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	code := r.URL.Query().Get("code")
 	verifier, err := r.Cookie(cookiePKCE)
-	if s.auth == nil || code == "" || err != nil {
+	if s.auth == nil || code == "" || err != nil || verifier.Value == "" {
 		// Also hit when a magic link is opened in a different browser than the one that asked for it.
 		s.renderLogin(w, r, http.StatusBadRequest, templates.LoginState{Next: "/",
 			Error: "That sign-in link didn't work. Open it in the browser you started from, or try again."})
