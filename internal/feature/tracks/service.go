@@ -242,7 +242,3 @@ func (s *Service) SetStatus(ctx context.Context, actor *auth.Actor, id, status s
 	return err
 }
 
-// Recent suggests active tracks by other people, most recently posted first.
-func (s *Service) Recent(ctx context.Context, excludeOwner string, n int) ([]RecentTracksRow, error) {
-	return s.q.RecentTracks(ctx, RecentTracksParams{ExcludeOwner: excludeOwner, Lim: int32(n)})
-}

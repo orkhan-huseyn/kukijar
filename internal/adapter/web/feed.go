@@ -10,7 +10,7 @@ import (
 
 // feedPage is the signed-in home: posts from followed tracks, newest first.
 func (s *Server) feedPage(w http.ResponseWriter, r *http.Request) {
-	ctx, actor, me := r.Context(), auth.ActorFrom(r.Context()), userFrom(r.Context())
+	ctx, actor := r.Context(), auth.ActorFrom(r.Context())
 	f := templates.FeedPage{Active: r.URL.Query().Get("track")}
 	var err error
 	if f.Followed, err = s.follows.Followed(ctx, actor); err != nil {
@@ -30,23 +30,6 @@ func (s *Server) feedPage(w http.ResponseWriter, r *http.Request) {
 	if err := s.decorate(r, f.Cards); err != nil {
 		s.fail(w, r, err)
 		return
-	}
-	// Suggestions only for the unfiltered feed; a single empty track gets its own message.
-	if len(f.Cards) == 0 && f.Active == "" {
-		recent, err := s.tracks.Recent(ctx, me.ID, 6)
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		followed := map[string]bool{}
-		for _, t := range f.Followed {
-			followed[t.ID] = true
-		}
-		for _, t := range recent {
-			if !followed[t.ID] {
-				f.Suggested = append(f.Suggested, t)
-			}
-		}
 	}
 	p := s.page(r, "Feed · kukijar", "feed")
 	p.Content = true
