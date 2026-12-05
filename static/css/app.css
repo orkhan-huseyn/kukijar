@@ -337,6 +337,9 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .form-card p { margin: 0; }
 
 /* composer */
+.compose-page { max-width: 1064px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+.compose-page .composer { margin: 0; }
+.compose-page .nt-tips strong { font-weight: 600; color: var(--text); }
 .composer { max-width: 720px; margin: 0 auto; background: var(--card); border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 8px 32px rgba(0,0,0,.06); }
 .composer-top { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--divider); }
 .icon-round { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--text); }
@@ -387,7 +390,15 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 @media (max-width: 760px) {
   body:has(.composer) { background: var(--card); }
   body:has(.composer) :is(.m-header, .tabbar) { display: none; }
-  main:has(> .composer) { padding: 0 0 calc(110px + env(safe-area-inset-bottom)); }
+  .compose-page { display: block; }
+  .kuki-tips-open { display: inline-flex; align-items: center; gap: 6px; height: 44px; margin: 2px 16px 0; font-size: 13px; font-weight: 500; color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; }
+  .kuki-tips .notes-sheet-panel { gap: 14px; }
+  .kuki-tips h2 { margin: 0; }
+  .kuki-tips ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 1.5; color: var(--text-2); }
+  .kuki-tips strong { font-weight: 600; color: var(--text); }
+  .kuki-tips a { align-self: flex-start; min-height: 44px; display: inline-flex; align-items: center; font-size: 15px; font-weight: 500; color: var(--text); text-underline-offset: 2px; }
+  .kuki-tips .notes-done { height: 48px; border-radius: 12px; font-size: 15px; }
+  main:has(.composer) { padding: 0 0 calc(110px + env(safe-area-inset-bottom)); }
   .composer { border: 0; border-radius: 0; box-shadow: none; }
   .composer-top { position: sticky; top: 0; z-index: 3; background: var(--card); padding: 10px 12px; }
   .composer-track { padding: 12px 16px 0; }
