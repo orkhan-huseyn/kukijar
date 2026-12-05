@@ -50,63 +50,93 @@ func (w WritePage) topic() string {
 
 templ Write(p Page, w WritePage) {
 	@Layout(p) {
-		<form class="composer" method="post" action={ templ.SafeURL(w.action()) } aria-label={ w.label() }>
-			<input type="hidden" name="csrf" value={ p.CSRF }/>
-			<div class="composer-top">
-				<a class="icon-round" href={ templ.SafeURL(w.closeURL()) } aria-label="Close">
-					<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg>
-				</a>
-				<div class="tabs" role="tablist" aria-label="Mode">
-					<button type="submit" role="tab" name="action" value="write" data-tab="write" aria-selected={ fmt.Sprint(w.Preview == nil) }>Write</button>
-					<button type="submit" role="tab" name="action" value="preview" data-tab="preview" aria-selected={ fmt.Sprint(w.Preview != nil) } hx-post="/write/preview" hx-target="#preview" hx-swap="innerHTML">Preview</button>
+		<div class="compose-page">
+			<form class="composer" method="post" action={ templ.SafeURL(w.action()) } aria-label={ w.label() }>
+				<input type="hidden" name="csrf" value={ p.CSRF }/>
+				<div class="composer-top">
+					<a class="icon-round" href={ templ.SafeURL(w.closeURL()) } aria-label="Close">
+						<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+					</a>
+					<div class="tabs" role="tablist" aria-label="Mode">
+						<button type="submit" role="tab" name="action" value="write" data-tab="write" aria-selected={ fmt.Sprint(w.Preview == nil) }>Write</button>
+						<button type="submit" role="tab" name="action" value="preview" data-tab="preview" aria-selected={ fmt.Sprint(w.Preview != nil) } hx-post="/write/preview" hx-target="#preview" hx-swap="innerHTML">Preview</button>
+					</div>
+					if w.PostID != "" {
+						<button class="btn-pill" type="submit" name="action" value="post">Save</button>
+					} else {
+						<button class="btn-pill" type="submit" name="action" value="post" disabled?={ w.Left == 0 }>Post</button>
+					}
 				</div>
 				if w.PostID != "" {
-					<button class="btn-pill" type="submit" name="action" value="post">Save</button>
+					<div class="composer-track">
+						@composerMe(p)
+						<span>Track</span>
+						<strong class="chip">{ w.TrackTitle }</strong>
+						<input type="hidden" name="track_title" value={ w.TrackTitle }/>
+					</div>
 				} else {
-					<button class="btn-pill" type="submit" name="action" value="post" disabled?={ w.Left == 0 }>Post</button>
+					<div class="composer-track">
+						@composerMe(p)
+						<label for="track">Track</label>
+						<select id="track" name="track">
+							for _, t := range w.Tracks {
+								<option value={ t.ID } selected?={ t.ID == w.TrackID } data-topic={ t.Topics }>{ t.Title }</option>
+							}
+							<option value="new">+ Start a new track</option>
+						</select>
+						<span class="muted small" data-topic-label>{ w.topic() }</span>
+					</div>
 				}
-			</div>
-			if w.PostID != "" {
-				<div class="composer-track">
-					@composerMe(p)
-					<span>Track</span>
-					<strong class="chip">{ w.TrackTitle }</strong>
-					<input type="hidden" name="track_title" value={ w.TrackTitle }/>
+				<details class="notes-sheet kuki-tips m-only">
+					<summary class="kuki-tips-open">
+						<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 7.5v.01"></path></svg>
+						What makes a good kuki?
+					</summary>
+					<span class="sheet-backdrop" aria-hidden="true"></span>
+					<div class="notes-sheet-panel" role="dialog" aria-labelledby="kuki-tips-h">
+						<span class="sheet-grip" aria-hidden="true"></span>
+						<h2 id="kuki-tips-h" class="notes-sheet-title">What makes a good kuki</h2>
+						@kukiTips()
+						<button class="btn btn-primary notes-done" type="button">Got it</button>
+					</div>
+				</details>
+				if w.Error != "" {
+					<p class="form-error composer-error" role="alert">{ w.Error }</p>
+				}
+				<div class="composer-chunks" hidden?={ w.Preview != nil } data-pane="write">
+					for i, c := range w.Chunks {
+						@chunkEditor(p, i, len(w.Chunks), c)
+					}
 				</div>
-			} else {
-				<div class="composer-track">
-					@composerMe(p)
-					<label for="track">Track</label>
-					<select id="track" name="track">
-						for _, t := range w.Tracks {
-							<option value={ t.ID } selected?={ t.ID == w.TrackID } data-topic={ t.Topics }>{ t.Title }</option>
-						}
-						<option value="new">+ Start a new track</option>
-					</select>
-					<span class="muted small" data-topic-label>{ w.topic() }</span>
+				<div id="preview" class="composer-preview" hidden?={ w.Preview == nil } data-pane="preview">
+					@PreviewChunks(w.Preview)
 				</div>
-			}
-			if w.Error != "" {
-				<p class="form-error composer-error" role="alert">{ w.Error }</p>
-			}
-			<div class="composer-chunks" hidden?={ w.Preview != nil } data-pane="write">
-				for i, c := range w.Chunks {
-					@chunkEditor(p, i, len(w.Chunks), c)
-				}
-			</div>
-			<div id="preview" class="composer-preview" hidden?={ w.Preview == nil } data-pane="preview">
-				@PreviewChunks(w.Preview)
-			</div>
-			<div class="composer-foot">
-				<span>Bold, lists, links, quotes, math and code all work · press + to add more</span>
-				if w.Limit > 0 {
-					<span>{ fmt.Sprintf("%d of %d kukis left today", w.Left, w.Limit) }</span>
-				}
-			</div>
-		</form>
+				<div class="composer-foot">
+					<span>Bold, lists, links, quotes, math and code all work · press + to add more</span>
+					if w.Limit > 0 {
+						<span>{ fmt.Sprintf("%d of %d kukis left today", w.Left, w.Limit) }</span>
+					}
+				</div>
+			</form>
+			<aside class="card nt-tips d-only">
+				<h2>What makes a good kuki</h2>
+				@kukiTips()
+			</aside>
+		</div>
 		<input type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden data-image-input/>
 		<script src={ asset("/static/js/editor.js") } defer></script>
 	}
+}
+
+// kukiTips is the guidance shown beside the composer on desktop and in a sheet on phones.
+templ kukiTips() {
+	<ul>
+		<li><strong>Your own words.</strong> Write what you understood. Don’t paste AI-generated text; readers can mark it as slop.</li>
+		<li><strong>Show the real work.</strong> Code, a link, a source, a formula or a screenshot, so readers can check it.</li>
+		<li><strong>Mistakes count.</strong> What broke and how you fixed it is often the most useful part.</li>
+		<li><strong>One idea, short.</strong> Lead with the point: the feed shows only chunk 1. Add chunks for the details.</li>
+	</ul>
+	<a href="/rules">Read the house rules</a>
 }
 
 templ chunkEditor(p Page, i, n int, text string) {
