@@ -55,13 +55,18 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           POSTHOG_KEY: ${{ vars.POSTHOG_KEY }}
+          MOBILE_REDIRECT_URL: ${{ vars.MOBILE_REDIRECT_URL }}
+          APPLE_BUNDLE_ID: ${{ vars.APPLE_BUNDLE_ID }}
         run: |
           for k in APP_URL \
                    SESSION_COOKIE_SECRET CRON_SECRET GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
             eval "v=\${$k}"
             railway variable set "$k=$v" --service "$SERVICE" --skip-deploys >/dev/null
           done
-          [ -z "$POSTHOG_KEY" ] || railway variable set "POSTHOG_KEY=$POSTHOG_KEY" --service "$SERVICE" --skip-deploys >/dev/null
+          for k in POSTHOG_KEY MOBILE_REDIRECT_URL APPLE_BUNDLE_ID; do # optional: copied only when set
+            eval "v=\${$k}"
+            [ -z "$v" ] || railway variable set "$k=$v" --service "$SERVICE" --skip-deploys >/dev/null
+          done
           railway variable set "PORT=8080" --service "$SERVICE" --skip-deploys >/dev/null
           railway variable set "APP_VERSION=$GITHUB_SHA" --service "$SERVICE" --skip-deploys >/dev/null
 
