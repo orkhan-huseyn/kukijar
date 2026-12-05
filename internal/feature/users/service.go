@@ -175,6 +175,17 @@ func (s *Service) SetAvatar(ctx context.Context, actor *auth.Actor, path *string
 	return u.AvatarPath, err
 }
 
+// TrustLevel buckets trust (1.0 by default, up to 2) into the three levels the house rules name.
+func TrustLevel(t float32) (int, string) {
+	switch {
+	case t < 0.8:
+		return 1, "Rebuilding"
+	case t < 1.5:
+		return 2, "Steady"
+	}
+	return 3, "Trusted"
+}
+
 // Probation is progress toward leaving probation, as the house rules describe it.
 type Probation struct {
 	People, Posts int  // members who valued your kukis (3 needed), and across how many kukis (2 needed)

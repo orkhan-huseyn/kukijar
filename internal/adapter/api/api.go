@@ -1,0 +1,182 @@
+// Package api is the JSON API for the mobile app, under /api/v1/. It calls the same feature services as
+// the web pages. Only Bearer tokens sign requests in: cookies are ignored, so browsers can't be tricked
+// into calling it (no CSRF check needed). The contract is docs/openapi.yaml.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+
+	"github.com/orkhan-huseyn/kukilog/internal/feature/discover"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/feed"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/follows"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/media"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/notifications"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/posts"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/reactions"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/saves"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
+	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
+	"github.com/orkhan-huseyn/kukilog/internal/platform/config"
+	applog "github.com/orkhan-huseyn/kukilog/internal/platform/log"
+)
+
+// Deps are the web router's, minus what only pages use. Every service must be set.
+type Deps struct {
+	Cfg           config.Config
+	Verifier      *auth.Verifier
+	Users         *users.Service
+	Tracks        *tracks.Service
+	Posts         *posts.Service
+	Media         *media.Service
+	Follows       *follows.Service
+	Feed          *feed.Service
+	Reactions     *reactions.Service
+	Saves         *saves.Service
+	Discover      *discover.Service
+	Notifications *notifications.Service
+}
+
+type Server struct{ Deps }
+
+const maxJSON = 1 << 20 // the largest JSON body is a ten-chunk kuki
+
+func New(d Deps) http.Handler {
+	s := &Server{d}
+	mux := http.NewServeMux()
+	s.authRoutes(mux)
+	s.meRoutes(mux)
+	s.feedRoutes(mux)
+	s.postRoutes(mux)
+	s.trackRoutes(mux)
+	s.notificationRoutes(mux)
+	s.inviteRoutes(mux)
+	s.discoverRoutes(mux)
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeErr(w, http.StatusNotFound, "not_found", "No such endpoint.", "")
+	})
+	return s.authenticate(mux)
+}
+
+type userKey struct{}
+
+// authenticate reads the Bearer token and, when the person has finished onboarding, their profile.
+// No header means a signed-out request; a bad token is a 401 so the app knows to sign in again.
+func (s *Server) authenticate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := r.Header.Get("Authorization")
+		if h == "" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		tok, ok := strings.CutPrefix(h, "Bearer ")
+		a, err := s.Verifier.Verify(tok)
+		if !ok || err != nil {
+			writeErr(w, http.StatusUnauthorized, "unauthorized", "Sign in again.", "")
+			return
+		}
+		applog.SetUser(r.Context(), a.UserID)
+		ctx := auth.WithActor(r.Context(), a)
+		u, err := s.Users.Get(ctx, a.UserID)
+		switch {
+		case err == nil:
+			ctx = context.WithValue(ctx, userKey{}, u)
+		case !errors.Is(err, apperr.ErrNotFound): // not found: signed in, not onboarded yet
+			s.fail(w, r, err)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func userFrom(ctx context.Context) *users.User {
+	u, _ := ctx.Value(userKey{}).(*users.User)
+	return u
+}
+
+// me returns the signed-in person, or answers 401 (no token) or 403 onboarding_required and returns nil.
+func (s *Server) me(w http.ResponseWriter, r *http.Request) *users.User {
+	if u := userFrom(r.Context()); u != nil {
+		return u
+	}
+	if auth.ActorFrom(r.Context()) == nil {
+		writeErr(w, http.StatusUnauthorized, "unauthorized", "Sign in first.", "")
+	} else {
+		writeErr(w, http.StatusForbidden, "onboarding_required", "Pick a handle first.", "")
+	}
+	return nil
+}
+
+func actor(r *http.Request) *auth.Actor { return auth.ActorFrom(r.Context()) }
+
+type errBody struct {
+	Error struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+		Field   string `json:"field,omitempty"`
+	} `json:"error"`
+}
+
+func writeErr(w http.ResponseWriter, status int, code, msg, field string) {
+	var b errBody
+	b.Error.Code, b.Error.Message, b.Error.Field = code, msg, field
+	writeJSON(w, status, b)
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+// fail maps a service error to a JSON error: one place for every handler.
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	var ve *apperr.ValidationError
+	var tooBig *http.MaxBytesError
+	switch {
+	case errors.As(err, &ve):
+		writeErr(w, http.StatusUnprocessableEntity, "invalid", ve.Msg, ve.Field)
+	case errors.Is(err, apperr.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "not_found", "We couldn't find that.", "")
+	case errors.Is(err, apperr.ErrForbidden):
+		if actor(r) == nil {
+			writeErr(w, http.StatusUnauthorized, "unauthorized", "Sign in first.", "")
+			return
+		}
+		writeErr(w, http.StatusForbidden, "forbidden", "You can't do that.", "")
+	case errors.Is(err, apperr.ErrRateLimited):
+		writeErr(w, http.StatusTooManyRequests, "rate_limited", "You've used today's posts. Come back tomorrow.", "")
+	case errors.As(err, &tooBig):
+		writeErr(w, http.StatusRequestEntityTooLarge, "too_large", "That's too big.", "")
+	case errors.Is(r.Context().Err(), context.Canceled):
+		w.WriteHeader(499) // the app went away; not our error
+	default:
+		slog.ErrorContext(r.Context(), "api request failed", "err", err, "method", r.Method, "path", r.URL.Path)
+		writeErr(w, http.StatusInternalServerError, "server_error", "Something went wrong on our side.", "")
+	}
+}
+
+// decode reads a JSON body into v, refusing unknown fields so typos in the app show up early.
+func decode(w http.ResponseWriter, r *http.Request, v any) error {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSON))
+	d.DisallowUnknownFields()
+	if err := d.Decode(v); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			return err
+		}
+		return apperr.Invalid("body", "Send a JSON body: "+err.Error())
+	}
+	return nil
+}
+
+// Panic answers a panic with a JSON 500; the request logger has already logged it.
+func Panic(w http.ResponseWriter, r *http.Request) {
+	writeErr(w, http.StatusInternalServerError, "server_error", "Something went wrong on our side.", "")
+}
