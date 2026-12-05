@@ -179,7 +179,7 @@ func stackFrames() []map[string]any {
 			!strings.Contains(f.Function, "/platform/log.(*posthogHandler)") && !strings.HasSuffix(f.Function, "/platform/log.stackFrames") {
 			out = append(out, map[string]any{"platform": "custom", "lang": "go", "resolved": true,
 				"function": f.Function, "filename": f.File, "lineno": f.Line,
-				"in_app": strings.Contains(f.Function, "/kukilog/")})
+				"in_app": strings.Contains(f.Function, "/kukijar/")})
 		}
 		if !more {
 			break
