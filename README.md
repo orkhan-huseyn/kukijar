@@ -2,8 +2,7 @@
 
 Follow what people learn, not everything they post. People keep learning tracks and post short
 "kukis" to them; readers follow a person's tracks, react and save. A Go + templ + htmx app on
-Postgres, with images in an S3-compatible bucket, all on Railway. (The repo and Go module are still named
-kukilog.)
+Postgres, with images in an S3-compatible bucket, all on Railway.
 
 ## Run it locally
 

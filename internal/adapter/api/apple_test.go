@@ -15,10 +15,10 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/config"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/db/dbtest"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/config"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/db/dbtest"
 )
 
 func TestAppleSignIn(t *testing.T) {

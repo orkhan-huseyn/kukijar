@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/orkhan-huseyn/kukilog/internal/platform/markdown"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/markdown"
 )
 
 type rssFeed struct {

@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/apperr"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
 )
 
 func (s *Server) authRoutes(mux *http.ServeMux) {

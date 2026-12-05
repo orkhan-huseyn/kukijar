@@ -1,4 +1,4 @@
-module github.com/orkhan-huseyn/kukilog
+module github.com/orkhan-huseyn/kukijar
 
 go 1.26.3
 

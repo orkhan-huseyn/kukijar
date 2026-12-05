@@ -3,8 +3,8 @@ package web
 import (
 	"net/http"
 
-	"github.com/orkhan-huseyn/kukilog/internal/feature/follows"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/follows"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
 )
 
 func (s *Server) followRoutes(mux *http.ServeMux) {

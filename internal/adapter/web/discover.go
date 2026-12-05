@@ -3,9 +3,9 @@ package web
 import (
 	"net/http"
 
-	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
-	"github.com/orkhan-huseyn/kukilog/internal/feature/discover"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
+	"github.com/orkhan-huseyn/kukijar/internal/adapter/web/templates"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
 )
 
 // explore serves /explore: tracks sorted by effort. Old /explore?q= links move to /search.

@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/orkhan-huseyn/kukilog/internal/platform/db"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/db"
 )
 
 // Pool returns a pool on a fresh schema in TEST_DATABASE_URL, dropped after the test. Skips without it.

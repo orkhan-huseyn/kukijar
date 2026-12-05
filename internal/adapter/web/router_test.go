@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/orkhan-huseyn/kukilog/internal/platform/config"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/config"
 )
 
 func TestHealthz(t *testing.T) {

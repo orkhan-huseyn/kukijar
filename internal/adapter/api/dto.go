@@ -5,10 +5,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/orkhan-huseyn/kukilog/internal/feature/discover"
-	"github.com/orkhan-huseyn/kukilog/internal/feature/feed"
-	"github.com/orkhan-huseyn/kukilog/internal/feature/reactions"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/storage"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/feed"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/reactions"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/storage"
 )
 
 // HTML in responses (kuki chunks, excerpts) is sanitized and links images as /media/…, relative to the API host.

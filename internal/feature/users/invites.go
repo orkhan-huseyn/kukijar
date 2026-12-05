@@ -10,9 +10,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/orkhan-huseyn/kukilog/internal/feature/notifications"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/notifications"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/apperr"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
 )
 
 type InviteState string

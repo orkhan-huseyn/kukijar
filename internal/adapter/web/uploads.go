@@ -5,10 +5,10 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/orkhan-huseyn/kukilog/internal/feature/media"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/storage"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/media"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/apperr"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/storage"
 )
 
 // mediaFile streams a stored image from the private bucket. ServeMux has already cleaned the path,

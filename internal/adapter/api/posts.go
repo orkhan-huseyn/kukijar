@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/orkhan-huseyn/kukilog/internal/feature/posts"
-	"github.com/orkhan-huseyn/kukilog/internal/feature/reactions"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/reactions"
 )
 
 func (s *Server) postRoutes(mux *http.ServeMux) {

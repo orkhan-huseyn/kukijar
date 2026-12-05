@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
-	"github.com/orkhan-huseyn/kukilog/internal/feature/notifications"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
+	"github.com/orkhan-huseyn/kukijar/internal/adapter/web/templates"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/notifications"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
 )
 
 func (s *Server) notificationRoutes(mux *http.ServeMux) {

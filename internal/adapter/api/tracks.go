@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/orkhan-huseyn/kukilog/internal/feature/follows"
-	"github.com/orkhan-huseyn/kukilog/internal/feature/posts"
-	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/follows"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/tracks"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/apperr"
 )
 
 func (s *Server) trackRoutes(mux *http.ServeMux) {

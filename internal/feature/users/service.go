@@ -17,9 +17,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/orkhan-huseyn/kukilog/internal/feature/notifications"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/notifications"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/apperr"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
 )
 
 var Colors = []string{"violet", "teal", "orange", "blue", "pink", "green"}

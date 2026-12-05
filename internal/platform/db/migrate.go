@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 
-	"github.com/orkhan-huseyn/kukilog/migrations"
+	"github.com/orkhan-huseyn/kukijar/migrations"
 )
 
 // Migrate applies pending goose migrations; run on startup so deploys and compose need no extra step.

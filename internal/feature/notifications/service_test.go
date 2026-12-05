@@ -8,8 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/db/dbtest"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/db/dbtest"
 )
 
 func TestNotify(t *testing.T) {

@@ -4,13 +4,13 @@ import (
 	"context"
 	"testing"
 
-	"github.com/orkhan-huseyn/kukilog/internal/feature/follows"
-	"github.com/orkhan-huseyn/kukilog/internal/feature/posts"
-	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
-	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/db/dbtest"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/markdown"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/follows"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/tracks"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/db/dbtest"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/markdown"
 )
 
 func TestFeed(t *testing.T) {
