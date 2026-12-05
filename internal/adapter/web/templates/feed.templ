@@ -3,7 +3,6 @@ package templates
 import (
 	"fmt"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/follows"
-	"github.com/orkhan-huseyn/kukilog/internal/feature/tracks"
 )
 
 type FeedPage struct {
@@ -12,7 +11,6 @@ type FeedPage struct {
 	Active    string // track filter, "" = all
 	Cards     []Card
 	Next      string
-	Suggested []tracks.RecentTracksRow
 }
 
 func (f FeedPage) people() int {
@@ -144,18 +142,6 @@ templ emptyFeed(f FeedPage) {
 			<p><strong>{ t.Title }</strong> has no kukis yet. You’ll see { t.DisplayName }’s first one here.</p>
 		} else {
 			<p>No kukis here yet.</p>
-		}
-		if len(f.Suggested) > 0 {
-			<ul class="suggest">
-				for _, t := range f.Suggested {
-					<li>
-						<span class={ "avatar", "avatar-sm", "c-" + t.Color } aria-hidden="true">
-							@face(t.DisplayName, t.AvatarPath)
-						</span>
-						<span><a href={ templ.SafeURL("/@" + t.Handle + "/" + t.Slug) }>{ t.Title }</a><span class="muted small">{ t.DisplayName }</span></span>
-					</li>
-				}
-			</ul>
 		}
 	</div>
 }

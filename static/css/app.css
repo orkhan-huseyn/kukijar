@@ -508,10 +508,6 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .feed-main { flex: 999 1 560px; min-width: 0; max-width: 700px; display: flex; flex-direction: column; gap: 16px; }
 .feed-note { margin: 8px 0 0; text-align: center; font-size: 13px; color: var(--text-muted); }
 .older { align-self: center; }
-.suggest { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; text-align: left; }
-.suggest li { display: flex; gap: 10px; align-items: center; }
-.suggest li > span:last-child { display: flex; flex-direction: column; }
-.suggest a { font-weight: 600; color: var(--text); }
 .chips-row { display: none; }
 @media (max-width: 760px) {
   .feed-side { display: none; }
@@ -670,7 +666,6 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .explore-social { font-size: 13px; font-weight: 500; color: var(--text-2); }
 .explore-stats { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; flex: none; font-size: 12px; color: var(--text-muted); }
 .explore section { display: flex; flex-direction: column; gap: 10px; }
-.explore section .suggest { margin: 0; }
 .strip { display: inline-flex; gap: 3px; }
 .strip span { width: 12px; height: 12px; border-radius: 3px; background: var(--act-0); }
 .strip span.on { background: var(--act-2); }
