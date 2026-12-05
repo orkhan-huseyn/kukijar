@@ -183,7 +183,7 @@ templ standing(pr ProfilePage) {
 				}
 			</li>
 			<li>
-				{{ level, name := trustLevel(pr.User.Trust) }}
+				{{ level, name := users.TrustLevel(pr.User.Trust) }}
 				{{ tip := fmt.Sprintf("Trust: %s, level %d of 3. Rises with steady posting, positive reactions and saves; falls when readers fold your kukis.", name, level) }}
 				<span class="st-chip" tabindex="0" title={ tip } aria-label={ tip }>
 					<span class="st-bars" aria-hidden="true">
@@ -249,16 +249,6 @@ func probationTip(p users.Probation) string {
 	return "On probation: your kukis reach only your followers. " + strings.Join([]string{people, posts, folded, week}, " · ") + "."
 }
 
-// trustLevel buckets trust (1.0 by default, up to 2) into the three levels the house rules name.
-func trustLevel(t float32) (int, string) {
-	switch {
-	case t < 0.8:
-		return 1, "Rebuilding"
-	case t < 1.5:
-		return 2, "Steady"
-	}
-	return 3, "Trusted"
-}
 
 func boolString(b bool) string {
 	if b {

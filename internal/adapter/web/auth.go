@@ -14,6 +14,7 @@ import (
 const (
 	cookiePKCE = "kk_pkce"
 	cookieNext = "kk_next"
+	cookieApp  = "kk_app" // the mobile app's PKCE challenge: this sign-in ends in the app, not a cookie session
 )
 
 func (s *Server) authRoutes(mux *http.ServeMux) {
@@ -62,6 +63,16 @@ func (s *Server) authOAuth(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
+	// ?app_challenge= comes from the mobile app, which opens this page in a browser sheet.
+	if app := r.URL.Query().Get("app_challenge"); app != "" {
+		if s.cfg.MobileRedirect == "" {
+			s.notFound(w, r)
+			return
+		}
+		s.setCookie(w, cookieApp, app, 15*time.Minute)
+	} else {
+		s.setCookie(w, cookieApp, "", -1) // a stale app sign-in must not catch this browser one
+	}
 	challenge := s.startPKCE(w, r.URL.Query().Get("next"))
 	http.Redirect(w, r, s.auth.AuthorizeURL(provider, s.callbackURL(provider), challenge), http.StatusSeeOther)
 }
@@ -73,6 +84,15 @@ func (s *Server) authCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	app := ""
+	if c, err := r.Cookie(cookieApp); err == nil && s.cfg.MobileRedirect != "" {
+		app = c.Value
+		s.setCookie(w, cookieApp, "", -1)
+	}
+	if app != "" && q.Get("error") != "" {
+		http.Redirect(w, r, s.cfg.MobileRedirect+"?error=cancelled", http.StatusSeeOther)
+		return
+	}
 	if q.Get("error") != "" { // cancelled on GitHub's or Google's screen
 		next := "/"
 		if c, err := r.Cookie(cookieNext); err == nil {
@@ -86,6 +106,10 @@ func (s *Server) authCallback(w http.ResponseWriter, r *http.Request) {
 	// The state must be this browser's challenge, so nobody can finish a sign-in they started in someone else's browser.
 	if code == "" || err != nil || verifier.Value == "" ||
 		subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(auth.Challenge(verifier.Value))) != 1 {
+		if app != "" {
+			http.Redirect(w, r, s.cfg.MobileRedirect+"?error=failed", http.StatusSeeOther)
+			return
+		}
 		s.renderLogin(w, r, http.StatusBadRequest, templates.LoginState{Next: "/",
 			Error: "That sign-in didn't work. Please try again from this browser."})
 		return
@@ -97,11 +121,20 @@ func (s *Server) authCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		logErr(r, "sign in", err)
+		if app != "" {
+			http.Redirect(w, r, s.cfg.MobileRedirect+"?error=failed", http.StatusSeeOther)
+			return
+		}
 		s.renderLogin(w, r, http.StatusBadRequest, templates.LoginState{Next: "/", Error: "Sign-in failed. Please try again."})
 		return
 	}
-	s.setSession(w, auth.Actor{UserID: userID, Email: id.Email, Name: id.Name, Username: id.Username, Provider: id.Provider})
+	a := auth.Actor{UserID: userID, Email: id.Email, Name: id.Name, Username: id.Username, Provider: id.Provider}
 	s.setCookie(w, cookiePKCE, "", -1)
+	if app != "" { // the app trades this code and its PKCE verifier for a token at POST /api/v1/auth/token
+		http.Redirect(w, r, s.cfg.MobileRedirect+"?code="+url.QueryEscape(s.verifier.IssueHandoff(a, app)), http.StatusSeeOther)
+		return
+	}
+	s.setSession(w, a)
 	next := "/"
 	if c, err := r.Cookie(cookieNext); err == nil {
 		next = safeNext(c.Value)

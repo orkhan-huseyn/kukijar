@@ -165,6 +165,33 @@ func TestOAuthFlow(t *testing.T) {
 	if !renewed {
 		t.Fatal("a session older than an hour should be renewed")
 	}
+
+	// The mobile app: refused until MOBILE_REDIRECT_URL is set, then the callback hands the app a code, not a cookie.
+	if res := do(httptest.NewRequest("GET", "/auth/github?app_challenge=x", nil), nil); res.StatusCode != 404 {
+		t.Fatalf("app sign-in without a redirect configured: %d", res.StatusCode)
+	}
+	cfg.MobileRedirect = "kukijar://auth"
+	h = NewRouter(Deps{Cfg: cfg, Auth: auth.NewTestClient(fake.URL), Verifier: verifier, Users: users.NewService(dbtest.Pool(t))})
+	appVerifier, appChallenge := auth.NewPKCE()
+	res = do(httptest.NewRequest("GET", "/auth/github?app_challenge="+appChallenge, nil), nil)
+	loc, _ := url.Parse(res.Header.Get("Location"))
+	res = do(httptest.NewRequest("GET", "/auth/github/callback?code=good&state="+loc.Query().Get("state"), nil), res.Cookies())
+	back, _ := url.Parse(res.Header.Get("Location"))
+	if res.StatusCode != 303 || back.Scheme != "kukijar" {
+		t.Fatalf("app callback: %d %s", res.StatusCode, back)
+	}
+	for _, c := range res.Cookies() {
+		if c.Name == cookieAccess && c.Value != "" {
+			t.Fatal("app sign-in set a browser session")
+		}
+	}
+	if a, err := verifier.RedeemHandoff(back.Query().Get("code"), appVerifier); err != nil || a.Provider != "github" {
+		t.Fatalf("handoff: %+v %v", a, err)
+	}
+	res = do(httptest.NewRequest("GET", "/auth/github/callback?error=access_denied", nil), []*http.Cookie{{Name: cookieApp, Value: appChallenge}})
+	if res.Header.Get("Location") != "kukijar://auth?error=cancelled" {
+		t.Fatalf("app cancel: %s", res.Header.Get("Location"))
+	}
 }
 
 func TestSuggestHandle(t *testing.T) {

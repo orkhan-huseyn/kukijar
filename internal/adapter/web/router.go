@@ -8,6 +8,7 @@ import (
 	"github.com/a-h/templ"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/orkhan-huseyn/kukilog/internal/adapter/api"
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/cron"
 	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
 	"github.com/orkhan-huseyn/kukilog/internal/feature/discover"
@@ -103,7 +104,17 @@ func NewRouter(d Deps) http.Handler {
 	mux.HandleFunc("GET /t/{topic}", s.topicPage)
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("/", s.people)
-	return applog.Requests(s.authenticate(s.csrf(s.loadUser(mux))), s.serverError)
+	pages := applog.Requests(s.authenticate(s.csrf(s.loadUser(mux))), s.serverError)
+	if d.Users == nil { // no database: no API, as no pages work without one
+		return pages
+	}
+	// The mobile API skips the page middleware: Bearer tokens only, no cookies, so no CSRF.
+	root := http.NewServeMux()
+	root.Handle("/api/", applog.Requests(api.New(api.Deps{Cfg: d.Cfg, Verifier: d.Verifier, Users: d.Users, Tracks: d.Tracks,
+		Posts: d.Posts, Media: d.Media, Follows: d.Follows, Feed: d.Feed, Reactions: d.Reactions, Saves: d.Saves,
+		Discover: d.Discover, Notifications: d.Notifications}), api.Panic))
+	root.Handle("/", pages)
+	return root
 }
 
 // healthz stays cheap; ?db=1 also pings Postgres so the daily cron checks the database.
