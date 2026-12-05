@@ -51,6 +51,15 @@ The app signs people in with GitHub and Google itself and keeps its own session 
 A GitHub or Google account signs in as the person who already used it (the `identities` table). A new
 account with the same verified email as an existing one signs in as that same person.
 
+## Mobile API
+
+The mobile app talks to `/api/v1/` (contract: `api/openapi.yaml`) with Bearer tokens. Both app
+sign-ins stay off until their variable is set:
+
+- `MOBILE_REDIRECT_URL`: the app's URL scheme (e.g. `kukijar://auth`). GitHub and Google sign-in from
+  the app runs the web OAuth flow in a browser sheet and hands back to this URL.
+- `APPLE_BUNDLE_ID`: the iOS app's bundle ID, for Sign in with Apple. No Apple key or secret is needed.
+
 ## Image storage
 
 Images live in a private S3-compatible bucket; the app serves them at `/media/<path>` with a one-year
@@ -87,4 +96,5 @@ The `cron` workflow (checks the site and database, runs daily jobs) is manual-on
 
 `internal/feature/*` holds the rules (one package per feature, tested against Postgres),
 `internal/adapter/web` only parses requests, calls a service and renders templ,
+`internal/adapter/api` does the same for the mobile app's JSON,
 `internal/platform/*` is shared plumbing (config, auth, db, markdown, storage, logging).

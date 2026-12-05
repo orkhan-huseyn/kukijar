@@ -1,6 +1,6 @@
 // Package api is the JSON API for the mobile app, under /api/v1/. It calls the same feature services as
 // the web pages. Only Bearer tokens sign requests in: cookies are ignored, so browsers can't be tricked
-// into calling it (no CSRF check needed). The contract is docs/openapi.yaml.
+// into calling it (no CSRF check needed). The contract is api/openapi.yaml.
 package api
 
 import (
