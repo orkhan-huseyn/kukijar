@@ -14,7 +14,7 @@ type Actor struct {
 	Email    string
 	Name     string // from the identity provider, used to prefill onboarding
 	Username string
-	Provider string    // "github" or "google"
+	Provider string    // "github", "google" or "apple"
 	IssuedAt time.Time // when the session token was issued; zero for dev sign-in
 }
 

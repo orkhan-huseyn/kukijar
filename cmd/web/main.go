@@ -83,6 +83,9 @@ func run() error {
 		deps.Sharecard = sharecard.NewService(pool, store)
 		deps.Notifications = notifications.NewService(pool)
 	}
+	if cfg.AppleBundleID != "" {
+		deps.Apple = auth.NewApple(cfg.AppleBundleID)
+	}
 	if cfg.SignInEnabled() && deps.Users != nil {
 		deps.Auth = auth.NewClient(cfg.GitHubClientID, cfg.GitHubSecret, cfg.GoogleClientID, cfg.GoogleSecret)
 	}

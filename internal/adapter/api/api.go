@@ -31,6 +31,7 @@ import (
 type Deps struct {
 	Cfg           config.Config
 	Verifier      *auth.Verifier
+	Apple         *auth.Apple // nil turns Sign in with Apple off
 	Users         *users.Service
 	Tracks        *tracks.Service
 	Posts         *posts.Service
