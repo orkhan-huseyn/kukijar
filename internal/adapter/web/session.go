@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
-	applog "github.com/orkhan-huseyn/kukilog/internal/platform/log"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
+	applog "github.com/orkhan-huseyn/kukijar/internal/platform/log"
 )
 
 const (

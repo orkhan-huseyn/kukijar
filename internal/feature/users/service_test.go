@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/db/dbtest"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/apperr"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/db/dbtest"
 )
 
 func TestOnboard(t *testing.T) {

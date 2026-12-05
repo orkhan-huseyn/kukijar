@@ -6,8 +6,8 @@ import (
 	"io/fs"
 	"net/http"
 
-	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
-	"github.com/orkhan-huseyn/kukilog/static"
+	"github.com/orkhan-huseyn/kukijar/internal/adapter/web/templates"
+	"github.com/orkhan-huseyn/kukijar/static"
 )
 
 // Asset URLs carry ?v=<hash of all static files>, so a deploy busts browser caches.

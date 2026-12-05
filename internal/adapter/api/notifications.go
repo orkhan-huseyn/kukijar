@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/orkhan-huseyn/kukilog/internal/feature/notifications"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/notifications"
 )
 
 func (s *Server) notificationRoutes(mux *http.ServeMux) {

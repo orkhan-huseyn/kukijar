@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
 )
 
 func (s *Server) inviteRoutes(mux *http.ServeMux) {

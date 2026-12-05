@@ -3,9 +3,9 @@ package web
 import (
 	"net/http"
 
-	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
-	"github.com/orkhan-huseyn/kukilog/internal/feature/feed"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
+	"github.com/orkhan-huseyn/kukijar/internal/adapter/web/templates"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/feed"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
 )
 
 // feedPage is the signed-in home: posts from followed tracks, newest first.

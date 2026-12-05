@@ -3,10 +3,10 @@ package web
 import (
 	"net/http"
 
-	"github.com/orkhan-huseyn/kukilog/internal/adapter/web/templates"
-	"github.com/orkhan-huseyn/kukilog/internal/feature/sharecard"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/auth"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/markdown"
+	"github.com/orkhan-huseyn/kukijar/internal/adapter/web/templates"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/sharecard"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/markdown"
 )
 
 func (s *Server) postRoutes(mux *http.ServeMux) {

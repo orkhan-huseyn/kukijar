@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/orkhan-huseyn/kukilog/internal/feature/media"
-	"github.com/orkhan-huseyn/kukilog/internal/feature/users"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/apperr"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/media"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/apperr"
 )
 
 func (s *Server) meRoutes(mux *http.ServeMux) {

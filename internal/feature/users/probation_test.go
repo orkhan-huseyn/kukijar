@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/orkhan-huseyn/kukilog/internal/platform/db/dbtest"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/db/dbtest"
 )
 
 func TestProbation(t *testing.T) {

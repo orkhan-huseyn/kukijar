@@ -13,8 +13,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/orkhan-huseyn/kukilog/internal/platform/db"
-	"github.com/orkhan-huseyn/kukilog/internal/platform/markdown"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/db"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/markdown"
 )
 
 func main() {

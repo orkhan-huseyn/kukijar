@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/orkhan-huseyn/kukilog/internal/feature/discover"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
 )
 
 func (s *Server) discoverRoutes(mux *http.ServeMux) {
