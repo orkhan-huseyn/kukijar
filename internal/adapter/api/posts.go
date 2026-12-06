@@ -98,7 +98,7 @@ func (s *Server) getPost(w http.ResponseWriter, r *http.Request) {
 	out := Thread{ID: t.Post.ID, Author: s.person(t.Author.Handle, t.Author.DisplayName, t.Author.Color, t.Author.AvatarPath),
 		Track:     TrackFull{TrackRef{t.Track.ID, t.Track.Slug, t.Track.Title}, t.Track.Status},
 		CreatedAt: t.Post.CreatedAt, UpdatedAt: t.Post.UpdatedAt, Folded: t.Post.Folded, Number: t.Number, Total: t.Total,
-		Chunks: []Chunk{}, Own: own, ShareURL: s.Cfg.AppURL + "/p/" + t.Post.ID}
+		Chunks: []Chunk{}, Own: own, ShareURL: s.Cfg.AppURL + "/p/" + t.Post.Slug}
 	if t.Topic.Slug != "" {
 		out.Topic = &TopicRef{t.Topic.Slug, t.Topic.Name, t.Others}
 	}
@@ -175,12 +175,12 @@ func (s *Server) createPost(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	id, err := s.Posts.Create(r.Context(), actor(r), posts.CreateInput{TrackID: in.TrackID, Chunks: in.Chunks})
+	p, err := s.Posts.Create(r.Context(), actor(r), posts.CreateInput{TrackID: in.TrackID, Chunks: in.Chunks})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]string{"id": id})
+	writeJSON(w, http.StatusCreated, map[string]string{"id": p.ID})
 }
 
 // updatePost replaces an own kuki's chunks. Edits don't use the daily allowance; editing a folded

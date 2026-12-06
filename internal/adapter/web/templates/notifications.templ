@@ -194,13 +194,13 @@ templ noteRow(p Page, n NotificationsPage, it notifications.Item) {
 	<li class="note">
 		switch it.Kind {
 			case notifications.Reaction:
-				<a class="note-link" href={ templ.SafeURL("/p/" + it.PostID) } aria-label={ "Open your kuki “" + postTitle(it) + "”" }></a>
+				<a class="note-link" href={ templ.SafeURL("/p/" + it.PostSlug) } aria-label={ "Open your kuki “" + postTitle(it) + "”" }></a>
 			case notifications.Follow, notifications.InviteAccepted:
 				if firstHandle(it) != "" {
 					<a class="note-link" href={ templ.SafeURL("/@" + firstHandle(it)) } aria-label={ "Open " + it.Actors[0].Name + "’s profile" }></a>
 				}
 			case notifications.Slop, notifications.Folded:
-				<a class="note-link" href={ templ.SafeURL("/p/" + it.PostID) } aria-label={ "Open your kuki “" + postTitle(it) + "”" }></a>
+				<a class="note-link" href={ templ.SafeURL("/p/" + it.PostSlug) } aria-label={ "Open your kuki “" + postTitle(it) + "”" }></a>
 			case notifications.ProbationEnded:
 				<a class="note-link" href={ templ.SafeURL("/@" + p.Viewer.Handle) } aria-label="See your standing"></a>
 		}

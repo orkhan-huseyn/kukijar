@@ -76,10 +76,10 @@ templ Post(p Page, t *posts.Thread, following bool, social Social, fold PostFold
 				</article>
 				<nav class="neighbors" aria-label="More in this track">
 					if t.Prev != nil {
-						<a href={ templ.SafeURL("/p/" + t.Prev.ID) }><span class="muted small">← Previous in track</span><strong>{ t.Prev.Excerpt }</strong></a>
+						<a href={ templ.SafeURL("/p/" + t.Prev.Slug) }><span class="muted small">← Previous in track</span><strong>{ t.Prev.Excerpt }</strong></a>
 					}
 					if t.Next != nil {
-						<a class="next" href={ templ.SafeURL("/p/" + t.Next.ID) }><span class="muted small">Next in track →</span><strong>{ t.Next.Excerpt }</strong></a>
+						<a class="next" href={ templ.SafeURL("/p/" + t.Next.Slug) }><span class="muted small">Next in track →</span><strong>{ t.Next.Excerpt }</strong></a>
 					}
 				</nav>
 			</div>
@@ -93,7 +93,7 @@ templ Post(p Page, t *posts.Thread, following bool, social Social, fold PostFold
 						<span class={ "status", "status-" + t.Track.Status }>{ statusLabel(t.Track.Status) }</span>
 						<span class="status">{ postsLabel(t.Total) }</span>
 					</div>
-					@TrackActions(p, t.Track.ID, following, p.Viewer == nil || p.Viewer.Handle != t.Author.Handle, "/p/"+t.Post.ID)
+					@TrackActions(p, t.Track.ID, following, p.Viewer == nil || p.Viewer.Handle != t.Author.Handle, "/p/"+t.Post.Slug)
 				</div>
 				<figure class="share-preview">
 					<figcaption class="section-label">Share card preview</figcaption>

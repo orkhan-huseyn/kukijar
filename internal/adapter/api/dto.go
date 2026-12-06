@@ -83,7 +83,7 @@ func (s *Server) feedCards(items []feed.Item) []Card {
 	for _, it := range items {
 		c := Card{ID: it.Post.ID, Author: s.person(it.Author.Handle, it.Author.DisplayName, it.Author.Color, it.Author.AvatarPath),
 			Track: TrackRef{ID: it.Post.TrackID, Slug: it.TrackSlug, Title: it.TrackTitle}, CreatedAt: it.Post.CreatedAt,
-			HTML: it.FirstHTML, Folded: it.Post.Folded}
+			HTML: it.FirstHTML, Folded: it.Post.Folded, ShareURL: s.Cfg.AppURL + "/p/" + it.Post.Slug}
 		if !it.SavedAt.IsZero() {
 			c.SavedAt = &it.SavedAt
 		}
@@ -110,7 +110,6 @@ func (s *Server) decorate(r *http.Request, cards []Card) error {
 	for i := range cards {
 		cards[i].Reactions, cards[i].Saved = reactionsOf(sums[cards[i].ID]), saved[cards[i].ID]
 		cards[i].Own = me != nil && me.Handle == cards[i].Author.Handle
-		cards[i].ShareURL = s.Cfg.AppURL + "/p/" + cards[i].ID
 	}
 	return nil
 }

@@ -29,11 +29,13 @@ type Thread struct {
 
 type Link struct {
 	ID      string
+	Slug    string
 	Excerpt string
 }
 
-func (s *Service) Get(ctx context.Context, id string) (*Thread, error) {
-	row, err := s.q.GetPost(ctx, id)
+// Get finds a post by its ID or its slug.
+func (s *Service) Get(ctx context.Context, idOrSlug string) (*Thread, error) {
+	row, err := s.q.GetPost(ctx, idOrSlug)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, apperr.ErrNotFound
 	} else if err != nil {
@@ -41,7 +43,7 @@ func (s *Service) Get(ctx context.Context, id string) (*Thread, error) {
 	}
 	t := &Thread{Post: row.Post, Author: row.User, Track: row.Track, Number: int(row.Number), Total: int(row.Total), Others: int(row.Others)}
 	t.Topic.Slug, t.Topic.Name = row.TopicSlug, row.TopicName
-	if t.Chunks, err = s.q.ListChunks(ctx, id); err != nil {
+	if t.Chunks, err = s.q.ListChunks(ctx, row.Post.ID); err != nil {
 		return nil, err
 	}
 	if t.Prev, err = s.neighbor(ctx, row.Post, -1); err != nil {
@@ -59,7 +61,7 @@ func (s *Service) neighbor(ctx context.Context, p Post, dir int32) (*Link, error
 	if err != nil {
 		return nil, err
 	}
-	return &Link{ID: n.ID, Excerpt: markdown.Excerpt(n.BodyHtml, 80)}, nil
+	return &Link{ID: n.ID, Slug: n.Slug, Excerpt: markdown.Excerpt(n.BodyHtml, 80)}, nil
 }
 
 type Card struct {

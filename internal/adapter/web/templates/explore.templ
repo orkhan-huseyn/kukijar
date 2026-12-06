@@ -302,7 +302,7 @@ templ searchResults(p Page, q string, res discover.Results) {
 					if k.Position > 1 {
 						<span class="kuki-chunk">{ fmt.Sprintf("Match in chunk %d", k.Position) }</span>
 					}
-					<a class="card-link" href={ templ.SafeURL("/p/" + k.ID) } aria-label={ "Open " + k.DisplayName + "’s kuki in " + k.TrackTitle }></a>
+					<a class="card-link" href={ templ.SafeURL("/p/" + k.Slug) } aria-label={ "Open " + k.DisplayName + "’s kuki in " + k.TrackTitle }></a>
 				</article>
 			}
 		</section>

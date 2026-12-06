@@ -109,7 +109,7 @@ LIMIT sqlc.arg(lim);
 -- Kukis with a chunk containing q, newest first; the row carries the first matching chunk.
 -- Like the public feed: authors on probation stay off, and so do folded kukis.
 -- shortcut: substring scan over every chunk, no index; move to full-text search (tsvector + GIN) when it gets slow.
-SELECT p.id, p.created_at, u.handle, u.display_name, u.color, u.avatar_path,
+SELECT p.id, p.slug, p.created_at, u.handle, u.display_name, u.color, u.avatar_path,
        t.title AS track_title, t.slug AS track_slug, c.position, c.body_html
 FROM posts p
 JOIN users u ON u.id = p.author_id

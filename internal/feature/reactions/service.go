@@ -186,10 +186,10 @@ func (s *Service) SlopReasons(ctx context.Context, actor *auth.Actor, postID str
 
 // SlopGroup is one of the actor's kukis with every Slop reason on it.
 type SlopGroup struct {
-	PostID, PostHTML, Track string
-	Folded                  bool
-	PostedAt                time.Time
-	Reasons                 []Reason
+	PostID, PostSlug, PostHTML, Track string
+	Folded                            bool
+	PostedAt                          time.Time
+	Reasons                           []Reason
 }
 
 // MySlopReasons lists Slop reasons on all of the actor's kukis, newest kuki first.
@@ -207,7 +207,7 @@ func (s *Service) MySlopReasons(ctx context.Context, actor *auth.Actor) ([]SlopG
 			continue
 		}
 		if len(out) == 0 || out[len(out)-1].PostID != r.PostID {
-			out = append(out, SlopGroup{PostID: r.PostID, PostHTML: r.PostHtml, Track: r.TrackTitle, Folded: r.Folded, PostedAt: r.PostedAt})
+			out = append(out, SlopGroup{PostID: r.PostID, PostSlug: r.PostSlug, PostHTML: r.PostHtml, Track: r.TrackTitle, Folded: r.Folded, PostedAt: r.PostedAt})
 		}
 		g := &out[len(out)-1]
 		g.Reasons = append(g.Reasons, Reason{Text: *r.SlopReason, At: r.CreatedAt})

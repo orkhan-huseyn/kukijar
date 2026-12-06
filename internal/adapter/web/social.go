@@ -30,6 +30,7 @@ func (s *Server) decorate(r *http.Request, cards []templates.Card) error {
 	for i := range cards {
 		cards[i].Social = socials[i]
 		cards[i].Social.Next = r.URL.RequestURI()
+		cards[i].Social.ShareURL = s.cfg.AppURL + cards[i].URL
 		cards[i].Social.Own = me != nil && me.Handle == cards[i].AuthorHandle
 	}
 	return nil
@@ -47,7 +48,7 @@ func (s *Server) socials(r *http.Request, ids []string) ([]templates.Social, err
 	}
 	out := make([]templates.Social, len(ids))
 	for i, id := range ids {
-		out[i] = templates.Social{PostID: id, Reactions: sums[id], Saved: saved[id], Next: "/p/" + id, ShareURL: s.cfg.AppURL + "/p/" + id}
+		out[i] = templates.Social{PostID: id, Reactions: sums[id], Saved: saved[id]}
 	}
 	return out, nil
 }

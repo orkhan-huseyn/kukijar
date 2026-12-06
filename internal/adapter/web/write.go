@@ -47,9 +47,9 @@ func (s *Server) writeSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.PostFormValue("action") == "post" {
-		id, err := s.posts.Create(r.Context(), auth.ActorFrom(r.Context()), posts.CreateInput{TrackID: wp.TrackID, Chunks: wp.Chunks})
+		p, err := s.posts.Create(r.Context(), auth.ActorFrom(r.Context()), posts.CreateInput{TrackID: wp.TrackID, Chunks: wp.Chunks})
 		if err == nil {
-			http.Redirect(w, r, "/p/"+id, http.StatusSeeOther)
+			http.Redirect(w, r, "/p/"+p.Slug, http.StatusSeeOther)
 			return
 		}
 		if wp.Error = composerError(err); wp.Error == "" {
