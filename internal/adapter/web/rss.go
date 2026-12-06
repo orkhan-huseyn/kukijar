@@ -66,7 +66,7 @@ func (s *Server) trackRSS(w http.ResponseWriter, r *http.Request, handle, slug s
 		Description: desc,
 	}}
 	for _, p := range rows {
-		link := s.cfg.AppURL + "/p/" + p.ID
+		link := s.cfg.AppURL + "/p/" + p.Slug
 		f.Channel.Items = append(f.Channel.Items, rssItem{
 			Title:       markdown.Excerpt(p.BodyHtml, 80),
 			Link:        link,

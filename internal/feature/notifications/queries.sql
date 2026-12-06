@@ -32,13 +32,14 @@ DELETE FROM notifications WHERE updated_at < $1;
 
 -- name: List :many
 SELECT n.id, n.kind, n.actor_ids, n.has_more, n.post_id, n.data, n.updated_at,
-       COALESCE(c.body_html, '')::text AS post_html,
+       COALESCE(c.body_html, '')::text AS post_html, COALESCE(p.slug, '')::text AS post_slug,
        COALESCE(t.id, '')::text AS track_id, COALESCE(t.title, '')::text AS track_title,
        COALESCE(t.slug, '')::text AS track_slug, COALESCE(o.handle, '')::text AS track_handle,
        fp.dismissed_at AS prompt_dismissed_at,
        EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = n.recipient_id AND f.author_id = t.owner_id
                AND (f.track_id IS NULL OR f.track_id = t.id)) AS track_followed
 FROM notifications n
+LEFT JOIN posts p ON p.id = n.post_id
 LEFT JOIN chunks c ON c.post_id = n.post_id AND c.position = 1
 LEFT JOIN tracks t ON t.id = n.track_id
 LEFT JOIN users o ON o.id = t.owner_id

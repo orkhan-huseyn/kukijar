@@ -157,7 +157,7 @@ func (q *Queries) GetTopic(ctx context.Context, slug string) (Topic, error) {
 }
 
 const searchKukis = `-- name: SearchKukis :many
-SELECT p.id, p.created_at, u.handle, u.display_name, u.color, u.avatar_path,
+SELECT p.id, p.slug, p.created_at, u.handle, u.display_name, u.color, u.avatar_path,
        t.title AS track_title, t.slug AS track_slug, c.position, c.body_html
 FROM posts p
 JOIN users u ON u.id = p.author_id
@@ -177,6 +177,7 @@ type SearchKukisParams struct {
 
 type SearchKukisRow struct {
 	ID          string
+	Slug        string
 	CreatedAt   time.Time
 	Handle      string
 	DisplayName string
@@ -202,6 +203,7 @@ func (q *Queries) SearchKukis(ctx context.Context, arg SearchKukisParams) ([]Sea
 		var i SearchKukisRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Slug,
 			&i.CreatedAt,
 			&i.Handle,
 			&i.DisplayName,

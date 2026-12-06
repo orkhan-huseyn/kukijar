@@ -33,11 +33,11 @@ func TestFeed(t *testing.T) {
 	aGo, _ := ts.Create(ctx, a, tracks.CreateInput{Title: "Go"})
 	bMath, _ := ts.Create(ctx, b, tracks.CreateInput{Title: "Measure theory", Topics: []string{"Mathematics"}})
 	post := func(who *auth.Actor, track, text string) string {
-		id, err := ps.Create(ctx, who, posts.CreateInput{TrackID: track, Chunks: []string{text, "more"}})
+		p, err := ps.Create(ctx, who, posts.CreateInput{TrackID: track, Chunks: []string{text, "more"}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return id
+		return p.ID
 	}
 	inf := post(a, aInf.ID, "kv cache")
 	post(a, aGo.ID, "channels")

@@ -186,7 +186,7 @@ func (s *Server) trackCards(cards []posts.Card, t TrackRef) []Card {
 	out := []Card{}
 	for _, c := range cards {
 		out = append(out, Card{ID: c.Post.ID, Author: s.person(c.Author.Handle, c.Author.DisplayName, c.Author.Color, c.Author.AvatarPath),
-			Track: t, CreatedAt: c.Post.CreatedAt, HTML: c.FirstHTML, Folded: c.Post.Folded})
+			Track: t, CreatedAt: c.Post.CreatedAt, HTML: c.FirstHTML, Folded: c.Post.Folded, ShareURL: s.Cfg.AppURL + "/p/" + c.Post.Slug})
 	}
 	return out
 }

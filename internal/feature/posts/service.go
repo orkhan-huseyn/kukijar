@@ -89,23 +89,24 @@ type CreateInput struct {
 }
 
 // Create publishes a post. Empty chunks are dropped; the rest are rendered and stored with their source.
-func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput) (string, error) {
+func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput) (Post, error) {
 	left, limit, err := s.Allowance(ctx, actor)
 	if err != nil {
-		return "", err
+		return Post{}, err
 	}
 	if limit == 0 {
-		return "", apperr.ErrForbidden
+		return Post{}, apperr.ErrForbidden
 	}
 	if left == 0 {
-		return "", apperr.ErrRateLimited
+		return Post{}, apperr.ErrRateLimited
 	}
 	chunks, rendered, err := s.prepare(in.Chunks)
 	if err != nil {
-		return "", err
+		return Post{}, err
 	}
 
 	id := ulid.Make().String()
+	var p Post
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		tr, err := q.GetTrackOwner(ctx, in.TrackID)
@@ -114,7 +115,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput)
 		} else if err != nil {
 			return err
 		}
-		if _, err := q.CreatePost(ctx, CreatePostParams{ID: id, AuthorID: actor.UserID, TrackID: in.TrackID}); err != nil {
+		if p, err = q.CreatePost(ctx, CreatePostParams{ID: id, AuthorID: actor.UserID, TrackID: in.TrackID, FirstChunk: chunks[0]}); err != nil {
 			return err
 		}
 		for i, c := range chunks {
@@ -125,7 +126,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput)
 		_, err = s.users.MaybeEndProbation(ctx, tx, actor.UserID) // the slow route counts kukis
 		return err
 	})
-	return id, err
+	return p, err
 }
 
 // prepare drops empty chunks, checks the limits and renders the rest.

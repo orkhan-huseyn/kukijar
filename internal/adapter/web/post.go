@@ -19,11 +19,17 @@ func (s *Server) postPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if r.PathValue("id") != t.Post.Slug { // found by ULID (edit, react and save links use it): show the slug URL
+		u := *r.URL
+		u.Path = "/p/" + t.Post.Slug
+		http.Redirect(w, r, u.RequestURI(), http.StatusMovedPermanently)
+		return
+	}
 	excerpt := markdown.Excerpt(t.Chunks[0].BodyHtml, 70)
 	p := s.page(r, excerpt+" · "+t.Author.DisplayName+" · kukijar", "")
 	p.Content = true
 	p.Description = markdown.Excerpt(t.Chunks[0].BodyHtml, 200)
-	p.Canonical = s.cfg.AppURL + "/p/" + t.Post.ID
+	p.Canonical = s.cfg.AppURL + "/p/" + t.Post.Slug
 	p.OGType = "article"
 	p.RSS = s.cfg.AppURL + "/@" + t.Author.Handle + "/" + t.Track.Slug + "/rss.xml"
 	p.OGImage = s.cfg.AppURL + "/og/p/" + t.Post.ID + ".png?v=" + sharecard.Version(t.Post.UpdatedAt, t.Author.ProfileUpdatedAt)
@@ -41,7 +47,7 @@ func (s *Server) postPage(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("slop") == "1" { // no-JS fallback: Slop was picked without a reason
 		soc.SlopOpen, soc.Error = true, "Say in a few words why this is slop"
 	}
-	soc.Primary = true
+	soc.Primary, soc.Next, soc.ShareURL = true, "/p/"+t.Post.Slug, p.Canonical
 	var fold templates.PostFold
 	if me != nil && me.ID == t.Post.AuthorID {
 		// shortcut: newest 500 reactions only; page from the server if a kuki ever gets more
