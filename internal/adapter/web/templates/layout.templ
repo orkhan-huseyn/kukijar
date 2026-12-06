@@ -25,6 +25,7 @@ type Page struct {
 	OGType      string // "article" for posts, else website
 	RSS         string // absolute URL of the page's track feed, if any
 	Footer      bool   // show the site footer (house rules)
+	NoIndex     bool   // keep a public page out of search results; pages without a Canonical are kept out anyway
 }
 
 // ogTitle drops the "kukijar · " prefix or " · kukijar" suffix: sites show the name from og:site_name.
@@ -95,6 +96,9 @@ templ document(p Page) {
 			<title>{ p.Title }</title>
 			if p.Description != "" {
 				<meta name="description" content={ p.Description }/>
+			}
+			if p.NoIndex || p.Canonical == "" {
+				<meta name="robots" content="noindex"/>
 			}
 			if p.Canonical != "" {
 				<link rel="canonical" href={ p.Canonical }/>
