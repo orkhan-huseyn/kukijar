@@ -74,6 +74,7 @@ func (s *Server) renderInvite(w http.ResponseWriter, r *http.Request, status int
 	p := s.page(r, inv.Inviter.DisplayName+" invited you to post on kukijar", "")
 	p.Canonical = s.cfg.AppURL + "/invite/" + code
 	p.Description = inviteSummary(pg)
+	p.NoIndex = true // a personal link: previews yes, search results no
 	if inv.Inviter.AvatarPath != nil && *inv.Inviter.AvatarPath != "" {
 		p.OGThumb = templates.MediaPrefix + *inv.Inviter.AvatarPath
 	}

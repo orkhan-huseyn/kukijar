@@ -98,6 +98,8 @@ func NewRouter(d Deps) http.Handler {
 	s.settingsRoutes(mux)
 	s.notificationRoutes(mux)
 	mux.HandleFunc("GET /og/p/{file}", s.shareCard)
+	mux.HandleFunc("GET /robots.txt", s.robots)
+	mux.HandleFunc("GET /sitemap.xml", s.sitemap)
 	mux.HandleFunc("GET /rules", s.rules)
 	mux.HandleFunc("GET /privacy", s.privacy)
 	mux.HandleFunc("GET /explore", s.explore)
