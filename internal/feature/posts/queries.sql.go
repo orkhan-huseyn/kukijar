@@ -27,17 +27,23 @@ func (q *Queries) CountPostsSince(ctx context.Context, arg CountPostsSinceParams
 }
 
 const createPost = `-- name: CreatePost :one
-INSERT INTO posts (id, author_id, track_id) VALUES ($1, $2, $3) RETURNING id, author_id, track_id, created_at, updated_at, folded
+INSERT INTO posts (id, author_id, track_id, slug) VALUES ($1, $2, $3, post_slug($1, $4::text)) RETURNING id, author_id, track_id, created_at, updated_at, folded, slug
 `
 
 type CreatePostParams struct {
-	ID       string
-	AuthorID string
-	TrackID  string
+	ID         string
+	AuthorID   string
+	TrackID    string
+	FirstChunk string
 }
 
 func (q *Queries) CreatePost(ctx context.Context, arg CreatePostParams) (Post, error) {
-	row := q.db.QueryRow(ctx, createPost, arg.ID, arg.AuthorID, arg.TrackID)
+	row := q.db.QueryRow(ctx, createPost,
+		arg.ID,
+		arg.AuthorID,
+		arg.TrackID,
+		arg.FirstChunk,
+	)
 	var i Post
 	err := row.Scan(
 		&i.ID,
@@ -46,6 +52,7 @@ func (q *Queries) CreatePost(ctx context.Context, arg CreatePostParams) (Post, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Folded,
+		&i.Slug,
 	)
 	return i, err
 }
@@ -69,7 +76,7 @@ func (q *Queries) DeleteSlop(ctx context.Context, postID string) error {
 }
 
 const getPost = `-- name: GetPost :one
-SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, tracks.id, tracks.owner_id, tracks.slug, tracks.title, tracks.description, tracks.status, tracks.created_at,
+SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, posts.slug, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, tracks.id, tracks.owner_id, tracks.slug, tracks.title, tracks.description, tracks.status, tracks.created_at,
        (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id AND p2.created_at <= posts.created_at)::int AS number,
        (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id)::int AS total,
        coalesce(tp.slug, '')::text AS topic_slug, coalesce(tp.name, '')::text AS topic_name,
@@ -82,7 +89,7 @@ JOIN users ON users.id = posts.author_id
 JOIN tracks ON tracks.id = posts.track_id
 LEFT JOIN LATERAL (SELECT tp.id, tp.slug, tp.name FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
                    WHERE tt.track_id = tracks.id ORDER BY tp.name LIMIT 1) tp ON true
-WHERE posts.id = $1
+WHERE posts.id = $1 OR posts.slug = $1
 `
 
 type GetPostRow struct {
@@ -106,6 +113,7 @@ func (q *Queries) GetPost(ctx context.Context, id string) (GetPostRow, error) {
 		&i.Post.CreatedAt,
 		&i.Post.UpdatedAt,
 		&i.Post.Folded,
+		&i.Post.Slug,
 		&i.User.ID,
 		&i.User.Handle,
 		&i.User.DisplayName,
@@ -185,9 +193,11 @@ func (q *Queries) InsertChunk(ctx context.Context, arg InsertChunkParams) error 
 }
 
 const listChunks = `-- name: ListChunks :many
+
 SELECT post_id, position, body_md, body_html FROM chunks WHERE post_id = $1 ORDER BY position
 `
 
+// ULIDs are upper case, slugs lower case: never both
 func (q *Queries) ListChunks(ctx context.Context, postID string) ([]Chunk, error) {
 	rows, err := q.db.Query(ctx, listChunks, postID)
 	if err != nil {
@@ -214,7 +224,7 @@ func (q *Queries) ListChunks(ctx context.Context, postID string) ([]Chunk, error
 }
 
 const listTrackFeed = `-- name: ListTrackFeed :many
-SELECT p.id, p.created_at, p.updated_at, string_agg(c.body_html, E'\n' ORDER BY c.position)::text AS body_html
+SELECT p.id, p.slug, p.created_at, p.updated_at, string_agg(c.body_html, E'\n' ORDER BY c.position)::text AS body_html
 FROM posts p
 JOIN chunks c ON c.post_id = p.id
 WHERE p.track_id = $1
@@ -225,6 +235,7 @@ LIMIT 20
 
 type ListTrackFeedRow struct {
 	ID        string
+	Slug      string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	BodyHtml  string
@@ -242,6 +253,7 @@ func (q *Queries) ListTrackFeed(ctx context.Context, trackID string) ([]ListTrac
 		var i ListTrackFeedRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Slug,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.BodyHtml,
@@ -257,7 +269,7 @@ func (q *Queries) ListTrackFeed(ctx context.Context, trackID string) ([]ListTrac
 }
 
 const listTrackPosts = `-- name: ListTrackPosts :many
-SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, c.body_html
+SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, posts.slug, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, c.body_html
 FROM posts
 JOIN users ON users.id = posts.author_id
 JOIN chunks c ON c.post_id = posts.id AND c.position = 1
@@ -302,6 +314,7 @@ func (q *Queries) ListTrackPosts(ctx context.Context, arg ListTrackPostsParams) 
 			&i.Post.CreatedAt,
 			&i.Post.UpdatedAt,
 			&i.Post.Folded,
+			&i.Post.Slug,
 			&i.User.ID,
 			&i.User.Handle,
 			&i.User.DisplayName,
@@ -334,7 +347,7 @@ func (q *Queries) ListTrackPosts(ctx context.Context, arg ListTrackPostsParams) 
 }
 
 const neighbor = `-- name: Neighbor :one
-SELECT p.id, c.body_html
+SELECT p.id, p.slug, c.body_html
 FROM posts p JOIN chunks c ON c.post_id = p.id AND c.position = 1
 WHERE p.track_id = $1
   AND CASE WHEN $2::int < 0 THEN (p.created_at, p.id) < ($3::timestamptz, $4::text)
@@ -353,6 +366,7 @@ type NeighborParams struct {
 
 type NeighborRow struct {
 	ID       string
+	Slug     string
 	BodyHtml string
 }
 
@@ -365,7 +379,7 @@ func (q *Queries) Neighbor(ctx context.Context, arg NeighborParams) (NeighborRow
 		arg.ID,
 	)
 	var i NeighborRow
-	err := row.Scan(&i.ID, &i.BodyHtml)
+	err := row.Scan(&i.ID, &i.Slug, &i.BodyHtml)
 	return i, err
 }
 

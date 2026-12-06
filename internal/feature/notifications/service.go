@@ -130,6 +130,7 @@ type Item struct {
 	Actors   []Person // up to 2 to name; HasMore adds "and others"
 	HasMore  bool
 	PostID   string
+	PostSlug string
 	PostHTML string // first chunk, for the excerpt
 	Track    *Track
 	Reason   string // Slop
@@ -195,7 +196,7 @@ func (s *Service) List(ctx context.Context, actor *auth.Actor, cursor string) (*
 			}
 		}
 		if r.PostID != nil {
-			it.PostID = *r.PostID
+			it.PostID, it.PostSlug = *r.PostID, r.PostSlug
 		}
 		if r.TrackID != "" {
 			it.Track = &Track{ID: r.TrackID, Title: r.TrackTitle, Slug: r.TrackSlug, Handle: r.TrackHandle}

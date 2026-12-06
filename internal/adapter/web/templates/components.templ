@@ -8,6 +8,7 @@ import (
 // Card is a post as feeds and track pages show it: first chunk only.
 type Card struct {
 	ID           string
+	URL          string // /p/<slug>
 	AuthorName   string
 	AuthorHandle string
 	AuthorColor  string
@@ -49,7 +50,7 @@ templ PostCard(p Page, c Card) {
 
 templ postCard(p Page, c Card) {
 	<article class="post-card">
-		<a class="card-link" href={ templ.SafeURL("/p/" + c.ID) } aria-label={ "Open the full kuki by " + c.AuthorName }></a>
+		<a class="card-link" href={ templ.SafeURL(c.URL) } aria-label={ "Open the full kuki by " + c.AuthorName }></a>
 		<div class="post-card-body">
 			<div class="post-meta">
 				<span class={ "avatar", "avatar-sm", "c-" + c.AuthorColor } aria-hidden="true">

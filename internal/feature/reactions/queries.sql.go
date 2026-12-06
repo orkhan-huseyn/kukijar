@@ -11,7 +11,7 @@ import (
 )
 
 const authorSlopReasons = `-- name: AuthorSlopReasons :many
-SELECT p.id AS post_id, p.folded, p.created_at AS posted_at, t.title AS track_title,
+SELECT p.id AS post_id, p.slug AS post_slug, p.folded, p.created_at AS posted_at, t.title AS track_title,
        COALESCE(c.body_html, '')::text AS post_html, r.slop_reason, r.created_at
 FROM reactions r
 JOIN posts p ON p.id = r.post_id
@@ -23,6 +23,7 @@ ORDER BY p.created_at DESC, p.id, r.created_at
 
 type AuthorSlopReasonsRow struct {
 	PostID     string
+	PostSlug   string
 	Folded     bool
 	PostedAt   time.Time
 	TrackTitle string
@@ -43,6 +44,7 @@ func (q *Queries) AuthorSlopReasons(ctx context.Context, authorID string) ([]Aut
 		var i AuthorSlopReasonsRow
 		if err := rows.Scan(
 			&i.PostID,
+			&i.PostSlug,
 			&i.Folded,
 			&i.PostedAt,
 			&i.TrackTitle,

@@ -107,7 +107,7 @@ templ SlopReasons(p Page, pg SlopReasonsPage) {
 										<span class="sr-status open">Still open</span>
 									}
 								</div>
-								<a class="sr-post" href={ templ.SafeURL("/p/" + g.PostID) }>{ markdown.Excerpt(g.PostHTML, 70) }</a>
+								<a class="sr-post" href={ templ.SafeURL("/p/" + g.PostSlug) }>{ markdown.Excerpt(g.PostHTML, 70) }</a>
 								<span class="sr-count"><span aria-hidden="true">🗑️</span>{ fmt.Sprintf("%d %s marked this as slop", len(g.Reasons), plural(len(g.Reasons), "reader", "readers")) }</span>
 							</div>
 							<ul class="sr-reasons">

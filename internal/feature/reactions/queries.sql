@@ -42,7 +42,7 @@ SELECT kind, count(*)::int AS n FROM reactions WHERE post_id = $1 GROUP BY kind;
 
 -- name: AuthorSlopReasons :many
 -- Every Slop reason on one author's kukis, newest kuki first; never who sent it.
-SELECT p.id AS post_id, p.folded, p.created_at AS posted_at, t.title AS track_title,
+SELECT p.id AS post_id, p.slug AS post_slug, p.folded, p.created_at AS posted_at, t.title AS track_title,
        COALESCE(c.body_html, '')::text AS post_html, r.slop_reason, r.created_at
 FROM reactions r
 JOIN posts p ON p.id = r.post_id

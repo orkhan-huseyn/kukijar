@@ -51,11 +51,14 @@ func TestPosts(t *testing.T) {
 
 	var ids []string
 	for i := 1; i <= 3; i++ {
-		id, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Chunks: []string{fmt.Sprintf("Post **%d**", i), "", "second chunk"}})
+		p, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Chunks: []string{fmt.Sprintf("Post **%d**", i), "", "second chunk"}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		ids = append(ids, id)
+		if want := fmt.Sprintf("post-%d-%s", i, strings.ToLower(p.ID[20:])); p.Slug != want {
+			t.Fatalf("slug %q, want %q", p.Slug, want)
+		}
+		ids = append(ids, p.ID)
 	}
 	if _, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Chunks: []string{"4th"}}); !errors.Is(err, apperr.ErrRateLimited) {
 		t.Fatalf("4th post in a day: %v", err)
@@ -68,6 +71,10 @@ func TestPosts(t *testing.T) {
 		t.Fatalf("probation allowance %d of %d", left, limit)
 	}
 
+	bySlug, err := s.Get(ctx, "post-2-"+strings.ToLower(ids[1][20:]))
+	if err != nil || bySlug.Post.ID != ids[1] {
+		t.Fatalf("by slug: %v", err)
+	}
 	th, err := s.Get(ctx, ids[1])
 	if err != nil || th.Number != 2 || len(th.Chunks) != 2 || th.Chunks[0].BodyHtml != "<p>Post <strong>2</strong></p>\n" {
 		t.Fatalf("thread: %+v %v", th, err)
@@ -128,7 +135,8 @@ func TestUpdateAndImageCap(t *testing.T) {
 		t.Fatalf("5 images accepted: %v", err)
 	}
 	// 1,000 characters (996 + 4 spaces) plus image links is still within the limit.
-	id, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Chunks: []string{strings.Repeat("x", 996) + strings.Repeat(img, 4)}})
+	p, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Chunks: []string{strings.Repeat("x", 996) + strings.Repeat(img, 4)}})
+	id := p.ID
 	if err != nil {
 		t.Fatalf("4 images: %v", err)
 	}

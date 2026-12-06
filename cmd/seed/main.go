@@ -244,6 +244,9 @@ func seed(ctx context.Context, pool *pgxpool.Pool) error {
 				return err
 			}
 		}
+		if _, err := pool.Exec(ctx, `UPDATE posts SET slug = post_slug(id, $2) WHERE id = $1`, p.id, p.chunks[0]); err != nil {
+			return err
+		}
 	}
 
 	for _, rs := range reactionSeed {

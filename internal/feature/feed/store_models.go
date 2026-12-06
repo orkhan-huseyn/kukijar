@@ -15,6 +15,7 @@ type Post struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	Folded    bool
+	Slug      string
 }
 
 type User struct {

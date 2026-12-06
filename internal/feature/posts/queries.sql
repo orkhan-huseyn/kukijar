@@ -1,5 +1,5 @@
 -- name: CreatePost :one
-INSERT INTO posts (id, author_id, track_id) VALUES ($1, $2, $3) RETURNING *;
+INSERT INTO posts (id, author_id, track_id, slug) VALUES ($1, $2, $3, post_slug($1, sqlc.arg(first_chunk)::text)) RETURNING *;
 
 -- name: InsertChunk :exec
 INSERT INTO chunks (post_id, position, body_md, body_html) VALUES ($1, $2, $3, $4);
@@ -21,14 +21,14 @@ JOIN users ON users.id = posts.author_id
 JOIN tracks ON tracks.id = posts.track_id
 LEFT JOIN LATERAL (SELECT tp.id, tp.slug, tp.name FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
                    WHERE tt.track_id = tracks.id ORDER BY tp.name LIMIT 1) tp ON true
-WHERE posts.id = $1;
+WHERE posts.id = $1 OR posts.slug = $1; -- ULIDs are upper case, slugs lower case: never both
 
 -- name: ListChunks :many
 SELECT * FROM chunks WHERE post_id = $1 ORDER BY position;
 
 -- name: Neighbor :one
 -- The post right before (dir = -1) or after (dir = 1) this one in its track.
-SELECT p.id, c.body_html
+SELECT p.id, p.slug, c.body_html
 FROM posts p JOIN chunks c ON c.post_id = p.id AND c.position = 1
 WHERE p.track_id = sqlc.arg(track_id)
   AND CASE WHEN sqlc.arg(dir)::int < 0 THEN (p.created_at, p.id) < (sqlc.arg(created_at)::timestamptz, sqlc.arg(id)::text)
@@ -62,7 +62,7 @@ UPDATE posts SET updated_at = now() WHERE id = $1;
 
 -- name: ListTrackFeed :many
 -- A track's newest posts with every chunk's HTML joined, for RSS.
-SELECT p.id, p.created_at, p.updated_at, string_agg(c.body_html, E'\n' ORDER BY c.position)::text AS body_html
+SELECT p.id, p.slug, p.created_at, p.updated_at, string_agg(c.body_html, E'\n' ORDER BY c.position)::text AS body_html
 FROM posts p
 JOIN chunks c ON c.post_id = p.id
 WHERE p.track_id = $1
