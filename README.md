@@ -1,4 +1,11 @@
-# kukijar
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="static/img/logo-white.svg">
+    <img src="static/img/logo.svg" alt="kukijar logo: a jar with a bitten cookie cut out of it" width="96">
+  </picture>
+</p>
+
+<h1 align="center">kukijar</h1>
 
 Follow what people learn, not everything they post. People keep learning tracks and post short
 "kukis" to them; readers follow a person's tracks, react and save. A Go + templ + htmx app on
@@ -97,3 +104,14 @@ The `cron` workflow (checks the site and database, runs daily jobs) is manual-on
 `internal/adapter/web` only parses requests, calls a service and renders templ,
 `internal/adapter/api` does the same for the mobile app's JSON,
 `internal/platform/*` is shared plumbing (config, auth, db, markdown, storage, logging).
+
+## Logo
+
+The mark is a jar with a bitten cookie cut out of it, so the background shows through. All files are in `static/img/`.
+
+| File | Use |
+|---|---|
+| <img src="static/img/logo.svg" width="48" alt="Dark mark"> `logo.svg` | the mark on light backgrounds (`#16161A`) |
+| `logo-white.svg` | the mark on dark backgrounds |
+| <img src="static/img/favicon.svg" width="48" alt="App icon"> `favicon.svg` | favicon and app icon: a simpler mark for small sizes |
+| <img src="static/img/og-home.png" width="160" alt="Home share card"> `og-home.png` | 1200×630 share card for the home page |
