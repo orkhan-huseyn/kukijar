@@ -115,3 +115,8 @@ The mark is a jar with a bitten cookie cut out of it, so the background shows th
 | `logo-white.svg` | the mark on dark backgrounds |
 | <img src="static/img/favicon.svg" width="48" alt="App icon"> `favicon.svg` | favicon and app icon: a simpler mark for small sizes |
 | <img src="static/img/og-home.png" width="160" alt="Home share card"> `og-home.png` | 1200×630 share card for the home page |
+
+## License
+
+The code is licensed under the [GNU Affero General Public License v3.0](LICENSE). Contributions need
+the [Contributor License Agreement](CLA.md); see [CONTRIBUTING.md](CONTRIBUTING.md).
