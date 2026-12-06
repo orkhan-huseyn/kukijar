@@ -169,9 +169,10 @@ func (s *Server) homeOut(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	p := s.page(r, "kukijar · follow what people learn", "feed")
+	p := s.page(r, "kukijar · Learn and build in public", "feed")
 	p.Canonical = s.cfg.AppURL + "/"
-	p.Description = "Follow what people learn, not everything they post."
+	p.Description = "Short notes from people doing the work: what they learned, built and got wrong. Follow the tracks you care about, not everything they post."
+	p.OGImage = s.cfg.AppURL + "/static/img/og-home.png"
 	p.Content = true
 	s.render(w, r, http.StatusOK, templates.HomeOut(p, h))
 }

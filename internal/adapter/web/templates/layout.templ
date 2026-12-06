@@ -27,8 +27,10 @@ type Page struct {
 	Footer      bool   // show the site footer (house rules)
 }
 
-// ogTitle drops the " · kukijar" suffix: sites show the name from og:site_name.
-func ogTitle(p Page) string { return strings.TrimSuffix(p.Title, " · kukijar") }
+// ogTitle drops the "kukijar · " prefix or " · kukijar" suffix: sites show the name from og:site_name.
+func ogTitle(p Page) string {
+	return strings.TrimPrefix(strings.TrimSuffix(p.Title, " · kukijar"), "kukijar · ")
+}
 
 func ogType(p Page) string {
 	if p.OGType != "" {
