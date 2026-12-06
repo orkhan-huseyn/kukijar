@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/orkhan-huseyn/kukijar/internal/platform/config"
@@ -64,5 +65,24 @@ func TestServerErrorSkipsClosedClient(t *testing.T) {
 	(&Server{}).serverError(rec, httptest.NewRequest("GET", "/", nil).WithContext(ctx))
 	if rec.Code != 499 || rec.Body.Len() != 0 {
 		t.Fatalf("got %d with %d body bytes, want 499 and no page", rec.Code, rec.Body.Len())
+	}
+}
+
+func TestRobotsAndSitemap(t *testing.T) {
+	h := NewRouter(Deps{Cfg: config.Config{AppURL: "http://x"}})
+	for path, want := range map[string]string{
+		"/robots.txt":  "Sitemap: http://x/sitemap.xml",
+		"/sitemap.xml": "<loc>http://x/rules</loc>",
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("%s: %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/nope", nil))
+	if !strings.Contains(rec.Body.String(), `<meta name="robots" content="noindex">`) {
+		t.Error("a page without a canonical URL should be noindex")
 	}
 }

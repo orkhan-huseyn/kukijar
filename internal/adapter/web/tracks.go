@@ -98,6 +98,7 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, handle string, 
 	p.Content = pr.Tab == "saved"
 	p.Description = u.DisplayName + " is learning in public on kukijar."
 	p.Canonical = s.cfg.AppURL + "/@" + u.Handle
+	p.NoIndex = u.Probation || len(pr.Tracks) == 0 // as the sitemap: readers' and probation profiles stay out
 	s.render(w, r, http.StatusOK, templates.Profile(p, pr))
 }
 
@@ -144,6 +145,7 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, handle, slug 
 	p := s.page(r, t.Title+" · "+owner.DisplayName+" · kukijar", "")
 	p.Content, p.Description, p.Canonical = true, t.Description, s.cfg.AppURL+url
 	p.RSS = s.cfg.AppURL + url + "/rss.xml"
+	p.NoIndex = owner.Probation
 	s.render(w, r, http.StatusOK, templates.Track(p, tp))
 }
 
