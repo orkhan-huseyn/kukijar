@@ -120,3 +120,5 @@ The mark is a jar with a bitten cookie cut out of it, so the background shows th
 
 The code is licensed under the [GNU Affero General Public License v3.0](LICENSE). Contributions need
 the [Contributor License Agreement](CLA.md); see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+The kukijar name and logo are not covered by the code license; see [TRADEMARKS.md](TRADEMARKS.md).
