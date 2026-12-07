@@ -216,6 +216,39 @@ document.addEventListener("submit", async (e) => {
   undo.focus();
 });
 
+// Drafts tab: deleting leaves "Draft deleted · Undo" in the row's place. Without JS the page reloads with the same.
+document.addEventListener("submit", async (e) => {
+  const form = e.target.closest("form[data-trash-draft]");
+  if (!form) return;
+  e.preventDefault();
+  const row = form.closest(".draft-row");
+  const csrf = JSON.parse(document.body.getAttribute("hx-headers") || "{}")["X-CSRF-Token"];
+  const send = (url) => fetch(url, { method: "POST", headers: { "X-CSRF-Token": csrf, Accept: "application/json" } })
+    .then((res) => { if (!res.ok) throw new Error(res.status); });
+  const base = form.action.replace(/\/trash$/, "");
+  try { await send(base + "/trash"); } catch { return form.submit(); }
+  const gone = document.createElement("div");
+  gone.className = "draft-row";
+  const text = document.createElement("span");
+  text.className = "muted";
+  text.setAttribute("role", "status");
+  text.textContent = "Draft deleted";
+  const undo = document.createElement("button");
+  undo.type = "button";
+  undo.className = "link-btn";
+  undo.textContent = "Undo";
+  undo.addEventListener("click", async () => {
+    try { await send(base + "/restore"); } catch { text.textContent = "Couldn’t undo. Reload and try again."; return; }
+    gone.remove();
+    row.hidden = false;
+    row.querySelector("a").focus();
+  });
+  gone.append(text, undo);
+  row.hidden = true;
+  row.after(gone);
+  undo.focus();
+});
+
 // Welcome: Shuffle picks another color at random. Hidden without JS.
 document.querySelectorAll("[data-shuffle]").forEach((b) => (b.hidden = false));
 document.addEventListener("click", (e) => {

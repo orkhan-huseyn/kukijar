@@ -123,7 +123,7 @@ func (s *Server) savedPage(w http.ResponseWriter, r *http.Request) {
 	if !s.requireUser(w, r) {
 		return
 	}
-	s.profile(w, r, userFrom(r.Context()).Handle, true)
+	s.profile(w, r, userFrom(r.Context()).Handle, "saved")
 }
 
 // shareCard serves /og/p/{id}.png. Post pages link it with ?v=, which changes whenever the card would,

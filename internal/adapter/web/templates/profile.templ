@@ -2,6 +2,7 @@ package templates
 
 import (
 	"fmt"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/drafts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/follows"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
@@ -16,8 +17,10 @@ type ProfilePage struct {
 	Tracks    []tracks.ListTracksByOwnerRow
 	IsMe      bool
 	Follow    follows.State
-	Tab       string // own profile: "" (tracks) or "saved"
+	Tab       string // own profile: "" (tracks), "drafts" or "saved"
 	Saved     []Card
+	Drafts    []drafts.Item
+	Deleted   string // the draft just moved to the trash, for Undo without JS
 	Next      string // cursor for older saved posts
 	// own profile, posting members: today's posts left out of the daily limit
 	PostsLeft, PostsLimit int
@@ -61,12 +64,20 @@ templ Profile(p Page, pr ProfilePage) {
 			<nav class="profile-tabs" aria-label="Your profile">
 				<div class="profile-tabs-links" role="tablist">
 					<a role="tab" href={ templ.SafeURL("/@" + pr.User.Handle) } aria-selected={ boolString(pr.Tab == "") } aria-current={ ariaCurrent(pr.Tab == "") }>Tracks</a>
+					if pr.User.CanPost || len(pr.Drafts) > 0 {
+						<a role="tab" href="/drafts" aria-selected={ boolString(pr.Tab == "drafts") } aria-current={ ariaCurrent(pr.Tab == "drafts") }>
+							Drafts
+							<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+						</a>
+					}
 					<a role="tab" href="/saved" aria-selected={ boolString(pr.Tab == "saved") } aria-current={ ariaCurrent(pr.Tab == "saved") }>
 						Saved
 						<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
 					</a>
 				</div>
-				if pr.Tab == "saved" {
+				if pr.Tab == "drafts" {
+					<span class="muted">Only you can see your drafts</span>
+				} else if pr.Tab == "saved" {
 					<span class="muted">Only you can see what you save</span>
 				} else if pr.User.CanPost {
 					<a class="btn btn-sm" href="/tracks/new">
@@ -81,7 +92,9 @@ templ Profile(p Page, pr ProfilePage) {
 				<span class="muted">Follow a whole person or just the tracks you care about</span>
 			</div>
 		}
-		if pr.Tab == "saved" {
+		if pr.Tab == "drafts" {
+			@profileDrafts(p, pr)
+		} else if pr.Tab == "saved" {
 			<section class="stack-list saved-list" role="tabpanel" aria-label="Saved kukis">
 				if len(pr.Saved) == 0 {
 					<div class="empty">
@@ -264,4 +277,62 @@ func profileStats(pr ProfilePage) string {
 		since = pr.User.CreatedAt.Format("Jan 2006")
 	}
 	return fmt.Sprintf("%d %s · posting since %s", len(pr.Tracks), plural(len(pr.Tracks), "track", "tracks"), since)
+}
+
+templ profileDrafts(p Page, pr ProfilePage) {
+	<section class="drafts-list" role="tabpanel" aria-label="Drafts">
+		if pr.Deleted != "" {
+			<form class="draft-row" role="status" method="post" action={ templ.SafeURL("/drafts/" + pr.Deleted + "/restore") }>
+				<input type="hidden" name="csrf" value={ p.CSRF }/>
+				<span class="muted">Draft deleted</span>
+				<button class="link-btn" type="submit">Undo</button>
+			</form>
+		}
+		if len(pr.Drafts) == 0 && pr.Deleted == "" {
+			<p class="draft-row muted">No drafts.</p>
+		}
+		for _, d := range pr.Drafts {
+			<div class="draft-row">
+				<a href={ templ.SafeURL("/write?draft=" + d.ID) }>
+					<span class="draft-title">{ d.Title }</span>
+					<span class="muted">{ draftMeta(d) }</span>
+					if d.Error != "" {
+						<span class="form-error">{ "Not posted: " + d.Error }</span>
+					}
+				</a>
+				<form method="post" action={ templ.SafeURL("/drafts/" + d.ID + "/trash") } data-trash-draft>
+					<input type="hidden" name="csrf" value={ p.CSRF }/>
+					<button class="icon-btn" type="submit" aria-label={ "Delete draft: " + d.Title } title="Delete draft">
+						<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg>
+					</button>
+				</form>
+			</div>
+		}
+	</section>
+}
+
+// draftMeta reads like the design: "Track · saved 2 hours ago".
+func draftMeta(d drafts.Item) string {
+	m := d.Track
+	if m == "" {
+		m = "No track yet"
+	}
+	return m + " · saved " + draftAgo(d.UpdatedAt)
+}
+
+func draftAgo(t time.Time) string {
+	d := time.Since(t)
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return plural(int(d.Minutes()), "1 minute ago", fmt.Sprintf("%d minutes ago", int(d.Minutes())))
+	case d < 24*time.Hour:
+		return plural(int(d.Hours()), "1 hour ago", fmt.Sprintf("%d hours ago", int(d.Hours())))
+	case d < 48*time.Hour:
+		return "yesterday"
+	case t.Year() == time.Now().Year():
+		return t.Format("Jan 2")
+	}
+	return t.Format("Jan 2, 2006")
 }

@@ -1519,12 +1519,19 @@ a.topic-chip:hover { background: var(--border); color: var(--text); }
 }
 
 /* drafts list without JavaScript */
-.drafts-page { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
-.drafts-page h1 { margin: 0; }
-.drafts-list { list-style: none; margin: 0; padding: 0; align-self: stretch; }
-.drafts-list li { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--divider); }
-.drafts-list a { flex: 1; min-width: 0; min-height: 56px; padding: 8px 0; display: flex; flex-direction: column; text-decoration: none; }
-.drafts-undo { align-self: stretch; display: flex; align-items: center; justify-content: space-between; background: var(--divider); border-radius: 10px; padding: 0 4px 0 12px; }
-.drafts-undo .link-btn { min-height: 44px; padding: 0 10px; color: var(--text); font-weight: 600; }
-.drafts-list .icon-btn { width: 44px; height: 44px; border: 0; background: transparent; cursor: pointer; }
-.drafts-list .icon-btn:hover { background: var(--divider); }
+.drafts-list { max-width: 720px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+.draft-row { margin: 0; display: flex; align-items: center; gap: 8px; min-height: 66px; padding: 0 10px 0 20px; box-sizing: border-box; }
+.draft-row + .draft-row { border-top: 1px solid var(--divider); }
+.draft-row > a { flex: 1; min-width: 0; padding: 10px 0; display: flex; flex-direction: column; gap: 2px; color: var(--text); text-decoration: none; font-size: 13px; line-height: 1.5; }
+.draft-row > a > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.draft-title { font-size: 15px; font-weight: 600; line-height: 1.4; }
+.draft-row > span.muted { flex: 1; font-size: 14px; }
+.draft-row .link-btn { min-height: 40px; padding: 0 10px; color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.draft-row .icon-btn { width: 40px; height: 40px; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.draft-row .icon-btn:hover { background: var(--divider); }
+@media (max-width: 640px) {
+  .drafts-list { border-radius: 14px; }
+  .draft-row { gap: 4px; padding: 0 6px 0 16px; }
+  .draft-row .icon-btn, .draft-row .link-btn { min-height: 44px; height: 44px; }
+  .draft-row .icon-btn { width: 44px; }
+}
