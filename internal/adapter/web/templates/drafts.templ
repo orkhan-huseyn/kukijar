@@ -1,0 +1,58 @@
+package templates
+
+import (
+	"fmt"
+
+	"github.com/orkhan-huseyn/kukijar/internal/feature/drafts"
+)
+
+func draftMeta(d drafts.Item) string {
+	m := d.Track
+	if m == "" {
+		m = "No track yet"
+	}
+	if d.Chunks == 1 {
+		return m + " · 1 chunk"
+	}
+	return fmt.Sprintf("%s · %d chunks", m, d.Chunks)
+}
+
+// Drafts is the drafts list without JavaScript; the editor shows the same list in a menu.
+templ Drafts(p Page, list []drafts.Item, deleted string) {
+	@Layout(p) {
+		<section class="card drafts-page">
+			<h1>Drafts</h1>
+			if deleted != "" {
+				<form class="drafts-undo" role="status" method="post" action={ templ.SafeURL("/drafts/" + deleted + "/restore") }>
+					<input type="hidden" name="csrf" value={ p.CSRF }/>
+					<span>Draft deleted</span>
+					<button class="link-btn" type="submit">Undo</button>
+				</form>
+			}
+			if len(list) == 0 {
+				<p class="muted">No drafts.</p>
+			}
+			<ul class="drafts-list">
+				for _, d := range list {
+					<li>
+						<a href={ templ.SafeURL("/write?draft=" + d.ID) }>
+							<span>{ d.Title }</span>
+							<span class="muted small">{ draftMeta(d) }</span>
+							if d.Error != "" {
+								<span class="form-error small">{ "Not posted: " + d.Error }</span>
+							}
+						</a>
+						<form method="post" action={ templ.SafeURL("/drafts/" + d.ID + "/trash") }>
+							<input type="hidden" name="csrf" value={ p.CSRF }/>
+							<button class="icon-btn" type="submit" aria-label="Delete this draft">
+								<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg>
+							</button>
+						</form>
+					</li>
+				}
+			</ul>
+			<p class="muted small">Saved to your account, on every device.</p>
+			<a class="btn" href="/write">Post a kuki</a>
+		</section>
+	}
+}

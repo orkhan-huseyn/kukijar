@@ -103,6 +103,7 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, handle string, 
 }
 
 func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, handle, slug string) {
+	s.publishDue(r)
 	t, err := s.tracks.BySlug(r.Context(), handle, slug)
 	if err != nil {
 		s.fail(w, r, err)
