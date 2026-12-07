@@ -100,18 +100,17 @@ func (s *Server) draftList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.publishDue(r)
+	if !wantsJSON(r) { // the list lives on the profile's Drafts tab
+		s.profile(w, r, userFrom(r.Context()).Handle, "drafts")
+		return
+	}
 	list, err := s.drafts.List(r.Context(), auth.ActorFrom(r.Context()))
 	if err != nil {
 		s.draftFail(w, r, err)
 		return
 	}
-	if wantsJSON(r) {
-		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, http.StatusOK, map[string]any{"drafts": list})
-		return
-	}
-	p := s.page(r, "Drafts · kukijar", "")
-	s.render(w, r, http.StatusOK, templates.Drafts(p, list, r.URL.Query().Get("deleted")))
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"drafts": list})
 }
 
 func (s *Server) draftSave(w http.ResponseWriter, r *http.Request) {
