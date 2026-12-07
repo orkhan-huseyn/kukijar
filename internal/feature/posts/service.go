@@ -371,3 +371,36 @@ func (s *Service) Backfill(ctx context.Context) (int, error) {
 	}
 }
 
+
+// LastTrack is the track the user last posted to, or "".
+func (s *Service) LastTrack(ctx context.Context, userID string) string {
+	id, _ := s.q.LastTrack(ctx, userID)
+	return id
+}
+
+// TextHTML is a chunk's text rendered for the editor to start from; sanitized like any post.
+func (s *Service) TextHTML(md string) string {
+	h, _ := s.md.Render(md)
+	return h
+}
+
+// ImageURLs maps the owner's picture ids in c to where they're served, so the editor can show them.
+func (s *Service) ImageURLs(ctx context.Context, ownerID string, c Content) (map[string]string, error) {
+	var ids []string
+	for _, ch := range c.Chunks {
+		for _, a := range ch.Attachments {
+			if a.Type == "picture" && a.ImageID != "" {
+				ids = append(ids, a.ImageID)
+			}
+		}
+	}
+	out := map[string]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.ImagePaths(ctx, ImagePathsParams{OwnerID: ownerID, Ids: ids})
+	for _, r := range rows {
+		out[r.ID] = storage.PublicPrefix + r.StoragePath
+	}
+	return out, err
+}
