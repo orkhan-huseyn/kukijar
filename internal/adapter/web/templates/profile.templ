@@ -95,20 +95,21 @@ templ Profile(p Page, pr ProfilePage) {
 		if pr.Tab == "drafts" {
 			@profileDrafts(p, pr)
 		} else if pr.Tab == "saved" {
-			<section class="stack-list saved-list" role="tabpanel" aria-label="Saved kukis">
-				if len(pr.Saved) == 0 {
-					<div class="empty">
-						<strong>Nothing saved yet.</strong>
-						<p>Press Save on any kuki and it will wait for you here.</p>
-					</div>
-				}
-				for _, c := range pr.Saved {
-					@PostCard(p, c)
-				}
-				if pr.Next != "" {
-					<a class="btn older" href={ templ.SafeURL("/saved?cursor=" + pr.Next) }>Older</a>
-				}
-			</section>
+			if len(pr.Saved) == 0 {
+				<section class="empty" role="tabpanel" aria-label="Saved kukis">
+					<strong>Nothing saved yet.</strong>
+					<p>Press Save on any kuki and it will wait for you here.</p>
+				</section>
+			} else {
+				<section class="stack-list saved-list" role="tabpanel" aria-label="Saved kukis">
+					for _, c := range pr.Saved {
+						@PostCard(p, c)
+					}
+					if pr.Next != "" {
+						<a class="btn older" href={ templ.SafeURL("/saved?cursor=" + pr.Next) }>Older</a>
+					}
+				</section>
+			}
 		} else {
 			@profileTracks(p, pr)
 		}
@@ -262,7 +263,6 @@ func probationTip(p users.Probation) string {
 	return "On probation: your kukis reach only your followers. " + strings.Join([]string{people, posts, folded, week}, " · ") + "."
 }
 
-
 func boolString(b bool) string {
 	if b {
 		return "true"
@@ -280,35 +280,38 @@ func profileStats(pr ProfilePage) string {
 }
 
 templ profileDrafts(p Page, pr ProfilePage) {
-	<section class="drafts-list" role="tabpanel" aria-label="Drafts">
-		if pr.Deleted != "" {
-			<form class="draft-row" role="status" method="post" action={ templ.SafeURL("/drafts/" + pr.Deleted + "/restore") }>
-				<input type="hidden" name="csrf" value={ p.CSRF }/>
-				<span class="muted">Draft deleted</span>
-				<button class="link-btn" type="submit">Undo</button>
-			</form>
-		}
-		if len(pr.Drafts) == 0 && pr.Deleted == "" {
-			<p class="draft-row muted">No drafts.</p>
-		}
-		for _, d := range pr.Drafts {
-			<div class="draft-row">
-				<a href={ templ.SafeURL("/write?draft=" + d.ID) }>
-					<span class="draft-title">{ d.Title }</span>
-					<span class="muted">{ draftMeta(d) }</span>
-					if d.Error != "" {
-						<span class="form-error">{ "Not posted: " + d.Error }</span>
-					}
-				</a>
-				<form method="post" action={ templ.SafeURL("/drafts/" + d.ID + "/trash") } data-trash-draft>
+	if len(pr.Drafts) == 0 && pr.Deleted == "" {
+		<section class="empty" role="tabpanel" aria-label="Drafts">
+			<strong>No drafts.</strong>
+		</section>
+	} else {
+		<section class="drafts-list" role="tabpanel" aria-label="Drafts">
+			if pr.Deleted != "" {
+				<form class="draft-row" role="status" method="post" action={ templ.SafeURL("/drafts/" + pr.Deleted + "/restore") }>
 					<input type="hidden" name="csrf" value={ p.CSRF }/>
-					<button class="icon-btn" type="submit" aria-label={ "Delete draft: " + d.Title } title="Delete draft">
-						<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg>
-					</button>
+					<span class="muted">Draft deleted</span>
+					<button class="link-btn" type="submit">Undo</button>
 				</form>
-			</div>
-		}
-	</section>
+			}
+			for _, d := range pr.Drafts {
+				<div class="draft-row">
+					<a href={ templ.SafeURL("/write?draft=" + d.ID) }>
+						<span class="draft-title">{ d.Title }</span>
+						<span class="muted">{ draftMeta(d) }</span>
+						if d.Error != "" {
+							<span class="form-error">{ "Not posted: " + d.Error }</span>
+						}
+					</a>
+					<form method="post" action={ templ.SafeURL("/drafts/" + d.ID + "/trash") } data-trash-draft>
+						<input type="hidden" name="csrf" value={ p.CSRF }/>
+						<button class="icon-btn" type="submit" aria-label={ "Delete draft: " + d.Title } title="Delete draft">
+							<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg>
+						</button>
+					</form>
+				</div>
+			}
+		</section>
+	}
 }
 
 // draftMeta reads like the design: "Track · saved 2 hours ago".
