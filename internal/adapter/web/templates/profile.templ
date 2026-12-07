@@ -306,11 +306,14 @@ templ profileDrafts(p Page, pr ProfilePage) {
 							</button>
 						</form>
 					</div>
-					<span class="pcard-title">{ d.Title }</span>
-					if d.Error != "" {
-						<span class="form-error">{ "Not posted: " + d.Error }</span>
-					}
-					<span class="pcard-when">{ "Edited " + draftAgo(d.UpdatedAt) }</span>
+					<p class="pcard-body">{ d.Title }</p>
+					<div class="pcard-foot">
+						if d.Error != "" {
+							<span class="form-error">{ "Not posted: " + d.Error }</span>
+						} else {
+							<span class="pcard-when">{ "Edited " + draftAgo(d.UpdatedAt) }</span>
+						}
+					</div>
 					<a class="card-link" href={ templ.SafeURL("/write?draft=" + d.ID) } aria-label={ "Open draft: " + d.Title }></a>
 				</article>
 			}
@@ -318,7 +321,7 @@ templ profileDrafts(p Page, pr ProfilePage) {
 	}
 }
 
-// savedCard is a saved kuki on the Saved tab: track and bookmark, up to five lines of text, author and when it was saved.
+// savedCard is a saved kuki on the Saved tab: track and bookmark, up to three lines of text, author and when it was saved.
 templ savedCard(p Page, c Card) {
 	<article class="pcard">
 		<div class="pcard-top">
