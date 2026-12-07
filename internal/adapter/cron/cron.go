@@ -19,8 +19,14 @@ type Pruner interface {
 	Prune(ctx context.Context, olderThan time.Duration) (int64, error)
 }
 
+// Job is one more daily task; Run returns how many things it handled.
+type Job struct {
+	Name string
+	Run  func(context.Context) (int, error)
+}
+
 // Register adds the daily endpoint. users and notes may be nil when there is no database.
-func Register(mux *http.ServeMux, secret string, users Prober, notes Pruner) {
+func Register(mux *http.ServeMux, secret string, users Prober, notes Pruner, jobs ...Job) {
 	mux.HandleFunc("POST /internal/cron/daily", func(w http.ResponseWriter, r *http.Request) {
 		got := r.Header.Get("X-Cron-Secret")
 		if secret == "" || subtle.ConstantTimeCompare([]byte(got), []byte(secret)) != 1 {
@@ -45,6 +51,15 @@ func Register(mux *http.ServeMux, secret string, users Prober, notes Pruner) {
 				return
 			}
 			slog.Info("cron: notifications pruned", "deleted", n)
+		}
+		for _, j := range jobs {
+			n, err := j.Run(r.Context())
+			if err != nil {
+				slog.Error("cron: "+j.Name, "err", err, "done", n)
+				http.Error(w, j.Name+" failed", http.StatusInternalServerError)
+				return
+			}
+			slog.Info("cron: "+j.Name, "done", n)
 		}
 		slog.Info("cron daily ran")
 		w.WriteHeader(http.StatusNoContent)

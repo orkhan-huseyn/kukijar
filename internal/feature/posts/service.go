@@ -97,6 +97,7 @@ func dayStart(ctx context.Context, now time.Time) time.Time {
 // Allowance is how many posts the actor may still publish today, out of limit. Today starts at midnight in
 // the viewer's zone; since the client picks the zone, the last 24 hours are also capped at twice the limit,
 // the most an honest user can post across one midnight, so switching zones gains nothing more.
+// Drafts waiting to post count as posted.
 func (s *Service) Allowance(ctx context.Context, actor *auth.Actor) (left, limit int, err error) {
 	return s.allowance(ctx, s.q, actor)
 }
@@ -149,7 +150,7 @@ type CreateInput struct {
 	Content Content
 }
 
-// Create publishes a post at once.
+// Create publishes a post at once (the app API); the web editor posts through drafts and its 10-second wait.
 func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput) (Post, error) {
 	var p Post
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -186,7 +187,7 @@ func (s *Service) Publish(ctx context.Context, tx pgx.Tx, authorID, trackID stri
 	return p, err
 }
 
-// Validate is everything Publish checks, without writing.
+// Validate is everything Publish checks, without writing: posting a draft runs it before the wait starts.
 func (s *Service) Validate(ctx context.Context, tx pgx.Tx, authorID string, trackID *string, c Content) error {
 	q := s.q.WithTx(tx)
 	if trackID == nil {

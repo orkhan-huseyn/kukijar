@@ -69,7 +69,8 @@ func (q *Queries) ChunksWithoutContent(ctx context.Context) ([]ChunksWithoutCont
 }
 
 const countPostsSince = `-- name: CountPostsSince :one
-SELECT count(*) FROM posts WHERE author_id = $1 AND created_at > $2
+SELECT ((SELECT count(*) FROM posts WHERE posts.author_id = $1 AND posts.created_at > $2)
+      + (SELECT count(*) FROM drafts WHERE drafts.author_id = $1 AND status = 'posting'))::bigint
 `
 
 type CountPostsSinceParams struct {
@@ -77,11 +78,12 @@ type CountPostsSinceParams struct {
 	CreatedAt time.Time
 }
 
+// Published posts (deleted ones too) plus drafts waiting to post: Undo frees the place.
 func (q *Queries) CountPostsSince(ctx context.Context, arg CountPostsSinceParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countPostsSince, arg.AuthorID, arg.CreatedAt)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const createPost = `-- name: CreatePost :one
