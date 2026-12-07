@@ -7,6 +7,8 @@ var (
 	ErrNotFound    = errors.New("not found")
 	ErrForbidden   = errors.New("forbidden")
 	ErrRateLimited = errors.New("rate limited")
+	ErrConflict    = errors.New("conflict") // changed elsewhere since the caller read it
+	ErrGone        = errors.New("gone")     // deleted for good; never comes back
 )
 
 type ValidationError struct {

@@ -17,6 +17,7 @@ import (
 	"github.com/orkhan-huseyn/kukijar/internal/adapter/web"
 	"github.com/orkhan-huseyn/kukijar/internal/adapter/web/templates"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/drafts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/feed"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/follows"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/media"
@@ -83,12 +84,16 @@ func run() error {
 		deps.Discover = discover.NewService(pool)
 		deps.Sharecard = sharecard.NewService(pool, store)
 		deps.Notifications = notifications.NewService(pool)
-		// Old kukis get the editor's content.
+		deps.Drafts = drafts.NewService(pool, deps.Users, deps.Posts)
+		// Old kukis get the editor's content; kukis whose 10-second wait ended while the app slept get posted.
 		go func() {
 			if n, err := deps.Posts.Backfill(ctx); err != nil {
 				slog.Error("backfill chunk content", "err", err, "done", n)
 			} else if n > 0 {
 				slog.Info("chunk content backfilled", "chunks", n)
+			}
+			if _, err := deps.Drafts.PublishDue(ctx); err != nil {
+				slog.Error("publish due drafts", "err", err)
 			}
 		}()
 	}
