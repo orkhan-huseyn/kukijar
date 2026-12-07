@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/oklog/ulid/v2"
 	"golang.org/x/image/webp"
@@ -100,6 +101,40 @@ func (s *Service) Upload(ctx context.Context, actor *auth.Actor, r io.Reader) (*
 	err = s.q.InsertImage(ctx, InsertImageParams{ID: id, OwnerID: actor.UserID, StoragePath: path,
 		Width: int32(cfg.Width), Height: int32(cfg.Height)})
 	return &Image{ID: id, URL: url, Width: cfg.Width, Height: cfg.Height}, err
+}
+
+// Private says whether a stored file is a picture not yet in a kuki, and if so, whether viewerID may see it:
+// until it's posted only its author can. Files that aren't post pictures (avatars) are public.
+func (s *Service) Private(ctx context.Context, path, viewerID string) (private, allowed bool, err error) {
+	row, err := s.q.ImageByPath(ctx, path)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, true, nil
+	} else if err != nil {
+		return false, false, err
+	}
+	if row.PostID != nil {
+		return false, true, nil
+	}
+	return true, viewerID != "" && viewerID == row.OwnerID, nil
+}
+
+// PruneImages deletes pictures older than a week that no kuki or live draft uses, file first.
+func (s *Service) PruneImages(ctx context.Context) (int, error) {
+	rows, err := s.q.StaleImages(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, r := range rows {
+		if err := s.store.Delete(ctx, r.StoragePath); err != nil {
+			return n, err
+		}
+		if err := s.q.DeleteImage(ctx, r.ID); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
 }
 
 // clean re-encodes JPEG and PNG so no metadata survives. GIF has no EXIF; WebP is stored as is.

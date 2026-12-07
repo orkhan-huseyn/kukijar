@@ -90,6 +90,7 @@ func NewRouter(d Deps) http.Handler {
 		jobs = []cron.Job{
 			{Name: "publish due drafts", Run: d.Drafts.PublishDue},
 			{Name: "clean up drafts", Run: func(ctx context.Context) (int, error) { n, err := d.Drafts.Cleanup(ctx); return int(n), err }},
+			{Name: "prune unused pictures", Run: d.Media.PruneImages},
 		}
 	}
 	cron.Register(mux, d.Cfg.CronSecret, prober, pruner, jobs...)
