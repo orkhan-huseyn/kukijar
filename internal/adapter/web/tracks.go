@@ -34,14 +34,14 @@ func (s *Server) people(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(parts) == 1 {
-		s.profile(w, r, parts[0][1:], false)
+		s.profile(w, r, parts[0][1:], "")
 		return
 	}
 	s.trackPage(w, r, parts[0][1:], parts[1])
 }
 
-// profile renders /@handle; saved shows the viewer's own Saved tab (/saved).
-func (s *Server) profile(w http.ResponseWriter, r *http.Request, handle string, saved bool) {
+// profile renders /@handle; tab "saved" or "drafts" shows the viewer's own tab (/saved, /drafts).
+func (s *Server) profile(w http.ResponseWriter, r *http.Request, handle, tab string) {
 	u, err := s.users.ByHandle(r.Context(), handle)
 	if err != nil {
 		s.fail(w, r, err)
@@ -80,7 +80,15 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, handle string, 
 				}
 			}
 		}
-		if saved {
+		switch tab {
+		case "drafts":
+			pr.Tab = "drafts"
+			if pr.Drafts, err = s.drafts.List(r.Context(), auth.ActorFrom(r.Context())); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			pr.Deleted = r.URL.Query().Get("deleted")
+		case "saved":
 			active, pr.Tab = "saved", "saved"
 			items, next, err := s.feed.Saved(r.Context(), auth.ActorFrom(r.Context()), r.URL.Query().Get("cursor"))
 			if err != nil {
@@ -95,10 +103,13 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, handle string, 
 		}
 	}
 	p := s.page(r, u.DisplayName+" (@"+u.Handle+") · kukijar", active)
-	p.Content = pr.Tab == "saved"
+	p.Content = pr.Tab != ""
 	p.Description = u.DisplayName + " is learning in public on kukijar."
 	p.Canonical = s.cfg.AppURL + "/@" + u.Handle
 	p.NoIndex = u.Probation || len(pr.Tracks) == 0 // as the sitemap: readers' and probation profiles stay out
+	if pr.Tab == "drafts" {
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	s.render(w, r, http.StatusOK, templates.Profile(p, pr))
 }
 
