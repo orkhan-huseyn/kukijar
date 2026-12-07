@@ -4,7 +4,9 @@ package posts
 import (
 	"context"
 	"errors"
+	"encoding/json"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -17,6 +19,7 @@ import (
 	"github.com/orkhan-huseyn/kukijar/internal/platform/apperr"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/markdown"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/storage"
 )
 
 const (
@@ -25,16 +28,7 @@ const (
 	MaxImages     = 4
 	dailyLimit    = 3
 	probationCap  = 1
-	// maxSourceBytes bounds the stored source; it leaves room for 4 image links on top of 1,000 characters.
-	maxSourceBytes = 3000
 )
-
-var imageMarkdown = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`)
-
-// TextLength is a chunk's length as the limit counts it: image links are free.
-func TextLength(chunk string) int {
-	return utf8.RuneCountInString(imageMarkdown.ReplaceAllString(chunk, ""))
-}
 
 type Service struct {
 	pool  *pgxpool.Pool
@@ -47,9 +41,18 @@ func NewService(pool *pgxpool.Pool, u *users.Service, md *markdown.Renderer) *Se
 	return &Service{pool: pool, q: New(pool), users: u, md: md}
 }
 
+// shortcut: Preview and TextLength serve the old Markdown editor until the new one replaces it.
+
+var imageMarkdown = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`)
+
+// TextLength is a chunk's length as the old editor counts it: image links are free.
+func TextLength(chunk string) int {
+	return utf8.RuneCountInString(imageMarkdown.ReplaceAllString(chunk, ""))
+}
+
 // Preview renders chunks exactly as the post page will, without saving.
 func (s *Service) Preview(chunks []string) ([]string, error) {
-	out := make([]string, 0, len(chunks))
+	var out []string
 	for _, c := range chunks {
 		if strings.TrimSpace(c) == "" {
 			continue
@@ -95,6 +98,10 @@ func dayStart(ctx context.Context, now time.Time) time.Time {
 // the viewer's zone; since the client picks the zone, the last 24 hours are also capped at twice the limit,
 // the most an honest user can post across one midnight, so switching zones gains nothing more.
 func (s *Service) Allowance(ctx context.Context, actor *auth.Actor) (left, limit int, err error) {
+	return s.allowance(ctx, s.q, actor)
+}
+
+func (s *Service) allowance(ctx context.Context, q *Queries, actor *auth.Actor) (left, limit int, err error) {
 	if actor == nil {
 		return 0, 0, apperr.ErrForbidden
 	}
@@ -110,100 +117,182 @@ func (s *Service) Allowance(ctx context.Context, actor *auth.Actor) (left, limit
 		limit = probationCap
 	}
 	now := time.Now()
-	today, err := s.q.CountPostsSince(ctx, CountPostsSinceParams{AuthorID: u.ID, CreatedAt: dayStart(ctx, now)})
+	today, err := q.CountPostsSince(ctx, CountPostsSinceParams{AuthorID: u.ID, CreatedAt: dayStart(ctx, now)})
 	if err != nil {
 		return 0, 0, err
 	}
-	day, err := s.q.CountPostsSince(ctx, CountPostsSinceParams{AuthorID: u.ID, CreatedAt: now.Add(-24 * time.Hour)})
+	day, err := q.CountPostsSince(ctx, CountPostsSinceParams{AuthorID: u.ID, CreatedAt: now.Add(-24 * time.Hour)})
 	return max(min(limit-int(today), 2*limit-int(day)), 0), limit, err
+}
+
+// Reserve takes one of today's places inside the caller's transaction, after locking the author's row so two
+// tabs can't both take the last one. The caller then publishes or marks a draft as posting in the same tx.
+func (s *Service) Reserve(ctx context.Context, tx pgx.Tx, actor *auth.Actor) error {
+	q := s.q.WithTx(tx)
+	if err := q.LockUser(ctx, actor.UserID); err != nil {
+		return err
+	}
+	left, limit, err := s.allowance(ctx, q, actor)
+	switch {
+	case err != nil:
+		return err
+	case limit == 0:
+		return apperr.ErrForbidden
+	case left == 0:
+		return apperr.ErrRateLimited
+	}
+	return nil
 }
 
 type CreateInput struct {
 	TrackID string
-	Chunks  []string
+	Content Content
 }
 
-// Create publishes a post. Empty chunks are dropped; the rest are rendered and stored with their source.
+// Create publishes a post at once.
 func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput) (Post, error) {
-	left, limit, err := s.Allowance(ctx, actor)
-	if err != nil {
-		return Post{}, err
-	}
-	if limit == 0 {
-		return Post{}, apperr.ErrForbidden
-	}
-	if left == 0 {
-		return Post{}, apperr.ErrRateLimited
-	}
-	chunks, rendered, err := s.prepare(in.Chunks)
-	if err != nil {
-		return Post{}, err
-	}
-
-	id := ulid.Make().String()
 	var p Post
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := s.q.WithTx(tx)
-		tr, err := q.GetTrackOwner(ctx, in.TrackID)
-		if errors.Is(err, pgx.ErrNoRows) || (err == nil && tr != actor.UserID) {
-			return apperr.Invalid("track", "Pick one of your tracks")
-		} else if err != nil {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := s.Reserve(ctx, tx, actor); err != nil {
 			return err
 		}
-		if p, err = q.CreatePost(ctx, CreatePostParams{ID: id, AuthorID: actor.UserID, TrackID: in.TrackID, FirstChunk: chunks[0]}); err != nil {
-			return err
-		}
-		for i, c := range chunks {
-			if err := q.InsertChunk(ctx, InsertChunkParams{PostID: id, Position: int32(i + 1), BodyMd: c, BodyHtml: rendered[i]}); err != nil {
-				return err
-			}
-		}
-		_, err = s.users.MaybeEndProbation(ctx, tx, actor.UserID) // the slow route counts kukis
+		var err error
+		p, err = s.Publish(ctx, tx, actor.UserID, in.TrackID, in.Content)
 		return err
 	})
 	return p, err
 }
 
-// prepare drops empty chunks, checks the limits and renders the rest.
-func (s *Service) prepare(in []string) (chunks, rendered []string, err error) {
-	for _, c := range in {
-		if c = strings.TrimSpace(c); c != "" {
-			chunks = append(chunks, c)
-		}
+// Publish creates the post inside the caller's transaction; its created_at is this moment.
+// The caller has already checked posting access and the daily limit.
+func (s *Service) Publish(ctx context.Context, tx pgx.Tx, authorID, trackID string, c Content) (Post, error) {
+	q := s.q.WithTx(tx)
+	if err := s.checkTrack(ctx, q, authorID, trackID); err != nil {
+		return Post{}, err
 	}
-	switch {
-	case len(chunks) == 0:
-		return nil, nil, apperr.Invalid("chunks", "Write something first")
-	case len(chunks) > MaxChunks:
-		return nil, nil, apperr.Invalid("chunks", "A kuki can have up to 10 chunks")
+	chunks, images, err := s.prepare(ctx, q, authorID, c)
+	if err != nil {
+		return Post{}, err
 	}
-	for _, c := range chunks {
-		if TextLength(c) > MaxChunkRunes || len(c) > maxSourceBytes {
-			return nil, nil, apperr.Invalid("chunks", "Each chunk can be up to 1,000 characters")
-		}
+	id := ulid.Make().String()
+	p, err := q.CreatePost(ctx, CreatePostParams{ID: id, AuthorID: authorID, TrackID: trackID, FirstChunk: chunks[0].md})
+	if err != nil {
+		return Post{}, err
 	}
-	if rendered, err = s.Preview(chunks); err != nil {
+	if err := s.insertChunks(ctx, q, id, authorID, chunks, images); err != nil {
+		return Post{}, err
+	}
+	_, err = s.users.MaybeEndProbation(ctx, tx, authorID) // the slow route counts kukis
+	return p, err
+}
+
+// Validate is everything Publish checks, without writing.
+func (s *Service) Validate(ctx context.Context, tx pgx.Tx, authorID string, trackID *string, c Content) error {
+	q := s.q.WithTx(tx)
+	if trackID == nil {
+		return apperr.Invalid("track", "Pick a track for this kuki")
+	}
+	if err := s.checkTrack(ctx, q, authorID, *trackID); err != nil {
+		return err
+	}
+	_, _, err := s.prepare(ctx, q, authorID, c)
+	return err
+}
+
+func (s *Service) checkTrack(ctx context.Context, q *Queries, authorID, trackID string) error {
+	owner, err := q.GetTrackOwner(ctx, trackID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && owner != authorID) {
+		return apperr.Invalid("track", "Pick one of your tracks")
+	}
+	return err
+}
+
+type prepared struct {
+	md, html string
+	content  []byte
+}
+
+// prepare drops empty chunks, checks the limits, and turns each chunk into Markdown and sanitized HTML.
+// HTML is always made here from the content; the browser's is never trusted.
+func (s *Service) prepare(ctx context.Context, q *Queries, authorID string, c Content) ([]prepared, []string, error) {
+	if err := c.Check(); err != nil {
 		return nil, nil, err
 	}
+	var keep []ChunkContent
+	var ids []string
+	for _, ch := range c.Chunks {
+		if ch.Empty() {
+			continue
+		}
+		keep = append(keep, ch)
+		for _, a := range ch.Attachments {
+			if a.Type == "picture" && a.ImageID != "" {
+				ids = append(ids, a.ImageID)
+			}
+		}
+	}
+	if len(keep) == 0 {
+		return nil, nil, apperr.Invalid("chunks", "Write something first")
+	}
+	paths := map[string]string{}
+	if len(ids) > 0 {
+		rows, err := q.ImagePaths(ctx, ImagePathsParams{OwnerID: authorID, Ids: ids})
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, r := range rows {
+			paths[r.ID] = storage.PublicPrefix + r.StoragePath
+		}
+	}
+	out := make([]prepared, 0, len(keep))
 	images := 0
-	for _, h := range rendered {
+	for _, ch := range keep {
+		if s.Length(ch) > MaxChunkRunes {
+			return nil, nil, apperr.Invalid("chunks", "Each chunk can be up to 1,000 characters")
+		}
+		for _, a := range ch.Attachments {
+			if a.Type == "picture" && a.ImageID != "" && paths[a.ImageID] == "" {
+				return nil, nil, apperr.Invalid("chunks", "A picture didn’t finish uploading. Remove it or choose it again.")
+			}
+			if utf8.RuneCountInString(a.Alt) > MaxAlt {
+				return nil, nil, apperr.Invalid("chunks", "Picture descriptions can be up to 300 characters")
+			}
+		}
+		md := toMarkdown(ch, func(id string) string { return paths[id] })
+		h, err := s.md.Render(md)
+		if err != nil {
+			return nil, nil, err
+		}
 		images += strings.Count(h, "<img ")
+		js, err := json.Marshal(ch)
+		if err != nil {
+			return nil, nil, err
+		}
+		out = append(out, prepared{md: md, html: h, content: js})
 	}
 	if images > MaxImages {
-		return nil, nil, apperr.Invalid("chunks", "A kuki can have up to 4 images")
+		return nil, nil, apperr.Invalid("chunks", "A kuki can have up to 4 pictures")
 	}
-	return chunks, rendered, nil
+	return out, ids, nil
+}
+
+func (s *Service) insertChunks(ctx context.Context, q *Queries, postID, authorID string, chunks []prepared, images []string) error {
+	for i, c := range chunks {
+		if err := q.InsertChunk(ctx, InsertChunkParams{PostID: postID, Position: int32(i + 1), BodyMd: c.md, BodyHtml: c.html, Content: c.content}); err != nil {
+			return err
+		}
+	}
+	if len(images) == 0 {
+		return nil
+	}
+	return q.AttachImages(ctx, AttachImagesParams{PostID: &postID, OwnerID: authorID, Ids: images})
 }
 
 // Update replaces a post's chunks. Only its author may edit; edits don't count against the daily limit.
 // Editing a folded post reopens it (reopened is true) and clears its Slop: new reactions decide.
-func (s *Service) Update(ctx context.Context, actor *auth.Actor, id string, in []string) (reopened bool, err error) {
+func (s *Service) Update(ctx context.Context, actor *auth.Actor, id string, c Content) (reopened bool, err error) {
 	if actor == nil {
 		return false, apperr.ErrForbidden
-	}
-	chunks, rendered, err := s.prepare(in)
-	if err != nil {
-		return false, err
 	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
@@ -216,13 +305,15 @@ func (s *Service) Update(ctx context.Context, actor *auth.Actor, id string, in [
 		if author != actor.UserID {
 			return apperr.ErrForbidden
 		}
+		chunks, images, err := s.prepare(ctx, q, author, c)
+		if err != nil {
+			return err
+		}
 		if err := q.DeleteChunks(ctx, id); err != nil {
 			return err
 		}
-		for i, c := range chunks {
-			if err := q.InsertChunk(ctx, InsertChunkParams{PostID: id, Position: int32(i + 1), BodyMd: c, BodyHtml: rendered[i]}); err != nil {
-				return err
-			}
+		if err := s.insertChunks(ctx, q, id, author, chunks, images); err != nil {
+			return err
 		}
 		n, err := q.Reopen(ctx, id)
 		if err != nil {
@@ -237,3 +328,45 @@ func (s *Service) Update(ctx context.Context, actor *auth.Actor, id string, in [
 	})
 	return reopened, err
 }
+
+// ContentOf is a post's chunks in the editor's format, converting any chunk saved before chunks had content.
+func ContentOf(chunks []Chunk) Content {
+	c := Content{V: 1}
+	for i, ch := range chunks {
+		var cc ChunkContent
+		if json.Unmarshal(ch.Content, &cc) != nil {
+			cc = FromMarkdown(ch.BodyMd, "c"+strconv.Itoa(i+1))
+		}
+		if cc.Attachments == nil {
+			cc.Attachments = []Attachment{}
+		}
+		c.Chunks = append(c.Chunks, cc)
+	}
+	return c
+}
+
+// Backfill gives every old chunk its content and ties old pictures to their posts, so unposted pictures
+// can be private. It runs at start and is safe to repeat; rendered HTML is left exactly as it was.
+func (s *Service) Backfill(ctx context.Context) (int, error) {
+	done := 0
+	for {
+		rows, err := s.q.ChunksWithoutContent(ctx)
+		if err != nil || len(rows) == 0 {
+			if err == nil {
+				err = s.q.AttachPostedImages(ctx)
+			}
+			return done, err
+		}
+		for _, r := range rows {
+			js, err := json.Marshal(FromMarkdown(r.BodyMd, "c"+strconv.Itoa(int(r.Position))))
+			if err != nil {
+				return done, err
+			}
+			if err := s.q.SetChunkContent(ctx, SetChunkContentParams{PostID: r.PostID, Position: r.Position, Content: js}); err != nil {
+				return done, err
+			}
+			done++
+		}
+	}
+}
+

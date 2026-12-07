@@ -83,6 +83,14 @@ func run() error {
 		deps.Discover = discover.NewService(pool)
 		deps.Sharecard = sharecard.NewService(pool, store)
 		deps.Notifications = notifications.NewService(pool)
+		// Old kukis get the editor's content.
+		go func() {
+			if n, err := deps.Posts.Backfill(ctx); err != nil {
+				slog.Error("backfill chunk content", "err", err, "done", n)
+			} else if n > 0 {
+				slog.Info("chunk content backfilled", "chunks", n)
+			}
+		}()
 	}
 	if cfg.AppleBundleID != "" {
 		deps.Apple = auth.NewApple(cfg.AppleBundleID)
