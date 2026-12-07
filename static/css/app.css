@@ -357,16 +357,13 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .thread-author .muted { font-size: 13px; }
 .avatar-md { width: 44px; height: 44px; font-size: 15px; }
 .thread-body { padding: 8px 28px; }
-.thread-chunk { gap: 18px; padding: 20px 0; }
+.thread-chunk { display: flex; gap: 18px; padding: 20px 0; }
 .thread-chunk + .thread-chunk { border-top: 1px solid var(--divider); }
-.thread-chunk .prose { font-size: 17px; line-height: 1.65; }
-.chunk-num { flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--divider); color: var(--text-3);
-  font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
-/* phones: a thin rail instead of the number box, per the mobile design */
+.thread-chunk .prose { flex: 1; min-width: 0; font-size: 17px; line-height: 1.65; }
+.chunk-rail { flex: none; width: 3px; border-radius: 2px; background: #e2ddd3; }
 @media (max-width: 760px) {
   .thread-chunk { gap: 12px; padding: 16px 0; }
   .thread-chunk .prose { font-size: 16px; line-height: 1.6; }
-  .chunk-num { width: 3px; height: auto; border-radius: 2px; background: var(--border-strong); font-size: 0; }
 }
 .neighbors { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .neighbors a { flex: 1 1 240px; padding: 14px 16px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; text-decoration: none; color: var(--text); display: flex; flex-direction: column; gap: 4px; }

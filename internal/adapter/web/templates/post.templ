@@ -63,7 +63,7 @@ templ Post(p Page, t *posts.Thread, following bool, social Social, fold PostFold
 					<div class="thread-body">
 						for _, c := range t.Chunks {
 							<section class="thread-chunk" aria-label={ fmt.Sprintf("Part %d", c.Position) }>
-								<span class="chunk-num" aria-hidden="true">{ fmt.Sprint(c.Position) }</span>
+								<span class="chunk-rail" aria-hidden="true"></span>
 								<div class="prose">
 									@templ.Raw(c.BodyHtml)
 								</div>
