@@ -81,7 +81,7 @@ templ postCard(p Page, c Card) {
 					<input type="hidden" name="on" value="0"/>
 					<button class="tool-btn saved-btn" type="submit" aria-pressed="true" aria-label={ "Saved. Remove " + c.AuthorName + "’s kuki from saved" }>
 						@bookmark(true)
-						Saved
+						<span class="d-only">Saved</span>
 					</button>
 				</form>
 			</div>

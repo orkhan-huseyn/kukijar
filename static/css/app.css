@@ -704,7 +704,7 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .profile-tabs-links a[aria-current="page"] { color: var(--text); border-bottom-color: var(--ink); }
 .profile-tabs .btn-sm, .profile-tabs > .muted { margin-bottom: 8px; }
 .btn-sm { height: 36px; padding: 0 14px; font-size: 14px; }
-.saved-list { max-width: 720px; }
+.saved-list { width: 100%; max-width: 720px; margin: 0 auto; }
 .empty strong { color: var(--text); }
 .empty p { margin: 4px 0 0; font-size: 14px; }
 .strip-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -808,6 +808,9 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 @media (min-width: 761px) { .m-only { display: none !important; } }
 @media (max-width: 760px) {
   .d-only { display: none !important; }
+  /* phones: a filled bookmark alone, per the mobile Saved artboard */
+  .saved-foot { padding: 4px 4px 4px 16px; }
+  .saved-btn { width: 44px; height: 44px; padding: 0; justify-content: center; border-radius: 50%; background: transparent; color: var(--text); }
   body:has(.inv-page) .m-header { display: none; }
   .inv-page { gap: 14px; }
   .inv-page .post-main { gap: 14px; }
@@ -1427,7 +1430,7 @@ a.topic-chip:hover { background: var(--border); color: var(--text); }
 }
 
 /* drafts list without JavaScript */
-.drafts-list { max-width: 720px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+.drafts-list { box-sizing: border-box; width: 100%; max-width: 720px; margin: 0 auto; background: var(--card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
 .draft-row { margin: 0; display: flex; align-items: center; gap: 8px; min-height: 66px; padding: 0 10px 0 20px; box-sizing: border-box; }
 .draft-row + .draft-row { border-top: 1px solid var(--divider); }
 .draft-row > a { flex: 1; min-width: 0; padding: 10px 0; display: flex; flex-direction: column; gap: 2px; color: var(--text); text-decoration: none; font-size: 13px; line-height: 1.5; }
