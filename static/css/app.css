@@ -1481,3 +1481,39 @@ a.topic-chip:hover { background: var(--border); color: var(--text); }
   .sr-reasons q { font-size: 15px; }
   .sr-reasons span { font-size: 11px; }
 }
+
+/* motion: popups pop in from their button, sheets slide up, presses squish and fresh picks bounce.
+   Uses the scale/translate/rotate properties so it never fights a rule's own transform. */
+@media (prefers-reduced-motion: no-preference) {
+  :root { --spring: cubic-bezier(.34, 1.56, .64, 1); }
+  @keyframes pop-in { from { opacity: 0; scale: .94; translate: 0 4px; } }
+  @keyframes fade-in { from { opacity: 0; } }
+  @keyframes sheet-up { from { translate: 0 100%; } }
+  @keyframes screen-in { from { translate: 100% 0; } }
+  @keyframes toast-in { from { opacity: 0; translate: 0 12px; scale: .96; } }
+
+  .share[open] .share-menu { animation: pop-in .16s var(--spring); transform-origin: 100% 100%; }
+  .follow-picker[open] .picker, .status-menu[open] .status-options { animation: pop-in .16s var(--spring); transform-origin: 100% 0; }
+  .followers[open] .fl-dialog, .reactors[open] .rx-dialog { animation: pop-in .2s var(--spring); }
+  details[open] .sheet-backdrop { animation: fade-in .2s ease-out; }
+  .toast { animation: toast-in .24s var(--spring); }
+
+  /* a press squishes a little and springs back */
+  .btn, .btn-pill, .tool-btn, .react-btn, .tray-opt, .share > summary, .status-btn, .bell {
+    transition: background-color .15s, border-color .15s, box-shadow .15s, color .15s, scale .14s var(--spring); }
+  :is(.btn, .btn-pill, .tool-btn, .react-btn, .share > summary, .status-btn, .bell):active:not(:disabled) { scale: .95; }
+  .tray-opt:active span[aria-hidden] { scale: .8; }
+
+  /* htmx marks swapped-in content .htmx-added for a moment: the new reaction and a fresh save start
+     small and tilted, then spring into place */
+  .react-btn.picked > span, .tool-btn[aria-pressed="true"] svg {
+    display: inline-block; transition: scale .45s cubic-bezier(.34, 1.9, .5, 1), rotate .45s cubic-bezier(.34, 1.9, .5, 1); }
+  .htmx-added .react-btn.picked > span { scale: .2; rotate: -30deg; }
+  .htmx-added .tool-btn[aria-pressed="true"] svg { scale: .3; rotate: -20deg; }
+
+  @media (max-width: 760px) {
+    .follow-picker[open] .picker, .status-menu[open] .status-options, .notes-sheet[open] .notes-sheet-panel, .reactors[open] .rx-dialog {
+      animation: sheet-up .26s cubic-bezier(.2, .8, .3, 1); }
+    .followers[open] .fl-dialog { animation: screen-in .24s cubic-bezier(.2, .8, .3, 1); }
+  }
+}
