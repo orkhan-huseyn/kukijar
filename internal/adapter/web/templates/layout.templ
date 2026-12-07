@@ -48,6 +48,15 @@ var PostHogKey, PostHogHost string
 
 func asset(path string) string { return path + "?v=" + AssetVersion }
 
+// speculationRules has the browser prerender a same-site page while the pointer rests on its link
+// (or on touch start), so opening it is instant. Pages whose GET changes something are left out:
+// /notifications clears the unread dot, /auth starts a sign-in.
+const speculationRules = `<script type="speculationrules">{"prerender":[{"eagerness":"moderate","where":{"and":[
+{"href_matches":"/*"},
+{"not":{"href_matches":["/notifications","/login","/auth/*","/onboarding*","/invite/*","/static/*","/media/*","/og/*","/*.xml","/*.txt"]}},
+{"not":{"selector_matches":"[rel~=nofollow], [target=_blank], [download]"}}
+]}}]}</script>`
+
 // onProfile marks the top bar avatar on the viewer's own profile, either tab.
 func onProfile(p Page) string {
 	if p.Active == "me" || p.Active == "saved" {
@@ -140,6 +149,7 @@ templ document(p Page) {
 				<script src={ asset("/static/katex/auto-render.min.js") } defer></script>
 			}
 			<script src={ asset("/static/js/app.js") } defer></script>
+			@templ.Raw(speculationRules)
 			if PostHogKey != "" {
 				<meta name="posthog" content={ PostHogKey } data-host={ PostHogHost }/>
 				<script src={ asset("/static/js/analytics.js") } defer></script>
