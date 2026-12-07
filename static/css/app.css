@@ -1517,3 +1517,14 @@ a.topic-chip:hover { background: var(--border); color: var(--text); }
     .followers[open] .fl-dialog { animation: screen-in .24s cubic-bezier(.2, .8, .3, 1); }
   }
 }
+
+/* drafts list without JavaScript */
+.drafts-page { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.drafts-page h1 { margin: 0; }
+.drafts-list { list-style: none; margin: 0; padding: 0; align-self: stretch; }
+.drafts-list li { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--divider); }
+.drafts-list a { flex: 1; min-width: 0; min-height: 56px; padding: 8px 0; display: flex; flex-direction: column; text-decoration: none; }
+.drafts-undo { align-self: stretch; display: flex; align-items: center; justify-content: space-between; background: var(--divider); border-radius: 10px; padding: 0 4px 0 12px; }
+.drafts-undo .link-btn { min-height: 44px; padding: 0 10px; color: var(--text); font-weight: 600; }
+.drafts-list .icon-btn { width: 44px; height: 44px; border: 0; background: transparent; cursor: pointer; }
+.drafts-list .icon-btn:hover { background: var(--divider); }

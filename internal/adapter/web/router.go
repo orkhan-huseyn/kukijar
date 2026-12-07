@@ -100,6 +100,7 @@ func NewRouter(d Deps) http.Handler {
 	s.myInviteRoutes(mux)
 	s.trackRoutes(mux)
 	s.writeRoutes(mux)
+	s.draftRoutes(mux)
 	s.postRoutes(mux)
 	mux.HandleFunc("POST /uploads", s.upload)
 	s.followRoutes(mux)
@@ -175,6 +176,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 
 // homeOut is the signed-out home: everyone's newest kukis, optionally one topic.
 func (s *Server) homeOut(w http.ResponseWriter, r *http.Request) {
+	s.publishDue(r)
 	ctx := r.Context()
 	h := templates.HomePage{Active: r.URL.Query().Get("topic")}
 	var err error
