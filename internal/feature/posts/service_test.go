@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/orkhan-huseyn/kukijar/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
@@ -65,6 +66,16 @@ func TestPosts(t *testing.T) {
 	}
 	if left, limit, _ := s.Allowance(ctx, a); left != 0 || limit != 3 {
 		t.Fatalf("allowance %d of %d", left, limit)
+	}
+	// posts from before the viewer's midnight no longer count
+	shift := (time.Since(dayStart(ctx, time.Now())) + time.Minute).String()
+	pool.Exec(ctx, "UPDATE posts SET created_at = created_at - $1::interval WHERE author_id = $2", shift, a.UserID)
+	if left, _, _ := s.Allowance(ctx, a); left != 3 {
+		t.Fatalf("allowance after midnight %d", left)
+	}
+	pool.Exec(ctx, "UPDATE posts SET created_at = created_at + $1::interval WHERE author_id = $2", shift, a.UserID)
+	if got := dayStart(WithZone(ctx, ZoneOf("Asia/Baku")), time.Date(2026, 1, 1, 21, 0, 0, 0, time.UTC)); !got.Equal(time.Date(2026, 1, 2, 0, 0, 0, 0, ZoneOf("Asia/Baku"))) {
+		t.Fatalf("Baku day starts %v", got)
 	}
 	pool.Exec(ctx, "UPDATE users SET probation = true WHERE id = $1", b.UserID)
 	if left, limit, _ := s.Allowance(ctx, b); left != 1 || limit != 1 {
