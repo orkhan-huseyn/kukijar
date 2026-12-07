@@ -1425,7 +1425,7 @@ a.topic-chip:hover { background: var(--border); color: var(--text); }
 
 /* own profile: Drafts and Saved cards, in the Tracks grid */
 .profile-cards .older { margin-top: 16px; }
-.pcard { position: relative; min-width: 0; min-height: 136px; box-sizing: border-box; margin: 0; padding: 10px 18px 16px; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card); display: flex; flex-direction: column; gap: 4px; }
+.pcard { position: relative; min-width: 0; height: 180px; box-sizing: border-box; margin: 0; padding: 10px 18px 16px; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card); display: flex; flex-direction: column; gap: 4px; }
 .pcard:hover { border-color: var(--border-strong); box-shadow: 0 4px 16px rgba(26,26,26,.07); }
 .pcard:has(form:hover, .pcard-foot a:hover) { border-color: var(--border); box-shadow: none; }
 .pcard-top { display: flex; align-items: center; gap: 8px; }
@@ -1434,15 +1434,15 @@ a.topic-chip:hover { background: var(--border); color: var(--text); }
 .pcard .icon-btn { margin-right: -10px; width: 36px; height: 36px; flex: none; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .pcard .icon-btn[aria-pressed="true"] { color: var(--text); }
 .pcard .icon-btn:hover { background: var(--divider); }
-.pcard-title { flex: 1; font-size: 17px; font-weight: 600; line-height: 1.35; }
-.pcard-body { flex: 1; margin: 0; font-size: 15px; line-height: 1.55; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden; }
+/* every card is the same height: three lines of text, then a 26px row */
+.pcard-body { flex: 1; margin: 0; align-self: stretch; font-size: 15px; line-height: 23px; max-height: 69px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .pcard-when { font-size: 13px; color: var(--text-3); }
-.draft-card .pcard-when { margin-top: 8px; }
-.pcard-foot { margin-top: 12px; display: flex; align-items: center; gap: 8px; }
+.pcard-foot { height: 26px; margin-top: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pcard-foot .form-error { margin: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pcard-foot .avatar { width: 26px; height: 26px; flex: none; font-size: 10px; }
 .pcard-foot a { font-size: 14px; font-weight: 600; text-decoration: none; }
-.pcard-foot .pcard-when { margin-left: auto; }
-.pcard-gone, .profile-cards .removed-row { min-height: 136px; padding: 12px 18px; border: 1px dashed var(--border-strong); border-radius: var(--r-card); background: var(--card); flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 14px; color: var(--text-muted); }
+.pcard-foot a + .pcard-when { margin-left: auto; }
+.pcard-gone, .profile-cards .removed-row { height: 180px; box-sizing: border-box; padding: 12px 18px; border: 1px dashed var(--border-strong); border-radius: var(--r-card); background: var(--card); flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 14px; color: var(--text-muted); }
 .pcard-gone .link-btn, .profile-cards .removed-row .link-btn { margin: 0; min-height: 36px; padding: 0 10px; color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .pcard-gone:hover { border-color: var(--border-strong); box-shadow: none; }
 @media (max-width: 640px) {
