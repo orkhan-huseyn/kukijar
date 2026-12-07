@@ -101,10 +101,12 @@ templ Profile(p Page, pr ProfilePage) {
 					<p>Press Save on any kuki and it will wait for you here.</p>
 				</section>
 			} else {
-				<section class="stack-list saved-list" role="tabpanel" aria-label="Saved kukis">
-					for _, c := range pr.Saved {
-						@PostCard(p, c)
-					}
+				<section class="profile-cards" role="tabpanel" aria-label="Saved kukis">
+					<div class="track-grid">
+						for _, c := range pr.Saved {
+							@savedCard(p, c)
+						}
+					</div>
 					if pr.Next != "" {
 						<a class="btn older" href={ templ.SafeURL("/saved?cursor=" + pr.Next) }>Older</a>
 					}
@@ -285,42 +287,68 @@ templ profileDrafts(p Page, pr ProfilePage) {
 			<strong>No drafts.</strong>
 		</section>
 	} else {
-		<section class="drafts-list" role="tabpanel" aria-label="Drafts">
+		<section class="profile-cards track-grid" role="tabpanel" aria-label="Drafts">
 			if pr.Deleted != "" {
-				<form class="draft-row" role="status" method="post" action={ templ.SafeURL("/drafts/" + pr.Deleted + "/restore") }>
+				<form class="pcard pcard-gone" role="status" method="post" action={ templ.SafeURL("/drafts/" + pr.Deleted + "/restore") }>
 					<input type="hidden" name="csrf" value={ p.CSRF }/>
-					<span class="muted">Draft deleted</span>
+					<span>Draft deleted</span>
 					<button class="link-btn" type="submit">Undo</button>
 				</form>
 			}
 			for _, d := range pr.Drafts {
-				<div class="draft-row">
-					<a href={ templ.SafeURL("/write?draft=" + d.ID) }>
-						<span class="draft-title">{ d.Title }</span>
-						<span class="muted">{ draftMeta(d) }</span>
-						if d.Error != "" {
-							<span class="form-error">{ "Not posted: " + d.Error }</span>
-						}
-					</a>
-					<form method="post" action={ templ.SafeURL("/drafts/" + d.ID + "/trash") } data-trash-draft>
-						<input type="hidden" name="csrf" value={ p.CSRF }/>
-						<button class="icon-btn" type="submit" aria-label={ "Delete draft: " + d.Title } title="Delete draft">
-							<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg>
-						</button>
-					</form>
-				</div>
+				<article class="pcard draft-card">
+					<div class="pcard-top">
+						<span class="pcard-track">{ draftTrack(d) }</span>
+						<form method="post" action={ templ.SafeURL("/drafts/" + d.ID + "/trash") } data-trash-draft>
+							<input type="hidden" name="csrf" value={ p.CSRF }/>
+							<button class="icon-btn" type="submit" aria-label={ "Delete draft: " + d.Title } title="Delete draft">
+								<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg>
+							</button>
+						</form>
+					</div>
+					<span class="pcard-title">{ d.Title }</span>
+					if d.Error != "" {
+						<span class="form-error">{ "Not posted: " + d.Error }</span>
+					}
+					<span class="pcard-when">{ "Edited " + draftAgo(d.UpdatedAt) }</span>
+					<a class="card-link" href={ templ.SafeURL("/write?draft=" + d.ID) } aria-label={ "Open draft: " + d.Title }></a>
+				</article>
 			}
 		</section>
 	}
 }
 
-// draftMeta reads like the design: "Track · saved 2 hours ago".
-func draftMeta(d drafts.Item) string {
-	m := d.Track
-	if m == "" {
-		m = "No track yet"
+// savedCard is a saved kuki on the Saved tab: track and bookmark, up to five lines of text, author and when it was saved.
+templ savedCard(p Page, c Card) {
+	<article class="pcard">
+		<div class="pcard-top">
+			<span class="pcard-track">{ c.TrackTitle }</span>
+			<form method="post" action={ templ.SafeURL("/p/" + c.ID + "/save") } data-unsave>
+				<input type="hidden" name="csrf" value={ p.CSRF }/>
+				<input type="hidden" name="next" value="/saved"/>
+				<input type="hidden" name="on" value="0"/>
+				<button class="icon-btn" type="submit" aria-pressed="true" aria-label={ "Saved. Remove " + c.AuthorName + "’s kuki from saved" } title="Remove from saved">
+					@bookmark(true)
+				</button>
+			</form>
+		</div>
+		<p class="pcard-body">{ markdown.Excerpt(c.HTML, 500) }</p>
+		<div class="pcard-foot">
+			<span class={ "avatar", "c-" + c.AuthorColor } aria-hidden="true">
+				@face(c.AuthorName, c.AuthorPhoto)
+			</span>
+			<a href={ templ.SafeURL("/@" + c.AuthorHandle) }>{ c.AuthorName }</a>
+			<span class="pcard-when">{ "Saved " + savedAgo(c.SavedAt) }</span>
+		</div>
+		<a class="card-link" href={ templ.SafeURL(c.URL) } aria-label={ "Open " + c.AuthorName + "’s kuki in " + c.TrackTitle }></a>
+	</article>
+}
+
+func draftTrack(d drafts.Item) string {
+	if d.Track == "" {
+		return "No track yet"
 	}
-	return m + " · saved " + draftAgo(d.UpdatedAt)
+	return d.Track
 }
 
 func draftAgo(t time.Time) string {

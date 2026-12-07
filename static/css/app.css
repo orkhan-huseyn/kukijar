@@ -704,7 +704,6 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .profile-tabs-links a[aria-current="page"] { color: var(--text); border-bottom-color: var(--ink); }
 .profile-tabs .btn-sm, .profile-tabs > .muted { margin-bottom: 8px; }
 .btn-sm { height: 36px; padding: 0 14px; font-size: 14px; }
-.saved-list { width: 100%; max-width: 720px; margin: 0 auto; }
 .empty strong { color: var(--text); }
 .empty p { margin: 4px 0 0; font-size: 14px; }
 .strip-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -742,9 +741,6 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .swatches { align-items: center; }
 .color-name { margin-left: 4px; font-size: 14px; color: var(--text-2); }
 @media (max-width: 760px) { .settings-preview-field { display: none; } }
-.saved-foot { display: flex; align-items: center; gap: 12px; padding: 10px 20px 14px; border-top: 1px solid var(--divider); }
-.saved-foot form { margin-left: auto; }
-.saved-btn { background: var(--divider); }
 .removed-row { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border: 1px dashed var(--border-strong); border-radius: var(--r-card); background: var(--card); font-size: 14px; color: var(--text-3); }
 .removed-row .link-btn { margin-left: auto; color: var(--text); font-weight: 600; }
 .explore-tabs { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -809,8 +805,6 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 @media (max-width: 760px) {
   .d-only { display: none !important; }
   /* phones: a filled bookmark alone, per the mobile Saved artboard */
-  .saved-foot { padding: 4px 4px 4px 16px; }
-  .saved-btn { width: 44px; height: 44px; padding: 0; justify-content: center; border-radius: 50%; background: transparent; color: var(--text); }
   body:has(.inv-page) .m-header { display: none; }
   .inv-page { gap: 14px; }
   .inv-page .post-main { gap: 14px; }
@@ -1429,22 +1423,30 @@ a.topic-chip:hover { background: var(--border); color: var(--text); }
   }
 }
 
-/* drafts list without JavaScript */
-.drafts-list { box-sizing: border-box; width: 100%; max-width: 720px; margin: 0 auto; background: var(--card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
-.draft-row { margin: 0; display: flex; align-items: center; gap: 8px; min-height: 66px; padding: 0 10px 0 20px; box-sizing: border-box; }
-.draft-row + .draft-row { border-top: 1px solid var(--divider); }
-.draft-row > a { flex: 1; min-width: 0; padding: 10px 0; display: flex; flex-direction: column; gap: 2px; color: var(--text); text-decoration: none; font-size: 13px; line-height: 1.5; }
-.draft-row > a > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.draft-title { font-size: 15px; font-weight: 600; line-height: 1.4; }
-.draft-row > span.muted { flex: 1; font-size: 14px; }
-.draft-row .link-btn { min-height: 40px; padding: 0 10px; color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
-.draft-row .icon-btn { width: 40px; height: 40px; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); display: flex; align-items: center; justify-content: center; cursor: pointer; }
-.draft-row .icon-btn:hover { background: var(--divider); }
+/* own profile: Drafts and Saved cards, in the Tracks grid */
+.profile-cards .older { margin-top: 16px; }
+.pcard { position: relative; min-width: 0; min-height: 136px; box-sizing: border-box; margin: 0; padding: 10px 18px 16px; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card); display: flex; flex-direction: column; gap: 4px; }
+.pcard:hover { border-color: var(--border-strong); box-shadow: 0 4px 16px rgba(26,26,26,.07); }
+.pcard:has(form:hover, .pcard-foot a:hover) { border-color: var(--border); box-shadow: none; }
+.pcard-top { display: flex; align-items: center; gap: 8px; }
+.pcard-track { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcard form, .pcard-foot a { position: relative; z-index: 1; }
+.pcard .icon-btn { margin-right: -10px; width: 36px; height: 36px; flex: none; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.pcard .icon-btn[aria-pressed="true"] { color: var(--text); }
+.pcard .icon-btn:hover { background: var(--divider); }
+.pcard-title { flex: 1; font-size: 17px; font-weight: 600; line-height: 1.35; }
+.pcard-body { flex: 1; margin: 0; font-size: 15px; line-height: 1.55; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden; }
+.pcard-when { font-size: 13px; color: var(--text-3); }
+.draft-card .pcard-when { margin-top: 8px; }
+.pcard-foot { margin-top: 12px; display: flex; align-items: center; gap: 8px; }
+.pcard-foot .avatar { width: 26px; height: 26px; flex: none; font-size: 10px; }
+.pcard-foot a { font-size: 14px; font-weight: 600; text-decoration: none; }
+.pcard-foot .pcard-when { margin-left: auto; }
+.pcard-gone, .profile-cards .removed-row { min-height: 136px; padding: 12px 18px; border: 1px dashed var(--border-strong); border-radius: var(--r-card); background: var(--card); flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 14px; color: var(--text-muted); }
+.pcard-gone .link-btn, .profile-cards .removed-row .link-btn { margin: 0; min-height: 36px; padding: 0 10px; color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.pcard-gone:hover { border-color: var(--border-strong); box-shadow: none; }
 @media (max-width: 640px) {
-  .drafts-list { border-radius: 14px; }
-  .draft-row { gap: 4px; padding: 0 6px 0 16px; }
-  .draft-row .icon-btn, .draft-row .link-btn { min-height: 44px; height: 44px; }
-  .draft-row .icon-btn { width: 44px; }
+  .pcard .icon-btn { width: 44px; height: 44px; }
 }
 
 /* "Post a kuki" editor: the form works as plain fields; .js (editor.js) switches to formatted text and attachments. */
