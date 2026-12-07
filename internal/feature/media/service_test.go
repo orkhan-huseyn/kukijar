@@ -158,3 +158,41 @@ func TestAvatar(t *testing.T) {
 		t.Errorf("11th photo today accepted: %v", err)
 	}
 }
+
+func TestPrivateAndPrune(t *testing.T) {
+	pool := dbtest.Pool(t)
+	ctx := context.Background()
+	us := users.NewService(pool)
+	store := fakeStore{}
+	s := NewService(pool, store, us)
+	a := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
+	us.Onboard(ctx, a, users.OnboardInput{Handle: "aaa", DisplayName: "A"})
+	pool.Exec(ctx, "UPDATE users SET can_post = true")
+
+	img, err := s.Upload(ctx, a, bytes.NewReader(pngBytes(2, 2)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := strings.TrimPrefix(img.URL, "https://cdn/")
+	if private, ok, _ := s.Private(ctx, path, a.UserID); !private || !ok {
+		t.Fatalf("author can't see their unposted picture")
+	}
+	if _, ok, _ := s.Private(ctx, path, "00000000-0000-0000-0000-000000000002"); ok {
+		t.Fatalf("someone else sees an unposted picture")
+	}
+	if private, ok, _ := s.Private(ctx, "avatars/x.png", ""); private || !ok {
+		t.Fatalf("files that aren't post pictures stay public")
+	}
+
+	// A week old and in a live draft: kept. In no draft: deleted, file first.
+	pool.Exec(ctx, "UPDATE post_images SET created_at = now() - interval '8 days'")
+	pool.Exec(ctx, `INSERT INTO drafts (id, author_id, content) VALUES ('D1', $1, $2)`, a.UserID,
+		`{"v":1,"chunks":[{"id":"c1","text_md":"","attachments":[{"id":"a1","type":"picture","image_id":"`+img.ID+`"}]}]}`)
+	if n, err := s.PruneImages(ctx); err != nil || n != 0 {
+		t.Fatalf("pruned a picture a draft uses: %d %v", n, err)
+	}
+	pool.Exec(ctx, "DELETE FROM drafts")
+	if n, err := s.PruneImages(ctx); err != nil || n != 1 || len(store) != 0 {
+		t.Fatalf("prune: %d %v, %d files left", n, err, len(store))
+	}
+}

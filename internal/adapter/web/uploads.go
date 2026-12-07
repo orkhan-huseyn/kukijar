@@ -14,6 +14,20 @@ import (
 // mediaFile streams a stored image from the private bucket. ServeMux has already cleaned the path,
 // so ".." can't climb out of /media/. Files are never overwritten, so browsers and CDNs keep them for a year.
 func (s *Server) mediaFile(w http.ResponseWriter, r *http.Request) {
+	viewer := ""
+	if u := userFrom(r.Context()); u != nil {
+		viewer = u.ID
+	}
+	private, allowed, err := s.media.Private(r.Context(), r.PathValue("path"), viewer)
+	if err != nil {
+		logErr(r, "media", err)
+		http.Error(w, "storage error", http.StatusBadGateway)
+		return
+	}
+	if !allowed { // a picture in someone's draft: as if it didn't exist
+		http.NotFound(w, r)
+		return
+	}
 	f, err := s.store.Open(r.Context(), r.PathValue("path"))
 	if errors.Is(err, storage.ErrNotFound) {
 		http.NotFound(w, r)
@@ -25,12 +39,16 @@ func (s *Server) mediaFile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 	w.Header().Set("Content-Type", f.ContentType)
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	if private { // becomes public once posted, so shared caches must not keep it
+		w.Header().Set("Cache-Control", "private, no-cache")
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	http.ServeContent(w, r, "", f.Modified, f)
 }
 
-// upload takes one multipart "image" field and answers JSON for editor.js.
+// upload takes one multipart "image" field and answers JSON for editor.js: {id, url, width, height}.
 // The body is streamed straight to the service; nothing is written to disk.
 func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, media.MaxBytes+64<<10)
