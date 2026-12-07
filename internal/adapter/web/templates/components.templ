@@ -18,7 +18,7 @@ type Card struct {
 	At           time.Time
 	HTML         string // sanitized by the markdown package
 	Folded       bool
-	SavedAt      time.Time // set on the Saved tab
+	SavedAt      time.Time // set on the Saved tab, which shows savedCard
 	Social       Social
 }
 
@@ -68,24 +68,9 @@ templ postCard(p Page, c Card) {
 				@templ.Raw(c.HTML)
 			</div>
 		</div>
-		if c.SavedAt.IsZero() {
-			<div class="card-foot above">
-				@PostActions(p, c.Social)
-			</div>
-		} else {
-			<div class="card-foot above saved-foot">
-				<span class="muted">{ "Saved " + savedAgo(c.SavedAt) }</span>
-				<form method="post" action={ templ.SafeURL("/p/" + c.ID + "/save") } data-unsave data-track={ c.TrackTitle }>
-					<input type="hidden" name="csrf" value={ p.CSRF }/>
-					<input type="hidden" name="next" value="/saved"/>
-					<input type="hidden" name="on" value="0"/>
-					<button class="tool-btn saved-btn" type="submit" aria-pressed="true" aria-label={ "Saved. Remove " + c.AuthorName + "’s kuki from saved" }>
-						@bookmark(true)
-						<span class="d-only">Saved</span>
-					</button>
-				</form>
-			</div>
-		}
+		<div class="card-foot above">
+			@PostActions(p, c.Social)
+		</div>
 	</article>
 }
 
