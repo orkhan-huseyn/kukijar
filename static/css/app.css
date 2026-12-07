@@ -28,6 +28,11 @@ a { color: var(--text); text-underline-offset: 2px; }
 .skip { position: absolute; left: 8px; top: -60px; background: var(--card); padding: 8px 12px; border-radius: var(--r-btn); z-index: 10; }
 .skip:focus { top: 8px; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+/* Page-to-page navigation crossfades instead of flashing white; the bars stay put. */
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+.topbar { view-transition-name: topbar; }
+.m-header { view-transition-name: m-header; }
+.tabbar { view-transition-name: tabbar; }
 
 /* buttons */
 .btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: var(--r-input);

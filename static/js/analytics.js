@@ -18,5 +18,7 @@
   s.async = true;
   s.crossOrigin = "anonymous";
   s.src = host.replace(".i.posthog.com", "-assets.i.posthog.com") + "/static/array.js";
-  document.head.appendChild(s);
+  // A prerendered page may never be opened: load (and count the pageview) only once it's shown.
+  if (document.prerendering) document.addEventListener("prerenderingchange", () => document.head.appendChild(s), { once: true });
+  else document.head.appendChild(s);
 })();
