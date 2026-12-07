@@ -923,7 +923,7 @@ components:
       properties:
         can_post: { type: boolean }
         trust: { type: string, enum: [Rebuilding, Steady, Trusted] }
-        posts_left: { type: integer, description: Posts left in the rolling 24 hours. }
+        posts_left: { type: integer, description: "Posts left today: the day resets at midnight in the X-Timezone headers zone (IANA name, e.g. Europe/Berlin), UTC without it." }
         posts_limit: { type: integer }
         invites_left: { type: integer }
         probation:

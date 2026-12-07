@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata" // the distroless image has no zone files; posting days follow the viewer's zone
 
 	"github.com/jackc/pgx/v5/pgxpool"
 

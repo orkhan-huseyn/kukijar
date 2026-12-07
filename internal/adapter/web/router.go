@@ -107,17 +107,29 @@ func NewRouter(d Deps) http.Handler {
 	mux.HandleFunc("GET /t/{topic}", s.topicPage)
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("/", s.people)
-	pages := applog.Requests(s.authenticate(s.csrf(s.loadUser(mux))), s.serverError)
+	pages := withZone(applog.Requests(s.authenticate(s.csrf(s.loadUser(mux))), s.serverError))
 	if d.Users == nil { // no database: no API, as no pages work without one
 		return pages
 	}
 	// The mobile API skips the page middleware: Bearer tokens only, no cookies, so no CSRF.
 	root := http.NewServeMux()
-	root.Handle("/api/", applog.Requests(api.New(api.Deps{Cfg: d.Cfg, Verifier: d.Verifier, Apple: d.Apple, Users: d.Users, Tracks: d.Tracks,
+	root.Handle("/api/", withZone(applog.Requests(api.New(api.Deps{Cfg: d.Cfg, Verifier: d.Verifier, Apple: d.Apple, Users: d.Users, Tracks: d.Tracks,
 		Posts: d.Posts, Media: d.Media, Follows: d.Follows, Feed: d.Feed, Reactions: d.Reactions, Saves: d.Saves,
-		Discover: d.Discover, Notifications: d.Notifications}), api.Panic))
+		Discover: d.Discover, Notifications: d.Notifications}), api.Panic)))
 	root.Handle("/", pages)
 	return root
+}
+
+// withZone reads the viewer's time zone for the daily post allowance: the X-Timezone header (apps) or the
+// tz cookie that app.js sets (pages). Without either, days run on UTC.
+func withZone(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := r.Header.Get("X-Timezone")
+		if c, err := r.Cookie("tz"); name == "" && err == nil {
+			name = c.Value
+		}
+		next.ServeHTTP(w, r.WithContext(posts.WithZone(r.Context(), posts.ZoneOf(name))))
+	})
 }
 
 // healthz stays cheap; ?db=1 also pings Postgres so the daily cron checks the database.

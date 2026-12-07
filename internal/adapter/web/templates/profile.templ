@@ -195,7 +195,7 @@ templ standing(pr ProfilePage) {
 				</span>
 			</li>
 			<li>
-				{{ postsTip := fmt.Sprintf("%d of %d %s left in the last 24 hours.", pr.PostsLeft, pr.PostsLimit, plural(pr.PostsLimit, "kuki", "kukis")) }}
+				{{ postsTip := fmt.Sprintf("%d of %d %s left today. Resets at midnight.", pr.PostsLeft, pr.PostsLimit, plural(pr.PostsLimit, "kuki", "kukis")) }}
 				<span class="st-chip" tabindex="0" title={ postsTip } aria-label={ postsTip }>
 					<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"></path></svg>
 					{ fmt.Sprintf("%d/%d", pr.PostsLeft, pr.PostsLimit) }

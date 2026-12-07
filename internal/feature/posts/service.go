@@ -63,7 +63,37 @@ func (s *Service) Preview(chunks []string) ([]string, error) {
 	return out, nil
 }
 
-// Allowance is how many posts the actor may still publish in the rolling 24 hours, out of limit.
+type zoneKey struct{}
+
+// WithZone sets the viewer's time zone, whose midnight resets the daily allowance.
+func WithZone(ctx context.Context, loc *time.Location) context.Context {
+	return context.WithValue(ctx, zoneKey{}, loc)
+}
+
+// ZoneOf parses an IANA zone name such as "Asia/Baku"; empty or unknown names give UTC.
+func ZoneOf(name string) *time.Location {
+	if name == "" || len(name) > 64 {
+		return time.UTC
+	}
+	if loc, err := time.LoadLocation(name); err == nil {
+		return loc
+	}
+	return time.UTC
+}
+
+// dayStart is the last midnight in the zone from ctx (UTC when unset).
+func dayStart(ctx context.Context, now time.Time) time.Time {
+	loc, _ := ctx.Value(zoneKey{}).(*time.Location)
+	if loc == nil {
+		loc = time.UTC
+	}
+	y, m, d := now.In(loc).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, loc)
+}
+
+// Allowance is how many posts the actor may still publish today, out of limit. Today starts at midnight in
+// the viewer's zone; since the client picks the zone, the last 24 hours are also capped at twice the limit,
+// the most an honest user can post across one midnight, so switching zones gains nothing more.
 func (s *Service) Allowance(ctx context.Context, actor *auth.Actor) (left, limit int, err error) {
 	if actor == nil {
 		return 0, 0, apperr.ErrForbidden
@@ -79,8 +109,13 @@ func (s *Service) Allowance(ctx context.Context, actor *auth.Actor) (left, limit
 	if u.Probation {
 		limit = probationCap
 	}
-	n, err := s.q.CountPostsSince(ctx, CountPostsSinceParams{AuthorID: u.ID, CreatedAt: time.Now().Add(-24 * time.Hour)})
-	return max(limit-int(n), 0), limit, err
+	now := time.Now()
+	today, err := s.q.CountPostsSince(ctx, CountPostsSinceParams{AuthorID: u.ID, CreatedAt: dayStart(ctx, now)})
+	if err != nil {
+		return 0, 0, err
+	}
+	day, err := s.q.CountPostsSince(ctx, CountPostsSinceParams{AuthorID: u.ID, CreatedAt: now.Add(-24 * time.Hour)})
+	return max(min(limit-int(today), 2*limit-int(day)), 0), limit, err
 }
 
 type CreateInput struct {

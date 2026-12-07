@@ -1,5 +1,11 @@
 // Small progressive enhancements; every page works without this file.
 
+// The daily kuki allowance resets at the viewer's midnight; without this cookie it's UTC's.
+try {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (tz) document.cookie = `tz=${tz}; path=/; max-age=31536000; samesite=lax`;
+} catch {}
+
 // Welcome page: live preview of name, handle and color.
 document.addEventListener("input", (e) => {
   const form = e.target.closest(".welcome");
