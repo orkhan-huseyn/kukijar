@@ -12,6 +12,7 @@ import (
 	"github.com/orkhan-huseyn/kukijar/internal/adapter/cron"
 	"github.com/orkhan-huseyn/kukijar/internal/adapter/web/templates"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/drafts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/feed"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/follows"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/media"
@@ -46,6 +47,7 @@ type Deps struct {
 	Discover      *discover.Service
 	Sharecard     *sharecard.Service
 	Notifications *notifications.Service
+	Drafts        *drafts.Service
 	Store         *storage.Client // nil without a database, like the services
 }
 
@@ -65,13 +67,14 @@ type Server struct {
 	discover  *discover.Service
 	sharecard *sharecard.Service
 	notes     *notifications.Service
+	drafts    *drafts.Service
 	store     *storage.Client
 }
 
 func NewRouter(d Deps) http.Handler {
 	s := &Server{cfg: d.Cfg, pool: d.Pool, auth: d.Auth, verifier: d.Verifier, users: d.Users, tracks: d.Tracks, posts: d.Posts, media: d.Media,
 		follows: d.Follows, feed: d.Feed, reactions: d.Reactions, saves: d.Saves, discover: d.Discover, sharecard: d.Sharecard,
-		notes: d.Notifications, store: d.Store}
+		notes: d.Notifications, drafts: d.Drafts, store: d.Store}
 	templates.PostHogKey, templates.PostHogHost = d.Cfg.PostHogKey, d.Cfg.PostHogHost
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
@@ -81,10 +84,15 @@ func NewRouter(d Deps) http.Handler {
 	}
 	var prober cron.Prober
 	var pruner cron.Pruner
+	var jobs []cron.Job
 	if d.Users != nil { // a nil *users.Service in the interface would not be nil
 		prober, pruner = d.Users, d.Notifications
+		jobs = []cron.Job{
+			{Name: "publish due drafts", Run: d.Drafts.PublishDue},
+			{Name: "clean up drafts", Run: func(ctx context.Context) (int, error) { n, err := d.Drafts.Cleanup(ctx); return int(n), err }},
+		}
 	}
-	cron.Register(mux, d.Cfg.CronSecret, prober, pruner)
+	cron.Register(mux, d.Cfg.CronSecret, prober, pruner, jobs...)
 	s.authRoutes(mux)
 	s.onboardingRoutes(mux)
 	s.inviteRoutes(mux)
