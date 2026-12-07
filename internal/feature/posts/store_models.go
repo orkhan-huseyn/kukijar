@@ -13,6 +13,7 @@ type Chunk struct {
 	Position int32
 	BodyMd   string
 	BodyHtml string
+	Content  []byte
 }
 
 type Post struct {

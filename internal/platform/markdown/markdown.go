@@ -82,7 +82,8 @@ func (quoteSource) Transform(doc *ast.Document, reader text.Reader, pc parser.Co
 // policy allows only what the renderer produces; built from scratch so nothing else slips in.
 func policy(imagePrefix string) *bluemonday.Policy {
 	p := bluemonday.NewPolicy()
-	p.AllowStandardURLs()
+	p.RequireParseableURLs(true)
+	p.AllowURLSchemes("http", "https") // links are http or https only (no mailto); relative /media/ images stay allowed
 	p.AllowRelativeURLs(true) // our images are served at /media/ on the same host
 	p.RequireNoFollowOnLinks(true)
 	p.AddTargetBlankToFullyQualifiedLinks(true)
@@ -107,6 +108,11 @@ func prefixRegexp(prefix string) *regexp.Regexp {
 }
 
 var strict = bluemonday.StrictPolicy()
+
+// Plain is rendered HTML as text, whitespace kept.
+func Plain(htmlSrc string) string {
+	return strings.TrimSpace(html.UnescapeString(strict.Sanitize(htmlSrc)))
+}
 
 // Excerpt is rendered HTML as plain text, cut to at most n runes with an ellipsis.
 func Excerpt(htmlSrc string, n int) string {

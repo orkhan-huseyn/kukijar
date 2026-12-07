@@ -12,7 +12,6 @@ func (s *Server) postRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/posts/{id}", s.getPost)
 	mux.HandleFunc("POST /api/v1/posts", s.createPost)
 	mux.HandleFunc("PUT /api/v1/posts/{id}", s.updatePost)
-	mux.HandleFunc("POST /api/v1/posts/preview", s.preview)
 	mux.HandleFunc("PUT /api/v1/posts/{id}/reaction", s.react)
 	mux.HandleFunc("DELETE /api/v1/posts/{id}/reaction", s.unreact)
 	mux.HandleFunc("PUT /api/v1/posts/{id}/save", s.save(true))
@@ -63,9 +62,9 @@ type TopicRef struct {
 }
 
 type Chunk struct {
-	Position int    `json:"position"`
-	HTML     string `json:"html"`
-	Markdown string `json:"markdown,omitempty"` // the author's own kukis only, for editing
+	Position int                 `json:"position"`
+	HTML     string              `json:"html"`
+	Content  *posts.ChunkContent `json:"content,omitempty"` // the author's own kukis only, for editing
 }
 
 type PostLink struct {
@@ -102,10 +101,11 @@ func (s *Server) getPost(w http.ResponseWriter, r *http.Request) {
 	if t.Topic.Slug != "" {
 		out.Topic = &TopicRef{t.Topic.Slug, t.Topic.Name, t.Others}
 	}
-	for _, c := range t.Chunks {
+	content := posts.ContentOf(t.Chunks)
+	for i, c := range t.Chunks {
 		ch := Chunk{Position: int(c.Position), HTML: c.BodyHtml}
 		if own {
-			ch.Markdown = c.BodyMd
+			ch.Content = &content.Chunks[i]
 		}
 		out.Chunks = append(out.Chunks, ch)
 	}
@@ -161,8 +161,8 @@ func (s *Server) social(r *http.Request, id string) (Reactions, bool, error) {
 }
 
 type Draft struct {
-	TrackID string   `json:"track_id"`
-	Chunks  []string `json:"chunks"` // Markdown, 1 to 10
+	TrackID string        `json:"track_id"`
+	Content posts.Content `json:"content"` // 1 to 10 chunks, as the web editor stores them
 }
 
 // createPost publishes a kuki; it uses one of today's posts.
@@ -175,7 +175,7 @@ func (s *Server) createPost(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	p, err := s.Posts.Create(r.Context(), actor(r), posts.CreateInput{TrackID: in.TrackID, Chunks: in.Chunks})
+	p, err := s.Posts.Create(r.Context(), actor(r), posts.CreateInput{TrackID: in.TrackID, Content: in.Content})
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -190,35 +190,18 @@ func (s *Server) updatePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Chunks []string `json:"chunks"`
+		Content posts.Content `json:"content"`
 	}
 	if err := decode(w, r, &in); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	reopened, err := s.Posts.Update(r.Context(), actor(r), r.PathValue("id"), in.Chunks)
+	reopened, err := s.Posts.Update(r.Context(), actor(r), r.PathValue("id"), in.Content)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": r.PathValue("id"), "reopened": reopened})
-}
-
-// preview renders draft chunks exactly as the kuki will show them.
-func (s *Server) preview(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Chunks []string `json:"chunks"`
-	}
-	if err := decode(w, r, &in); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	html, err := s.Posts.Preview(in.Chunks)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string][]string{"html": html})
 }
 
 // react sets the viewer's one reaction; Slop needs a reason.
@@ -274,7 +257,7 @@ func (s *Server) save(on bool) http.HandlerFunc {
 	}
 }
 
-// uploadImage stores one multipart "image" field for a kuki; put the returned url in the Markdown as is.
+// uploadImage stores one multipart "image" field for a kuki; put the returned id in a picture attachment.
 func (s *Server) uploadImage(w http.ResponseWriter, r *http.Request) {
 	if s.me(w, r) == nil {
 		return
@@ -289,5 +272,5 @@ func (s *Server) uploadImage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"url": img.URL, "width": img.Width, "height": img.Height})
+	writeJSON(w, http.StatusCreated, img)
 }

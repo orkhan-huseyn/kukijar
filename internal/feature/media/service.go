@@ -42,8 +42,10 @@ func NewService(pool *pgxpool.Pool, store Store, u *users.Service) *Service {
 }
 
 type Image struct {
-	URL           string
-	Width, Height int
+	ID     string `json:"id"`
+	URL    string `json:"url"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
 }
 
 var exts = map[string]string{"image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp"}
@@ -97,7 +99,7 @@ func (s *Service) Upload(ctx context.Context, actor *auth.Actor, r io.Reader) (*
 	}
 	err = s.q.InsertImage(ctx, InsertImageParams{ID: id, OwnerID: actor.UserID, StoragePath: path,
 		Width: int32(cfg.Width), Height: int32(cfg.Height)})
-	return &Image{URL: url, Width: cfg.Width, Height: cfg.Height}, err
+	return &Image{ID: id, URL: url, Width: cfg.Width, Height: cfg.Height}, err
 }
 
 // clean re-encodes JPEG and PNG so no metadata survives. GIF has no EXIF; WebP is stored as is.
