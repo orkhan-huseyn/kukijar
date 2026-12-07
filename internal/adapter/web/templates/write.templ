@@ -133,7 +133,6 @@ templ Write(p Page, w WritePage) {
 									Draft saved
 								}
 							</span>
-							<a class="cmp-drafts" href="/drafts">Drafts</a>
 						}
 					</div>
 					<div class="cmp-alert" role="alert" data-alert>
@@ -218,16 +217,7 @@ templ postButton(w WritePage) {
 
 // plainChunk is one chunk without JavaScript: a text box, its attachments as fields, and buttons that post the form.
 templ plainChunk(w WritePage, i int, c posts.ChunkContent) {
-	<section class="cmp-chunk" aria-label={ fmt.Sprintf("Chunk %d", i+1) }>
-		if w.multi() {
-			<div class="cmp-chunk-head">
-				<span class="cmp-n">{ fmt.Sprint(i + 1) }</span>
-				<span class="cmp-grow"></span>
-				<button class="cmp-icon" type="submit" name="action" value={ fmt.Sprintf("up-%d", i) } aria-label={ fmt.Sprintf("Move chunk %d up", i+1) } disabled?={ i == 0 }>↑</button>
-				<button class="cmp-icon" type="submit" name="action" value={ fmt.Sprintf("down-%d", i) } aria-label={ fmt.Sprintf("Move chunk %d down", i+1) } disabled?={ i == len(w.Content.Chunks)-1 }>↓</button>
-				<button class="cmp-icon" type="submit" name="action" value={ fmt.Sprintf("del-%d", i) } aria-label={ fmt.Sprintf("Remove chunk %d", i+1) }>×</button>
-			</div>
-		}
+	<section class={ "cmp-chunk", templ.KV("multi", w.multi()) } aria-label={ fmt.Sprintf("Chunk %d", i+1) }>
 		<label class="sr-only" for={ fmt.Sprintf("cmp-chunk-%d", i) }>{ fmt.Sprintf("Chunk %d", i+1) }</label>
 		<textarea class="cmp-plain-text" id={ fmt.Sprintf("cmp-chunk-%d", i) } name="chunk" rows="5" placeholder={ chunkPlaceholder(i) }>{ c.TextMD }</textarea>
 		for j, a := range c.Attachments {
@@ -240,24 +230,28 @@ templ plainChunk(w WritePage, i int, c posts.ChunkContent) {
 				switch a.Type {
 					case "code":
 						<input type="hidden" name="att_lang" value={ a.Lang }/>
+						<input type="hidden" name="att_auto" value={ autoValue(a.LangAuto) }/>
 						<textarea class="cmp-code" name="att_text" rows="6" spellcheck="false" wrap="off" aria-label="Code" placeholder="Paste your code">{ a.Text }</textarea>
 						<input type="hidden" name="att_source"/>
 						<input type="hidden" name="att_alt"/>
 						<input type="hidden" name="att_tex"/>
 					case "quote":
 						<input type="hidden" name="att_lang"/>
+						<input type="hidden" name="att_auto"/>
 						<textarea class="cmp-quote" name="att_text" rows="3" aria-label="Quote" placeholder="Type or paste the quote">{ a.Text }</textarea>
 						<input class="cmp-source" name="att_source" value={ a.Source } aria-label="Where is the quote from?" placeholder="Who said it, or where it’s from"/>
 						<input type="hidden" name="att_alt"/>
 						<input type="hidden" name="att_tex"/>
 					case "formula":
 						<input type="hidden" name="att_lang"/>
+						<input type="hidden" name="att_auto"/>
 						<input type="hidden" name="att_text"/>
 						<input type="hidden" name="att_source"/>
 						<input type="hidden" name="att_alt"/>
 						<input class="cmp-tex" name="att_tex" value={ a.Tex } aria-label="Formula" placeholder="Type a formula" spellcheck="false"/>
 					case "picture":
 						<input type="hidden" name="att_lang"/>
+						<input type="hidden" name="att_auto"/>
 						<input type="hidden" name="att_text"/>
 						<input type="hidden" name="att_source"/>
 						if u := w.Images[a.ImageID]; u != "" {
@@ -276,6 +270,13 @@ templ plainChunk(w WritePage, i int, c posts.ChunkContent) {
 			<button class="btn-text" type="submit" name="action" value={ fmt.Sprintf("quote-%d", i) }>Quote</button>
 			<button class="btn-text" type="submit" name="action" value={ fmt.Sprintf("code-%d", i) }>Code</button>
 			<button class="btn-text" type="submit" name="action" value={ fmt.Sprintf("formula-%d", i) }>Formula</button>
+			if w.multi() {
+				<span class="cmp-ctrls">
+					<button class="cmp-icon" type="submit" name="action" value={ fmt.Sprintf("up-%d", i) } aria-label={ fmt.Sprintf("Move chunk %d up", i+1) } disabled?={ i == 0 }>↑</button>
+					<button class="cmp-icon" type="submit" name="action" value={ fmt.Sprintf("down-%d", i) } aria-label={ fmt.Sprintf("Move chunk %d down", i+1) } disabled?={ i == len(w.Content.Chunks)-1 }>↓</button>
+					<button class="cmp-icon" type="submit" name="action" value={ fmt.Sprintf("del-%d", i) } aria-label={ fmt.Sprintf("Remove chunk %d", i+1) }>×</button>
+				</span>
+			}
 		</div>
 	</section>
 }
@@ -321,6 +322,13 @@ func chunkPlaceholder(i int) string {
 }
 
 func lower(s string) string { return strings.ToLower(s) }
+
+func autoValue(b bool) string {
+	if b {
+		return "1"
+	}
+	return ""
+}
 
 // NoInvitePage is /write for someone signed in who can't post yet.
 type NoInvitePage struct {

@@ -165,7 +165,7 @@ func composerForm(r *http.Request) templates.WritePage {
 			continue
 		}
 		ch := &wp.Content.Chunks[n]
-		ch.Attachments = append(ch.Attachments, posts.Attachment{ID: at("att_id", i), Type: at("att_type", i), Lang: at("att_lang", i),
+		ch.Attachments = append(ch.Attachments, posts.Attachment{ID: at("att_id", i), Type: at("att_type", i), Lang: at("att_lang", i), LangAuto: at("att_auto", i) == "1",
 			Text: at("att_text", i), Source: at("att_source", i), ImageID: at("att_image", i), Alt: at("att_alt", i), Tex: at("att_tex", i)})
 	}
 	return wp
