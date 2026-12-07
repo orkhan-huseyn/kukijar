@@ -216,6 +216,12 @@ document.addEventListener("submit", async (e) => {
   undo.focus();
 });
 
+// Signing out removes this browser's unsaved draft copies (editor.js keeps them per user).
+document.addEventListener("submit", (e) => {
+  if (!e.target.matches('form[action="/logout"]')) return;
+  try { Object.keys(localStorage).filter((k) => k.startsWith("kk-draft:")).forEach((k) => localStorage.removeItem(k)); } catch { /* ignore */ }
+});
+
 // Drafts tab: deleting leaves "Draft deleted · Undo" in the row's place. Without JS the page reloads with the same.
 document.addEventListener("submit", async (e) => {
   const form = e.target.closest("form[data-trash-draft]");

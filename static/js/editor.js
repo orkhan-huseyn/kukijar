@@ -1,17 +1,886 @@
-// Composer enhancements. Without this file the form still works through server-side buttons.
+// "Post a kuki" editor. The page works without this file (plain text boxes and buttons that post the form);
+// this replaces those fields with formatted text, attachments, autosave and the 10-second Undo.
 (() => {
-  const form = document.querySelector(".composer");
-  if (!form) return;
-  form.classList.add("js");
+  const form = document.querySelector("[data-compose]");
+  const dataEl = document.getElementById("compose-data");
+  if (!form || !dataEl) return;
+  const D = JSON.parse(dataEl.textContent);
+  const csrf = JSON.parse(document.body.getAttribute("hx-headers") || "{}")["X-CSRF-Token"];
+  const MAX_CHUNKS = 10, MAX_LEN = 1000, SHOW_LEFT = 150, MAX_PICS = 4, MAX_ALT = 300;
+  const editingPost = !!D.post_id;
+  const $ = (sel, root = form) => root.querySelector(sel);
+  const $$ = (sel, root = form) => [...root.querySelectorAll(sel)];
+  const h = (tag, attrs = {}, ...kids) => {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === false || v == null) continue;
+      if (k === "class") el.className = v;
+      else if (k === "text") el.textContent = v;
+      else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? "" : v);
+    }
+    el.append(...kids.filter((k) => k != null));
+    return el;
+  };
+  const svg = (paths, size = 16, extra = "") =>
+    `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${extra || 2}" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+  const icon = (html) => { const s = document.createElement("span"); s.className = "cmp-ico"; s.innerHTML = html; return s.firstChild; };
+  const I = {
+    up: svg('<path d="M12 19V5M6 11l6-6 6 6"/>'), down: svg('<path d="M12 5v14M6 13l6 6 6-6"/>'), x: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+    trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'), plus: svg('<path d="M12 5v14M5 12h14"/>', 18, 2.2),
+    link: svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>', 18, 1.8),
+    list: svg('<path d="M9 6h11M9 12h11M9 18h11M4.5 6v.01M4.5 12v.01M4.5 18v.01"/>', 18, 1.8), code: svg('<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>', 18, 1.8),
+    codeblock: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m9 10-2 2 2 2M15 10l2 2-2 2"/>', 18, 1.8),
+    picture: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-9 9"/>', 18, 1.8),
+    quote: svg('<path d="M6 7h4v4c0 3-1.5 5-4 6M14 7h4v4c0 3-1.5 5-4 6"/>', 18, 1.8), formula: svg('<path d="M17 7V5H7l6 7-6 7h10v-2"/>', 18, 1.8),
+    check: svg('<path d="m5 12 5 5 9-10"/>', 18, 2.4),
+  };
 
-  // Only the chunk being edited is full strength and shows the toolbar.
-  form.addEventListener("focusin", (e) => {
-    const chunk = e.target.closest(".chunk");
-    if (!chunk) return;
-    form.querySelectorAll(".chunk").forEach((c) => c.classList.toggle("active", c === chunk));
+  // The + menu follows the track's topic. This is the only place that knows the mapping.
+  const ATTACH_ORDER = [
+    [/math|measure|algebra|calculus|geometr|topolog|statistic|probabilit|physic|analysis|number theory/i, ["formula", "picture", "quote", "code"]],
+    [/program|software|cod(e|ing)|web|database|system|gpu|inference|rust|golang|\bgo\b|python|javascript|typescript|machine learning|\bml\b|\bai\b|llm|devops|engineer|algorithm|comput|backend|frontend|security/i, ["code", "picture", "quote", "formula"]],
+    [/histor|language|linguist|literat|paleograph|philosoph|archiv|turkish|arabic|persian|latin|greek|japanese|chinese|french|german|spanish|reading|writing|poetry|religio/i, ["quote", "picture", "formula", "code"]],
+  ];
+  const DEFAULT_ORDER = ["picture", "quote", "code", "formula"];
+  const LABELS = { code: "Code", quote: "Quote", picture: "Picture", formula: "Formula" };
+  const attachOrder = () => {
+    const t = (D.tracks || []).find((t) => t.id === trackID());
+    const topics = (t && t.topics) || "";
+    const hit = ATTACH_ORDER.find(([re]) => re.test(topics));
+    return hit ? hit[1] : DEFAULT_ORDER;
+  };
+
+  // ---------- Markdown out (what the server stores) and in (pasted text) ----------
+  const escText = (s) => s.replace(/[\\`*_[\]<>~$|&]/g, "\\$&");
+  const escLineStart = (s) => s.replace(/^(\s*)([#>+-]|\d+[.)])/gm, (m, sp, mark) => sp + "\\" + mark);
+  const wrapMark = (inner, mark) => {
+    const m = inner.match(/^(\s*)([\s\S]*?)(\s*)$/);
+    return m[2] ? m[1] + mark + m[2] + mark + m[3] : inner;
+  };
+  const inlineMD = (node) => {
+    let out = "";
+    node.childNodes.forEach((n) => {
+      if (n.nodeType === 3) { out += escText(n.data.replace(/​/g, "")); return; }
+      if (n.nodeType !== 1) return;
+      const tag = n.nodeName;
+      if (tag === "BR") out += "\\\n";
+      else if (tag === "STRONG" || tag === "B") out += wrapMark(inlineMD(n), "**");
+      else if (tag === "EM" || tag === "I") out += wrapMark(inlineMD(n), "_");
+      else if (tag === "CODE") {
+        const t = n.textContent;
+        if (!t) return;
+        const run = Math.max(0, ...(t.match(/`+/g) || []).map((r) => r.length)) + 1;
+        const f = "`".repeat(run), pad = /^`|`$/.test(t) ? " " : "";
+        out += f + pad + t + pad + f;
+      } else if (tag === "A") {
+        const href = n.getAttribute("href") || "", text = inlineMD(n);
+        out += /^https?:\/\//i.test(href) && text.trim() ? `[${text}](<${href.replace(/[<>]/g, encodeURIComponent)}>)` : text;
+      } else out += inlineMD(n);
+    });
+    return out;
+  };
+  const toMD = (root) => {
+    const blocks = [];
+    let line = null; // loose inline nodes collect into one paragraph
+    const flush = () => { if (line) { const t = escLineStart(inlineMD(line)).trim(); if (t) blocks.push(t); line = null; } };
+    const list = (ul) => {
+      const items = [];
+      $$(":scope > li", ul).forEach((li) => {
+        const inner = li.cloneNode(true);
+        inner.querySelectorAll("ul,ol").forEach((x) => x.remove());
+        const t = inlineMD(inner).trim();
+        if (t) items.push("- " + t.replace(/\n/g, "\n  "));
+        $$(":scope > ul, :scope > ol", li).forEach((sub) => { const s = list(sub); if (s) items.push(s.replace(/^/gm, "  ")); });
+      });
+      return items.join("\n");
+    };
+    root.childNodes.forEach((n) => {
+      if (n.nodeType === 1 && /^(UL|OL)$/.test(n.nodeName)) { flush(); const t = list(n); if (t) blocks.push(t); return; }
+      if (n.nodeType === 1 && /^(P|DIV|H[1-6]|BLOCKQUOTE|PRE)$/.test(n.nodeName)) {
+        flush();
+        if (n.querySelector("ul,ol")) { blocks.push(toMD(n)); return; }
+        const t = escLineStart(inlineMD(n)).replace(/\\\n$/, "").trim();
+        if (t) blocks.push(t);
+        return;
+      }
+      line = line || document.createElement("p");
+      line.append(n.cloneNode(true));
+    });
+    flush();
+    return blocks.join("\n\n");
+  };
+
+  const escHTML = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const safeURL = (u) => {
+    u = (u || "").trim();
+    if (!u) return "";
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = "https://" + u.replace(/^\/+/, "");
+    try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ""; } catch { return ""; }
+  };
+  // inlineHTML turns common Markdown marks into escaped HTML; everything else stays text.
+  const inlineHTML = (s) => {
+    const re = /`([^`]+)`|\*\*(.+?)\*\*|__(.+?)__|(?<![\w*])\*(?!\s)(.+?)\*(?![\w*])|(?<![\w_])_(?!\s)(.+?)_(?![\w_])|\[([^\]]+)\]\(<?([^)\s>]+)>?\)|(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g;
+    let out = "", at = 0, m;
+    while ((m = re.exec(s))) {
+      out += escHTML(s.slice(at, m.index).replace(/\\([\\`*_[\]<>~$|&#+.!-])/g, "$1"));
+      at = re.lastIndex;
+      if (m[1] != null) out += `<code>${escHTML(m[1])}</code>`;
+      else if (m[2] != null || m[3] != null) out += `<strong>${inlineHTML(m[2] ?? m[3])}</strong>`;
+      else if (m[4] != null || m[5] != null) out += `<em>${inlineHTML(m[4] ?? m[5])}</em>`;
+      else if (m[6] != null) { const u = safeURL(m[7]); out += u ? `<a href="${escHTML(u)}">${inlineHTML(m[6])}</a>` : escHTML(m[0]); }
+      else { const u = safeURL(m[8]); out += u ? `<a href="${escHTML(u)}">${escHTML(m[8])}</a>` : escHTML(m[8]); }
+    }
+    return out + escHTML(s.slice(at).replace(/\\([\\`*_[\]<>~$|&#+.!-])/g, "$1"));
+  };
+  const blocksHTML = (text) => text.split(/\n\s*\n/).map((p) => p.replace(/^\n+|\n+$/g, "")).filter((p) => p.trim()).map((p) => {
+    const lines = p.split("\n");
+    if (lines.every((l) => /^\s*([-*+]|\d+[.)])\s+/.test(l) || /^\s{2,}\S/.test(l))) {
+      return "<ul>" + lines.filter((l) => /^\s*([-*+]|\d+[.)])\s+/.test(l)).map((l) => `<li>${inlineHTML(l.replace(/^\s*([-*+]|\d+[.)])\s+/, ""))}</li>`).join("") + "</ul>";
+    }
+    return "<p>" + lines.map((l) => inlineHTML(l.replace(/^#{1,6}\s+|^>\s?/, ""))).join("<br>") + "</p>";
+  }).join("");
+  // splitFences cuts pasted text into text and ``` code parts.
+  const splitFences = (text) => {
+    const parts = [], re = /^ {0,3}(`{3,}|~{3,})[ \t]*([\w+#.-]*)[^\n]*\n([\s\S]*?)(?:^ {0,3}\1[ \t]*$|$(?![\s\S]))/gm;
+    let at = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > at) parts.push({ type: "text", text: text.slice(at, m.index) });
+      parts.push({ type: "code", lang: m[2].toLowerCase(), text: m[3].replace(/\n$/, "") });
+      at = re.lastIndex;
+    }
+    if (at < text.length) parts.push({ type: "text", text: text.slice(at) });
+    return parts;
+  };
+
+  const LANGS = [
+    ["go", "Go", /^\s*(package \w+|func [\w(]|import \(|\w+ := )/m], ["rust", "Rust", /^\s*(fn \w+|let mut |use \w+::|impl )/m],
+    ["python", "Python", /^\s*(def \w+\(|import \w+|from \w+ import|class \w+.*:$|print\()/m], ["sql", "SQL", /^\s*(select|insert into|update \w+ set|create table|with \w+ as)\b/im],
+    ["javascript", "JavaScript", /^\s*(const |let |function |import .* from|export |console\.)/m], ["bash", "Shell", /^\s*(\$ |sudo |cd |npm |pip |git |curl |docker )/m],
+    ["html", "HTML", /^\s*<(!doctype|html|div|p|span|a)\b/im], ["json", "JSON", /^\s*[{[]\s*"[\w-]+"\s*:/], ["yaml", "YAML", /^[\w-]+:\s*\S*\n[\w-]+:/m],
+    ["c", "C", /^\s*#include\s*</m], ["java", "Java", /^\s*(public (static )?(class|void)|System\.out)/m],
+  ];
+  const langLabel = (id) => (LANGS.find((l) => l[0] === id) || [])[1] || (id ? id[0].toUpperCase() + id.slice(1) : "Code");
+  const detectLang = (code) => (LANGS.find((l) => l[2].test(code)) || [""])[0];
+
+  // ---------- Posting state on load: the server rendered the read-only kuki; we run the countdown ----------
+  const alertBox = $("[data-alert]");
+  const live = h("div", { class: "sr-only", "aria-live": "polite" });
+  form.append(live);
+  const announce = (t) => { live.textContent = ""; setTimeout(() => (live.textContent = t), 30); };
+  const showError = (msg, link) => {
+    alertBox.replaceChildren();
+    if (!msg) return;
+    const p = h("p", { class: "form-error", text: msg });
+    if (link) p.append(" ", h("a", { href: link.href, text: link.text }));
+    alertBox.append(p);
+  };
+  const api = async (method, url, body, extra = {}) => {
+    let res;
+    try {
+      res = await fetch(url, { method, headers: { "X-CSRF-Token": csrf, Accept: "application/json", "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body), credentials: "same-origin", ...extra });
+    } catch { return { status: 0, ok: false, data: {} }; } // offline
+    let data = {};
+    try { data = await res.json(); } catch { /* empty body */ }
+    return { status: res.status, ok: res.ok, data };
+  };
+
+  let draftId = D.draft_id || "";
+  let revision = D.revision || 0, lastSaved = "", inflight = null, again = false, saveTimer = 0, firstChange = 0, retryN = 0, retryTimer = 0, stopped = "";
+  let waiting = false, dirtyLeave = false;
+  const LKEY = (id) => `kk-draft:${D.uid}:${id}`;
+  function clearLocal(id = draftId) { if (id) try { localStorage.removeItem(LKEY(id)); } catch { /* ignore */ } }
+  const foot = $("[data-foot]");
+  const footSaved = foot ? [...foot.childNodes] : [];
+  let waitTimer = 0;
+  const showDone = (url) => {
+    clearInterval(waitTimer);
+    foot.replaceChildren(
+      h("span", { class: "cmp-done", role: "status" }, icon(I.check), "Posted"),
+      h("a", { class: "cmp-see", href: url, text: "See your kuki" }));
+    $$("[data-post]").forEach((b) => (b.hidden = true));
+    clearLocal();
+    dirtyLeave = false;
+  };
+  const postNow = async () => {
+    const r = await api("POST", `/drafts/${draftId}/post-now`);
+    if (r.ok) return showDone(r.data.post_url);
+    if (r.status === 409 && r.data.post_url) return showDone(r.data.post_url);
+    showError(r.data.error || "Something went wrong. Try again.");
+  };
+  const startWait = (publishAt, serverNow, onUndo) => {
+    const end = performance.now() + (Date.parse(publishAt) - Date.parse(serverNow));
+    const secs = h("strong");
+    const undo = h("button", { type: "button", class: "btn btn-primary", text: "Undo", onclick: async () => {
+      clearInterval(waitTimer);
+      const r = await api("POST", `/drafts/${draftId}/undo-post`);
+      if (r.ok) return onUndo();
+      if (r.status === 409 && r.data.post_url) { showDone(r.data.post_url); return showError("Already posted.", { href: r.data.post_url, text: "See your kuki" }); }
+      showError(r.data.error || "Couldn’t undo. Try again.");
+    } });
+    foot.replaceChildren(
+      h("span", { class: "cmp-wait" }, secs, h("span", { class: "muted", text: "Undo doesn’t use up a kuki." })),
+      h("button", { type: "button", class: "btn-text", text: "Post now", onclick: () => { clearInterval(waitTimer); postNow(); } }),
+      undo);
+    const tick = () => {
+      const left = Math.ceil((end - performance.now()) / 1000);
+      if (left <= 0) { clearInterval(waitTimer); secs.textContent = "Posting…"; postNow(); return; }
+      secs.textContent = `Posting in ${left} ${left === 1 ? "second" : "seconds"}`;
+    };
+    clearInterval(waitTimer);
+    waitTimer = setInterval(tick, 250);
+    tick();
+    announce("Posting in a few seconds. Undo is available.");
+    undo.focus();
+  };
+
+  if (D.status === "posting") {
+    startWait(D.publish_at, D.server_now, () => location.reload());
+    return;
+  }
+  if (D.status === "posted") return;
+
+  // ---------- Build the editor ----------
+  form.classList.add("js");
+  form.addEventListener("submit", (e) => e.preventDefault());
+  const body = $("[data-plain]");
+  const chunksBox = h("div", { class: "cmp-chunks" });
+  const addChunkBtn = $(".cmp-add-chunk");
+  addChunkBtn.type = "button";
+  addChunkBtn.removeAttribute("name");
+  body.replaceChildren(chunksBox, addChunkBtn);
+  const trackSel = $("#cmp-track");
+  const trackID = () => (trackSel && trackSel.value !== "new" ? trackSel.value : "") || "";
+  document.execCommand("defaultParagraphSeparator", false, "p");
+
+  let active = null; // the chunk section being edited
+  const chunks = () => $$(".cmp-chunk", chunksBox);
+  const textOf = (sec) => $(".cmp-text", sec);
+
+  // Toolbar: + menu, B, I, link, list, inline code. One element, under the active chunk (fixed at the bottom on phones).
+  const menu = h("div", { class: "cmp-menu", role: "menu", "aria-label": "Add to this chunk", hidden: true });
+  const plusBtn = h("button", { type: "button", class: "cmp-plus", "aria-label": "Add a quote, picture, formula or code", title: "Add",
+    "aria-haspopup": "menu", "aria-expanded": "false", onclick: () => toggleMenu() }, icon(I.plus));
+  const fmtBtn = (label, html, cmd, extra = {}) => h("button", { type: "button", class: "cmp-tool", "aria-label": label, title: label, onclick: cmd, ...extra },
+    typeof html === "string" && html.startsWith("<") ? icon(html) : h("span", { "aria-hidden": "true", text: html }));
+  const boldBtn = fmtBtn("Bold", "B", () => exec("bold"), { "aria-pressed": "false", class: "cmp-tool cmp-b" });
+  const italicBtn = fmtBtn("Italic", "I", () => exec("italic"), { "aria-pressed": "false", class: "cmp-tool cmp-i" });
+  const linkBtn = fmtBtn("Link", I.link, () => openLink());
+  const listBtn = fmtBtn("List", I.list, () => exec("insertUnorderedList"));
+  const codeBtn = fmtBtn("Code in a sentence", I.code, () => inlineCode());
+  const linkInput = h("input", { class: "cmp-link-input", type: "url", "aria-label": "Link address", placeholder: "Paste a link", inputmode: "url" });
+  const linkBox = h("div", { class: "cmp-link", hidden: true }, linkInput,
+    h("button", { type: "button", class: "btn-text", text: "Add link", onclick: () => addLink() }),
+    h("button", { type: "button", class: "cmp-tool", "aria-label": "Cancel link", title: "Cancel link", onclick: () => closeLink(true) }, icon(I.x)));
+  const fmtGroup = h("div", { class: "cmp-fmt" }, boldBtn, italicBtn, linkBtn, listBtn, codeBtn);
+  const toolbar = h("div", { class: "cmp-toolbar", role: "toolbar", "aria-label": "Add and format" },
+    h("div", { class: "cmp-plus-wrap" }, plusBtn, menu), h("span", { class: "cmp-sep", "aria-hidden": "true" }), fmtGroup, linkBox);
+  toolbar.addEventListener("mousedown", (e) => { if (!e.target.closest("input")) e.preventDefault(); }); // keep the text's selection
+  toolbar.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { toggleMenu(false); closeLink(true); }
+    if (e.key === "Enter" && e.target === linkInput) { e.preventDefault(); addLink(); }
+  });
+  document.addEventListener("pointerdown", (e) => { if (!menu.hidden && !e.target.closest(".cmp-plus-wrap")) toggleMenu(false); });
+
+  function toggleMenu(open = menu.hidden) {
+    menu.hidden = !open;
+    plusBtn.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    const pics = $$('.cmp-att[data-type="picture"]', chunksBox).length;
+    menu.replaceChildren(...attachOrder().map((t) => h("button", { type: "button", role: "menuitem", class: "cmp-menu-item",
+      disabled: t === "picture" && pics >= MAX_PICS, title: t === "picture" && pics >= MAX_PICS ? "Up to 4 pictures per kuki" : null,
+      onclick: () => { toggleMenu(false); addAttachment(active, { type: t }, true); } }, icon(I[t === "code" ? "codeblock" : t]), LABELS[t])));
+    menu.querySelector("button:not([disabled])")?.focus();
+  }
+  menu.addEventListener("keydown", (e) => {
+    const items = $$("button:not([disabled])", menu), at = items.indexOf(document.activeElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(at + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus(); }
+    if (e.key === "Escape") { toggleMenu(false); plusBtn.focus(); }
   });
 
-  // Phones pin the toolbar to the bottom; lift it above the on-screen keyboard (iOS overlays it).
+  let range = null;
+  document.addEventListener("selectionchange", () => {
+    const s = getSelection();
+    if (!s.rangeCount || !active) return;
+    const n = s.anchorNode, el = n && (n.nodeType === 1 ? n : n.parentElement);
+    if (!el || el.closest(".cmp-text") !== textOf(active)) return;
+    range = s.getRangeAt(0).cloneRange();
+    boldBtn.setAttribute("aria-pressed", String(document.queryCommandState("bold")));
+    italicBtn.setAttribute("aria-pressed", String(document.queryCommandState("italic")));
+  });
+  const restore = () => {
+    const t = textOf(active);
+    t.focus({ preventScroll: true });
+    const s = getSelection();
+    if (!range || !t.contains(range.commonAncestorContainer)) { range = document.createRange(); range.selectNodeContents(t); range.collapse(false); }
+    s.removeAllRanges();
+    s.addRange(range);
+    return t;
+  };
+  function exec(cmd, arg) { restore(); document.execCommand(cmd, false, arg); changed(); }
+  function inlineCode() {
+    const t = restore(), s = getSelection(), r = s.getRangeAt(0);
+    const host = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
+    const code = host.closest("code");
+    if (code && t.contains(code)) { // turn it back into plain text
+      const sel = document.createRange();
+      sel.selectNode(code);
+      s.removeAllRanges();
+      s.addRange(sel);
+      document.execCommand("insertText", false, code.textContent);
+    } else {
+      const text = r.toString();
+      document.execCommand("insertHTML", false, `<code>${escHTML(text || "code")}</code>`);
+    }
+    changed();
+  }
+  let linkWasEmpty = true;
+  function openLink() {
+    restore();
+    linkWasEmpty = getSelection().isCollapsed;
+    fmtGroup.hidden = true;
+    linkBox.hidden = false;
+    linkInput.value = "";
+    linkInput.focus();
+  }
+  function closeLink(back) {
+    if (linkBox.hidden) return;
+    linkBox.hidden = true;
+    fmtGroup.hidden = false;
+    if (back) restore();
+  }
+  function addLink() {
+    const url = safeURL(linkInput.value);
+    if (!url) { linkInput.setCustomValidity("Use a web address starting with http or https"); linkInput.reportValidity(); return; }
+    linkInput.setCustomValidity("");
+    closeLink(true);
+    if (linkWasEmpty) document.execCommand("insertHTML", false, `<a href="${escHTML(url)}">${escHTML(url)}</a>&nbsp;`);
+    else document.execCommand("createLink", false, url);
+    changed();
+  }
+
+  // ---------- Chunks ----------
+  const isEmptyText = (t) => !t.textContent.replace(/​/g, "").trim() && !t.querySelector("li");
+  function makeChunk(content = {}, html = "") {
+    const text = h("div", { class: "cmp-text", contenteditable: "true", role: "textbox", "aria-multiline": "true", spellcheck: "true" });
+    text.innerHTML = (html || (content.text_md ? blocksHTML(content.text_md) : "")).replace(/>\s*\n\s*</g, "><").trim(); // newlines would show: the box keeps white space
+    text.querySelectorAll("img").forEach((x) => x.remove()); // pictures are attachments
+    const count = h("span", { class: "cmp-count" });
+    const head = h("div", { class: "cmp-chunk-head" },
+      h("span", { class: "cmp-n" }), h("span", { class: "cmp-grow" }), count,
+      h("button", { type: "button", class: "cmp-icon cmp-only-active", "aria-label": "Move chunk up", onclick: (e) => move(e, -1) }, icon(I.up)),
+      h("button", { type: "button", class: "cmp-icon cmp-only-active", "aria-label": "Move chunk down", onclick: (e) => move(e, 1) }, icon(I.down)),
+      h("button", { type: "button", class: "cmp-icon cmp-only-active", "aria-label": "Remove chunk", onclick: (e) => removeChunk(e.currentTarget.closest(".cmp-chunk")) }, icon(I.x)));
+    const sec = h("section", { class: "cmp-chunk", "data-id": content.id || "c" + Math.random().toString(36).slice(2, 8) }, head, text, h("div", { class: "cmp-atts" }));
+    text.addEventListener("paste", onPaste);
+    text.addEventListener("keydown", onTextKey);
+    (content.attachments || []).forEach((a) => addAttachment(sec, a, false));
+    return sec;
+  }
+  function setActive(sec) {
+    if (!sec || sec === active) return;
+    active = sec;
+    toggleMenu(false);
+    closeLink(false);
+    range = null;
+    sec.append(toolbar);
+    refresh();
+  }
+  chunksBox.addEventListener("focusin", (e) => setActive(e.target.closest(".cmp-chunk")));
+  chunksBox.addEventListener("click", (e) => {
+    const sec = e.target.closest(".cmp-chunk");
+    if (sec && e.target === sec) textOf(sec).focus();
+  });
+  function move(e, d) {
+    const btn = e.currentTarget, sec = btn.closest(".cmp-chunk"), all = chunks(), i = all.indexOf(sec), j = i + d;
+    if (j < 0 || j >= all.length) return;
+    if (d < 0) all[j].before(sec); else all[j].after(sec);
+    btn.focus();
+    announce(`Chunk moved to position ${j + 1}`);
+    changed();
+  }
+  function removeChunk(sec) {
+    const all = chunks();
+    if (all.length < 2) return;
+    const i = all.indexOf(sec);
+    sec.remove();
+    active = null;
+    const next = chunks()[Math.max(0, i - 1)];
+    setActive(next);
+    textOf(next).focus();
+    announce("Chunk removed");
+    changed();
+  }
+  function addChunk(after = null, content = {}, focus = true) {
+    if (chunks().length >= MAX_CHUNKS) return null;
+    const sec = makeChunk(content);
+    if (after) after.after(sec); else chunksBox.append(sec);
+    if (focus) { setActive(sec); textOf(sec).focus(); }
+    refresh();
+    return sec;
+  }
+  addChunkBtn.addEventListener("click", () => { addChunk(); changed(); });
+
+  function onTextKey(e) {
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); openLink(); }
+    if (mod && !e.altKey && e.key.toLowerCase() === "b") { e.preventDefault(); exec("bold"); }
+    if (mod && !e.altKey && e.key.toLowerCase() === "i") { e.preventDefault(); exec("italic"); }
+    if (e.key === "Escape") { toggleMenu(false); closeLink(false); }
+  }
+
+  // ---------- Attachments ----------
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  function grow(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
+  function addAttachment(sec, a, focus) {
+    a = { id: a.id || uid(), type: a.type, lang: a.lang || "", text: a.text || "", source: a.source || "", image_id: a.image_id || "", alt: a.alt || "", tex: a.tex || "" };
+    const remove = (label) => h("button", { type: "button", class: "cmp-icon cmp-remove", "aria-label": "Remove " + label, title: "Remove " + label,
+      onclick: (e) => {
+        const box = e.currentTarget.closest(".cmp-att");
+        box.remove();
+        textOf(sec).focus();
+        announce(label[0].toUpperCase() + label.slice(1) + " removed");
+        changed();
+      } }, icon(I.trash));
+    let box, first;
+    if (a.type === "code") {
+      const label = h("span", { class: "cmp-lang", text: langLabel(a.lang) });
+      const ta = h("textarea", { class: "cmp-code", "aria-label": "Code", placeholder: "Paste your code", spellcheck: "false", wrap: "off", autocapitalize: "off", autocomplete: "off", rows: "2" });
+      ta.value = a.text;
+      ta.addEventListener("input", () => {
+        const lang = detectLang(ta.value);
+        if (!box.dataset.fixed) { box.dataset.lang = lang; label.textContent = langLabel(lang); }
+        ta.rows = Math.max(2, Math.min(16, ta.value.split("\n").length));
+      });
+      ta.rows = Math.max(2, Math.min(16, a.text.split("\n").length));
+      box = h("div", { class: "cmp-att cmp-att-code", "data-lang": a.lang }, h("div", { class: "cmp-att-head" }, label, remove("code")), ta);
+      if (a.lang) box.dataset.fixed = "1";
+      first = ta;
+    } else if (a.type === "quote") {
+      const ta = h("textarea", { class: "cmp-quote", "aria-label": "Quote", placeholder: "Type or paste the quote", rows: "1" });
+      ta.value = a.text;
+      ta.addEventListener("input", () => grow(ta));
+      const src = h("input", { class: "cmp-source", "aria-label": "Where is the quote from?", placeholder: "Who said it, or where it’s from", value: a.source });
+      box = h("div", { class: "cmp-att cmp-att-quote" }, ta, h("div", { class: "cmp-source-row" }, h("span", { "aria-hidden": "true", text: "—" }), src, remove("quote")));
+      requestAnimationFrame(() => grow(ta));
+      first = ta;
+    } else if (a.type === "formula") {
+      const inp = h("input", { class: "cmp-tex", "aria-label": "Formula", placeholder: "Type a formula, like x^2 + y^2 = r^2", spellcheck: "false", autocapitalize: "off", autocomplete: "off", value: a.tex });
+      const view = h("div", { class: "cmp-tex-view", "aria-hidden": "true" });
+      const draw = () => {
+        if (!window.katex || !inp.value.trim()) { view.textContent = ""; return; }
+        try { katex.render(inp.value, view, { throwOnError: false, displayMode: true, output: "html" }); } catch { view.textContent = inp.value; }
+      };
+      inp.addEventListener("input", draw);
+      const syms = [["∑", "Sum", "\\sum_{i=1}^{n} "], ["∫", "Integral", "\\int_{a}^{b} "], ["a⁄b", "Fraction", "\\frac{a}{b}"], ["√", "Square root", "\\sqrt{x}"],
+        ["π", "Pi", "\\pi "], ["μ", "Mu", "\\mu "], ["∞", "Infinity", "\\infty "], ["≤", "Less than or equal", "\\le "], ["∪", "Union", "\\cup "], ["x²", "Squared", "^2"], ["xₙ", "Subscript n", "_n"]];
+      const symBox = h("div", { class: "cmp-syms", role: "group", "aria-label": "Symbols" }, ...syms.map(([s, name, tex]) => h("button", { type: "button", class: "cmp-sym", "aria-label": name, title: name, text: s,
+        onclick: () => { const at = inp.selectionStart ?? inp.value.length; inp.setRangeText(tex, at, inp.selectionEnd ?? at, "end"); inp.focus(); draw(); changed(); } })));
+      box = h("div", { class: "cmp-att cmp-att-formula" }, inp, view, symBox, h("div", { class: "cmp-att-end" }, remove("formula")));
+      if (window.katex) draw(); else addEventListener("load", draw, { once: true });
+      first = inp;
+    } else if (a.type === "picture") {
+      const img = h("img", { alt: "", hidden: true });
+      const file = h("input", { type: "file", accept: "image/jpeg,image/png,image/gif,image/webp", class: "cmp-file" });
+      const pickLabel = h("span", { text: "Choose a picture" });
+      const pick = h("label", { class: "cmp-pick" }, icon(I.picture), pickLabel, file);
+      const bar = h("progress", { class: "cmp-progress", max: "100", value: "0", hidden: true, "aria-label": "Uploading picture" });
+      const err = h("p", { class: "form-error cmp-pic-error", role: "alert", hidden: true });
+      const retry = h("button", { type: "button", class: "btn-text", text: "Try again", hidden: true });
+      const alt = h("input", { class: "cmp-alt", "aria-label": "Describe the picture", placeholder: "Describe it for people who can’t see it", maxlength: String(MAX_ALT), value: a.alt });
+      alt.addEventListener("input", () => { img.alt = alt.value; });
+      box = h("div", { class: "cmp-att cmp-att-picture", "data-image": a.image_id }, img, pick, bar, h("div", { class: "cmp-pic-err-row" }, err, retry), alt, h("div", { class: "cmp-att-end" }, remove("picture")));
+      const show = (url) => { img.src = url; img.hidden = false; img.alt = alt.value; pickLabel.textContent = "Change picture"; };
+      if (a.image_id && D.images && D.images[a.image_id]) show(D.images[a.image_id]);
+      let last = null;
+      const upload = (f) => {
+        last = f;
+        err.hidden = retry.hidden = true;
+        if (!/^image\/(jpeg|png|gif|webp)$/.test(f.type)) { err.textContent = "That file type isn’t supported. Use a JPEG, PNG, GIF or WebP image."; err.hidden = false; return; }
+        if (f.size > 5 * 1024 * 1024) { err.textContent = "That picture is over 5 MB. Try a smaller one."; err.hidden = false; return; }
+        const fd = new FormData();
+        fd.append("image", f);
+        const x = new XMLHttpRequest();
+        x.open("POST", "/uploads");
+        x.setRequestHeader("X-CSRF-Token", csrf);
+        x.responseType = "json";
+        bar.hidden = false;
+        bar.value = 0;
+        x.upload.onprogress = (e) => { if (e.lengthComputable) bar.value = Math.round((e.loaded / e.total) * 100); };
+        x.onload = () => {
+          bar.hidden = true;
+          const r = x.response || {};
+          if (x.status === 200 && r.id) { box.dataset.image = r.id; show(r.url); announce("Picture uploaded"); changed(); return; }
+          err.textContent = r.error || "Upload failed.";
+          err.hidden = false;
+          retry.hidden = x.status !== 0 && x.status < 500;
+        };
+        x.onerror = () => { bar.hidden = true; err.textContent = "Upload failed. Check your connection."; err.hidden = retry.hidden = false; };
+        x.send(fd);
+      };
+      file.addEventListener("change", () => { if (file.files[0]) upload(file.files[0]); file.value = ""; });
+      retry.addEventListener("click", () => last && upload(last));
+      first = file;
+      if (focus) setTimeout(() => file.click(), 0);
+    } else return;
+    box.dataset.type = a.type;
+    box.dataset.id = a.id;
+    $(".cmp-atts", sec).append(box);
+    if (focus) (a.type === "picture" ? alt : first).focus?.();
+    refresh();
+    return box;
+  }
+
+  // ---------- Content, lengths, Post button ----------
+  function content() {
+    return { v: 1, chunks: chunks().map((sec) => ({
+      id: sec.dataset.id,
+      text_md: toMD(textOf(sec)),
+      attachments: $$(".cmp-att", sec).map((b) => {
+        const t = b.dataset.type, a = { id: b.dataset.id, type: t };
+        if (t === "code") { a.lang = b.dataset.lang || ""; a.text = $(".cmp-code", b).value; }
+        if (t === "quote") { a.text = $(".cmp-quote", b).value; a.source = $(".cmp-source", b).value; }
+        if (t === "formula") a.tex = $(".cmp-tex", b).value;
+        if (t === "picture") { a.image_id = b.dataset.image || ""; a.alt = $(".cmp-alt", b).value; }
+        return a;
+      }),
+    })) };
+  }
+  const visible = (s) => [...(s || "").replace(/\n/g, "")].length;
+  function lengthOf(sec) {
+    let n = visible(textOf(sec).innerText.replace(/​/g, ""));
+    $$(".cmp-code,.cmp-quote,.cmp-source,.cmp-tex", sec).forEach((f) => (n += visible(f.value)));
+    return n;
+  }
+  const hasContent = (c) => c.chunks.some((ch) => ch.text_md.trim() || ch.attachments.some((a) => (a.text || a.source || a.tex || a.image_id || "").trim()));
+  function refresh() {
+    const all = chunks(), multi = all.length > 1;
+    let over = false;
+    all.forEach((sec, i) => {
+      const t = textOf(sec);
+      sec.classList.toggle("multi", multi);
+      sec.classList.toggle("is-active", sec === active);
+      sec.setAttribute("aria-label", `Chunk ${i + 1}`);
+      $(".cmp-n", sec).textContent = multi ? String(i + 1) : "";
+      t.setAttribute("aria-label", `Chunk ${i + 1}`);
+      t.dataset.ph = i === 0 ? "What did you learn or build today?" : "The detail, the source, or the mistake";
+      t.dataset.empty = isEmptyText(t) ? "1" : "0";
+      const left = MAX_LEN - lengthOf(sec), count = $(".cmp-count", sec);
+      count.textContent = left < 0 ? `${-left} over the limit` : left <= SHOW_LEFT ? `${left} left` : "";
+      count.classList.toggle("over", left < 0);
+      if (left < 0) over = true;
+      const [up, down] = $$(".cmp-only-active", sec);
+      up.disabled = i === 0;
+      down.disabled = i === all.length - 1;
+    });
+    addChunkBtn.disabled = all.length >= MAX_CHUNKS;
+    const c = content();
+    const can = hasContent(c) && !over && !waiting && (editingPost || (trackID() && !D.limit_msg));
+    $$("[data-post]").forEach((b) => { b.disabled = !can; });
+    return c;
+  }
+
+  // ---------- Paste ----------
+  let splitBar = null;
+  function onPaste(e) {
+    const text = (e.clipboardData && e.clipboardData.getData("text/plain") || "").replace(/\r\n?/g, "\n");
+    e.preventDefault();
+    if (!text) return;
+    const sec = e.currentTarget.closest(".cmp-chunk"), t = textOf(sec);
+    const wasEmpty = isEmptyText(t) && !$(".cmp-att", sec);
+    const parts = splitFences(text);
+    let cur = sec, first = true;
+    for (const p of parts) {
+      if (p.type === "code") {
+        addAttachment(cur, { type: "code", lang: p.lang, text: p.text }, false);
+        first = false;
+        continue;
+      }
+      if (!p.text.trim()) continue;
+      if (first) insertMD(p.text);
+      else {
+        const next = addChunk(cur, { text_md: p.text }, false);
+        if (next) cur = next;
+        else textOf(cur).insertAdjacentHTML("beforeend", blocksHTML(p.text)); // no room for another chunk: keep the text here
+      }
+      first = false;
+    }
+    changed();
+    const paras = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+    if (wasEmpty && parts.length === 1 && text.length >= 400 && paras.length > 1) offerSplit(sec, paras);
+  }
+  function insertMD(md) {
+    const html = blocksHTML(md);
+    if (/^<p>[^]*<\/p>$/.test(html) && !html.slice(3).includes("<p>") && !/[<&]/.test(html.slice(3, -4).replace(/<br>/g, ""))) {
+      document.execCommand("insertText", false, md.replace(/^\n+|\n+$/g, ""));
+    } else document.execCommand("insertHTML", false, html);
+  }
+  function offerSplit(sec, paras) {
+    splitBar?.remove();
+    const room = MAX_CHUNKS - chunks().length + 1, n = Math.min(paras.length, room);
+    if (n < 2) return;
+    const done = () => { splitBar.remove(); splitBar = null; textOf(sec).focus(); };
+    splitBar = h("div", { class: "cmp-split", role: "status" },
+      h("span", { text: `That’s a long note. Split it into ${n} chunks?` }),
+      h("button", { type: "button", class: "btn btn-primary", text: "Split", onclick: () => {
+        const groups = paras.slice(0, n - 1).map((p) => [p]).concat([paras.slice(n - 1)]);
+        const atts = $(".cmp-atts", sec);
+        textOf(sec).innerHTML = blocksHTML(groups[0].join("\n\n"));
+        let cur = sec;
+        groups.slice(1).forEach((g) => { cur = addChunk(cur, { text_md: g.join("\n\n") }, false) || cur; });
+        if (cur !== sec) $(".cmp-atts", cur).append(...atts.childNodes);
+        done();
+        changed();
+      } }),
+      h("button", { type: "button", class: "btn-text", text: "Keep as one", onclick: done }));
+    sec.after(splitBar);
+    splitBar.querySelector("button").focus();
+  }
+
+  // ---------- Autosave, local copy, conflicts ----------
+  const snapshot = () => JSON.stringify({ track_id: trackID(), content: content() });
+  const setStatus = (t, cls = "") => $$("[data-status]").forEach((s) => { s.textContent = t; s.classList.toggle("error", cls === "error"); });
+  function storeLocal(snap) {
+    if (!draftId) return;
+    try { localStorage.setItem(LKEY(draftId), JSON.stringify({ ...JSON.parse(snap), revision, at: Date.now() })); } catch { /* full or private mode */ }
+  }
+  const B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  function ulid() {
+    let t = Date.now(), s = "";
+    for (let i = 0; i < 10; i++) { s = B32[t % 32] + s; t = Math.floor(t / 32); }
+    crypto.getRandomValues(new Uint8Array(16)).forEach((b) => (s += B32[b % 32]));
+    return s;
+  }
+
+  function changed() {
+    const c = refresh();
+    if (editingPost) { dirtyLeave = true; return; }
+    if (!draftId && !hasContent(c)) return; // a draft starts with the first real content
+    if (!draftId) draftId = ulid();
+    dirtyLeave = true;
+    const snap = snapshot();
+    storeLocal(snap);
+    if (stopped) return;
+    clearTimeout(saveTimer);
+    const now = Date.now();
+    if (!firstChange) firstChange = now;
+    if (now - firstChange >= 5000) save();
+    else saveTimer = setTimeout(save, 800);
+  }
+  form.addEventListener("input", (e) => { if (!e.target.closest(".cmp-toolbar")) changed(); });
+  trackSel?.addEventListener("change", async () => {
+    if (trackSel.value === "new") {
+      if (draftId) await flush();
+      location.href = "/tracks/new?next=" + encodeURIComponent(draftId ? "/write?draft=" + draftId : "/write");
+      return;
+    }
+    changed();
+  });
+
+  async function save(keepalive = false) {
+    clearTimeout(saveTimer);
+    if (!draftId || editingPost || waiting) return true;
+    if (inflight) { again = true; return inflight; }
+    const snap = snapshot();
+    if (snap === lastSaved) return true;
+    firstChange = 0;
+    setStatus("Saving…");
+    const body = { base_revision: revision, track_id: trackID() || null, content: JSON.parse(snap).content };
+    inflight = (async () => {
+      const r = await api("PUT", `/drafts/${draftId}`, body, { keepalive: keepalive && snap.length < 60000 });
+      inflight = null;
+      return handleSave(r, snap);
+    })();
+    const ok = await inflight;
+    if (again) { again = false; return save(); }
+    return ok;
+  }
+  function handleSave(r, snap) {
+    if (r.ok) {
+      revision = r.data.revision;
+      lastSaved = snap;
+      retryN = 0;
+      if (snapshot() === snap) { clearLocal(); dirtyLeave = false; }
+      setStatus("Draft saved");
+      if (!location.search.includes(draftId)) history.replaceState(null, "", "/write?draft=" + draftId);
+      return true;
+    }
+    if (r.status === 409) { // changed on another device: this text becomes a new draft, nothing is overwritten
+      clearLocal();
+      draftId = ulid();
+      revision = 0;
+      lastSaved = "";
+      showError("This draft was also changed somewhere else. We kept both.");
+      announce("This draft was also changed somewhere else. We kept both.");
+      storeLocal(snap);
+      setTimeout(save, 0);
+      return false;
+    }
+    if (r.status === 410 || r.status === 404) { stopped = "gone"; deletedElsewhere(); return false; }
+    if (r.status === 401) {
+      stopped = "auth";
+      setStatus("", "");
+      showError("Sign in again to save.", { href: "/login?next=" + encodeURIComponent("/write?draft=" + draftId), text: "Sign in" });
+      return false;
+    }
+    if (r.status === 422 || r.status === 413 || r.status === 403) { // too many drafts, too big: keep it on this device
+      setStatus("Not saved", "error");
+      showError(r.data.error || "This draft couldn’t be saved.");
+      return false;
+    }
+    const wait = [2, 5, 15][retryN] || 30;
+    retryN++;
+    if (retryN === 1) announce("Not saved. Retrying…");
+    setStatus("Not saved. Retrying…", "error");
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => { lastSaved = ""; save(); }, wait * 1000);
+    return false;
+  }
+  async function flush() {
+    if (inflight) await inflight;
+    return save();
+  }
+  addEventListener("online", () => { if (retryN) { clearTimeout(retryTimer); save(); } });
+  const leaving = () => { if (!waiting && draftId && snapshot() !== lastSaved && !stopped) save(true); };
+  addEventListener("pagehide", leaving);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") leaving(); });
+  addEventListener("beforeunload", (e) => {
+    if (!dirtyLeave || waiting) return;
+    if (!editingPost && snapshot() === lastSaved) return;
+    e.preventDefault();
+    e.returnValue = "";
+  });
+
+  // A copy left on this device by an earlier visit that never reached the server: send it now.
+  function flushOrphans() {
+    if (editingPost) return;
+    for (const k of Object.keys(localStorage)) {
+      if (!k.startsWith(`kk-draft:${D.uid}:`)) continue;
+      const id = k.split(":")[2];
+      if (id === draftId) continue;
+      let v;
+      try { v = JSON.parse(localStorage.getItem(k)); } catch { continue; }
+      if (!v || !v.content) { localStorage.removeItem(k); continue; }
+      const send = (target, rev) => api("PUT", `/drafts/${target}`, { base_revision: rev, track_id: v.track_id || null, content: v.content }).then((r) => {
+        if (r.ok || r.status === 410) localStorage.removeItem(k);
+        else if (r.status === 409) return send(ulid(), 0);
+      }).catch(() => {});
+      send(id, v.revision || 0);
+    }
+  }
+
+  // ---------- Dialogs ----------
+  let backTo = null;
+  function dialog({ title, text, buttons }) {
+    backTo = document.activeElement;
+    const back = h("div", { class: "cmp-dialog-back" });
+    const close = () => { back.remove(); backTo?.focus(); };
+    const btns = buttons.map((b) => h(b.href ? "a" : "button", { type: b.href ? null : "button", href: b.href || null, class: "cmp-dlg-btn " + (b.class || ""), text: b.text,
+      onclick: async (e) => { if (b.run) { e.preventDefault(); await b.run(close); } else if (!b.href) close(); } }));
+    const box = h("section", { class: "cmp-dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "cmp-dlg-h", "aria-describedby": "cmp-dlg-p" },
+      h("h2", { id: "cmp-dlg-h", text: title }), h("p", { id: "cmp-dlg-p", text }), h("div", { class: "cmp-dlg-err", role: "alert" }), ...btns);
+    back.append(box);
+    back.addEventListener("click", (e) => { if (e.target === back) close(); });
+    box.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); close(); }
+      if (e.key !== "Tab") return;
+      const items = $$("a,button", box), at = items.indexOf(document.activeElement);
+      e.preventDefault();
+      items[(at + (e.shiftKey ? items.length - 1 : 1)) % items.length].focus();
+    });
+    document.body.append(back);
+    btns[0].focus();
+    return { close, err: (t) => ($(".cmp-dlg-err", box).textContent = t) };
+  }
+  function deletedElsewhere() {
+    const d = dialog({ title: "This draft was deleted on another device.", text: "Keep what you have here as a new draft, or close it.", buttons: [
+      { text: "Keep as a new draft", class: "primary", run: async (close) => { clearLocal(); draftId = ulid(); revision = 0; lastSaved = ""; stopped = ""; close(); await save(); } },
+      { text: "Close", run: async () => { clearLocal(); dirtyLeave = false; location.href = "/"; } },
+    ] });
+    return d;
+  }
+  $$("[data-close]").forEach((a) => a.addEventListener("click", (e) => {
+    const c = content();
+    if (editingPost) {
+      if (!dirtyLeave) return;
+      e.preventDefault();
+      dialog({ title: "Discard changes?", text: "Your edits to this kuki will be lost.", buttons: [
+        { text: "Discard changes", class: "danger", run: async () => { dirtyLeave = false; location.href = a.href; } },
+        { text: "Keep editing" },
+      ] });
+      return;
+    }
+    if (!draftId && !hasContent(c)) return; // nothing written: straight to the feed
+    e.preventDefault();
+    const d = dialog({ title: "Keep this as a draft?", text: "You can finish it later, on any device. If you discard it, it’s gone for good.", buttons: [
+      { text: "Keep draft", class: "primary", run: async () => {
+        if (!hasContent(c) && draftId && !lastSaved) { clearLocal(); dirtyLeave = false; location.href = "/"; return; }
+        if (stopped === "auth") return d.err("Sign in again to save. Your text is kept on this device.");
+        const ok = await flush();
+        if (!ok) return d.err("Not saved. Check your connection and try again.");
+        dirtyLeave = false;
+        location.href = "/";
+      } },
+      { text: "Discard", class: "danger", run: async () => {
+        clearTimeout(saveTimer);
+        clearTimeout(retryTimer);
+        stopped = "discarded";
+        if (inflight) await inflight;
+        if (draftId && (lastSaved || revision)) {
+          const r = await api("POST", `/drafts/${draftId}/discard`);
+          if (!r.ok && r.status !== 404 && r.status !== 410) { stopped = ""; return d.err("Couldn’t discard. Try again."); }
+        }
+        clearLocal();
+        dirtyLeave = false;
+        location.href = "/";
+      } },
+      { text: "Continue writing" },
+    ] });
+  }));
+
+  // ---------- Post, and Save changes when editing ----------
+  function readOnly(on) {
+    waiting = on;
+    $$(".cmp-text", chunksBox).forEach((t) => (t.contentEditable = on ? "false" : "true"));
+    $$("input,textarea,select,button", body).forEach((x) => { x.disabled = on; });
+    if (trackSel) trackSel.disabled = on;
+    toolbar.hidden = on;
+    if (!on) refresh();
+  }
+  $$("[data-post]").forEach((b) => b.addEventListener("click", async (e) => {
+    e.preventDefault();
+    if (b.disabled) return;
+    showError("");
+    if (editingPost) {
+      b.disabled = true;
+      const r = await api("POST", `/p/${D.post_id}/edit`, { content: content() });
+      if (r.ok) { dirtyLeave = false; location.href = r.data.post_url; return; }
+      b.disabled = false;
+      return showError(r.data.error || "Couldn’t save. Try again.");
+    }
+    if (!draftId) draftId = ulid();
+    $$("[data-post]").forEach((x) => (x.disabled = true));
+    const ok = await flush();
+    if (!ok) { refresh(); return showError("Not saved yet, so not posted. Try again."); }
+    const r = await api("POST", `/drafts/${draftId}/post`, { revision });
+    if (!r.ok) {
+      refresh();
+      if (r.status === 409 && r.data.post_url) return showDone(r.data.post_url);
+      return showError(r.data.error || "Couldn’t post. Try again.");
+    }
+    readOnly(true);
+    $$("[data-post]").forEach((x) => (x.hidden = true));
+    startWait(r.data.publish_at, r.data.server_now, () => {
+      foot.replaceChildren(...footSaved);
+      $$("[data-post]").forEach((x) => (x.hidden = false));
+      readOnly(false);
+      announce("Back to editing. No kuki was used.");
+      textOf(active).focus();
+    });
+  }));
+
+  // Phones: keep the toolbar above the on-screen keyboard.
   const vv = window.visualViewport;
   if (vv) {
     const fit = () => form.style.setProperty("--kb", `${Math.max(0, innerHeight - vv.height - vv.offsetTop)}px`);
@@ -19,161 +888,18 @@
     vv.addEventListener("scroll", fit);
   }
 
-  form.addEventListener("input", (e) => {
-    if (e.target.name !== "chunk") return;
-    // Same rule as the server: image links don't count toward the 1,000 characters.
-    const n = [...e.target.value.replace(/!\[[^\]]*\]\([^)]*\)/g, "")].length;
-    const count = e.target.closest(".chunk").querySelector("[data-count]");
-    count.dataset.n = n; // CSS draws the text: changing text here would split native undo into single letters
-    count.classList.toggle("over", n > 1000);
-  });
-
-  const track = form.querySelector("#track");
-  track?.addEventListener("change", () => {
-    if (track.value === "new") {
-      location.href = "/tracks/new?next=/write";
-      return;
-    }
-    const topic = track.selectedOptions[0].dataset.topic;
-    form.querySelector("[data-topic-label]").textContent = topic ? `Topic: ${topic}` : "";
-  });
-
-  // Write / Preview tabs: Preview fetches via htmx, Write just switches back.
-  const show = (tab) => {
-    form.querySelectorAll("[data-pane]").forEach((p) => (p.hidden = p.dataset.pane !== tab));
-    form.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === tab));
-  };
-  form.querySelector('[data-tab="write"]').addEventListener("click", (e) => {
-    e.preventDefault();
-    show("write");
-  });
-  document.body.addEventListener("htmx:afterSwap", (e) => {
-    if (e.target.id === "preview") show("preview");
-  });
-
-  // Toolbar: wrap the selection or insert a snippet. Users never need to know it's Markdown.
-  const ops = {
-    bold: ["**", "**", "bold text"],
-    italic: ["_", "_", "italic text"],
-    code: ["`", "`", "code"],
-    codeblock: ["\n```\n", "\n```\n", "code"],
-    math: ["$", "$", "x^2"],
-    quote: ["\n> ", "\n>\n> — Source\n", "Quote"],
-    link: ["[", "](https://)", "link text"],
-    list: ["\n- ", "\n- \n", "item"],
-  };
-  // execCommand keeps Ctrl+Z working; setRangeText bypasses the undo history.
-  const insert = (ta, text, s, e) => {
-    ta.focus();
-    ta.setSelectionRange(s, e);
-    if (document.execCommand("insertText", false, text)) return; // fires input itself
-    ta.setRangeText(text, s, e, "end");
-    ta.dispatchEvent(new Event("input", { bubbles: true }));
-  };
-  const apply = (ta, op) => {
-    const [before, after, sample] = ops[op];
-    const { selectionStart: s, selectionEnd: e, value } = ta;
-    const picked = value.slice(s, e) || sample;
-    insert(ta, before + picked + after, s, e);
-    ta.setSelectionRange(s + before.length, s + before.length + picked.length);
-  };
-  // Images upload right away; the chunk gets ![description](url) with the description selected to edit.
-  const picker = document.querySelector("[data-image-input]");
-  let target = null;
-  const csrf = JSON.parse(document.body.getAttribute("hx-headers") || "{}")["X-CSRF-Token"];
-  picker.addEventListener("change", async () => {
-    const file = picker.files[0];
-    picker.value = "";
-    if (!file || !target) return;
-    const body = new FormData();
-    body.append("image", file);
-    const res = await fetch("/uploads", { method: "POST", body, headers: { "X-CSRF-Token": csrf } });
-    const data = await res.json().catch(() => ({ error: "Upload failed. Try again." }));
-    if (!res.ok) {
-      alert(data.error);
-      return;
-    }
-    const alt = "Describe the image";
-    const { selectionStart: s } = target;
-    insert(target, `\n![${alt}](${data.URL})\n`, s, target.selectionEnd);
-    target.setSelectionRange(s + 3, s + 3 + alt.length);
-  });
-
-  // Add / move / delete chunks in place, so typing, focus and undo history survive.
-  const list = form.querySelector(".composer-chunks");
-  const MAX = 10; // posts.MaxChunks
-  const renumber = () => {
-    const chunks = [...list.querySelectorAll(".chunk")];
-    const n = chunks.length;
-    chunks.forEach((c, i) => {
-      const ta = c.querySelector("textarea");
-      ta.id = `chunk-${i}`;
-      ta.placeholder = i === 0 ? "What did you learn?" : "Add more: the detail, the source, or the mistake";
-      const label = c.querySelector("label");
-      label.htmlFor = ta.id;
-      label.textContent = `Chunk ${i + 1}`;
-      c.querySelector(".thread-line").hidden = i === n - 1;
-      const btn = (op) => c.querySelector(`[data-op="${op}"]`);
-      ["up", "down", "del"].forEach((op) => {
-        btn(op).hidden = n === 1;
-        btn(op).value = `${op}-${i}`;
-      });
-      btn("up").disabled = i === 0;
-      btn("down").disabled = i === n - 1;
-      btn("up").setAttribute("aria-label", `Move chunk ${i + 1} up`);
-      btn("down").setAttribute("aria-label", `Move chunk ${i + 1} down`);
-      btn("del").setAttribute("aria-label", `Delete chunk ${i + 1}`);
-      btn("add").hidden = i !== n - 1 || n >= MAX;
-    });
-  };
-  const chunkOp = (btn) => {
-    const chunk = btn.closest(".chunk");
-    const op = btn.dataset.op;
-    let focus = chunk.querySelector("textarea");
-    if (op === "add") {
-      const fresh = chunk.cloneNode(true);
-      const ta = fresh.querySelector("textarea");
-      ta.value = "";
-      ta.rows = 4;
-      fresh.querySelector("[data-count]").dataset.n = 0;
-      fresh.querySelector("[data-count]").classList.remove("over");
-      chunk.after(fresh);
-      focus = ta;
-    } else if (op === "up") chunk.previousElementSibling?.before(chunk);
-    else if (op === "down") chunk.nextElementSibling?.after(chunk);
-    else if (op === "del") {
-      const ta = focus;
-      if (ta.value.trim() && !confirm("Delete this chunk?")) return;
-      focus = (chunk.previousElementSibling || chunk.nextElementSibling).querySelector("textarea");
-      chunk.remove();
-    }
-    renumber();
-    focus.focus();
-  };
-
-  form.addEventListener("click", (e) => {
-    const op = e.target.closest("[data-op]");
-    if (op) {
-      e.preventDefault();
-      chunkOp(op);
-      return;
-    }
-    const btn = e.target.closest("[data-md]");
-    if (!btn) return;
-    const ta = btn.closest(".chunk").querySelector("textarea");
-    if (btn.dataset.md === "image") {
-      target = ta;
-      picker.click();
-      return;
-    }
-    apply(ta, btn.dataset.md);
-  });
-  form.addEventListener("keydown", (e) => {
-    if (e.target.name !== "chunk" || !(e.ctrlKey || e.metaKey)) return;
-    const op = { b: "bold", i: "italic", k: "link" }[e.key.toLowerCase()];
-    if (op) {
-      e.preventDefault();
-      apply(e.target, op);
-    }
-  });
+  // ---------- Start ----------
+  const local = (() => { try { return draftId && JSON.parse(localStorage.getItem(LKEY(draftId)) || "null"); } catch { return null; } })();
+  const start = local && local.content ? local.content : D.content;
+  start.chunks.forEach((c, i) => chunksBox.append(makeChunk(c, local ? "" : (D.html || [])[i] || "")));
+  if (!chunks().length) chunksBox.append(makeChunk({}));
+  if (local && trackSel && local.track_id && [...trackSel.options].some((o) => o.value === local.track_id)) trackSel.value = local.track_id;
+  setActive(chunks()[0]);
+  lastSaved = local ? "" : snapshot();
+  if (local) { revision = local.revision || revision; changed(); save(); }
+  if (D.error) announce(D.error);
+  if (!editingPost && D.status === "editing" && D.draft_id && !local) setStatus("Draft saved");
+  flushOrphans();
+  refresh();
+  if (!D.draft_id && !editingPost) textOf(chunks()[0]).focus();
 })();

@@ -1,13 +1,18 @@
 package web
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/oklog/ulid/v2"
+
 	"github.com/orkhan-huseyn/kukijar/internal/adapter/web/templates"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/drafts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
@@ -18,12 +23,13 @@ import (
 func (s *Server) writeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /write", s.writeForm)
 	mux.HandleFunc("POST /write", s.writeSubmit)
-	mux.HandleFunc("POST /write/preview", s.writePreview)
 	mux.HandleFunc("POST /write/invite", s.writeInvite)
 	mux.HandleFunc("GET /p/{id}/edit", s.editForm)
 	mux.HandleFunc("POST /p/{id}/edit", s.editSubmit)
 }
 
+// writeForm is the editor: empty at /write, a draft at /write?draft={id}. ?track={id or slug} picks the track;
+// otherwise it's the one last posted to.
 func (s *Server) writeForm(w http.ResponseWriter, r *http.Request) {
 	if !s.requireUser(w, r) {
 		return
@@ -32,133 +38,221 @@ func (s *Server) writeForm(w http.ResponseWriter, r *http.Request) {
 		s.renderNoInvite(w, r, http.StatusOK, templates.NoInvitePage{})
 		return
 	}
-	s.renderWrite(w, r, http.StatusOK, templates.WritePage{TrackID: r.URL.Query().Get("track"), Chunks: []string{""}})
-}
-
-// writeSubmit handles every composer button, so the editor works without JavaScript:
-// add/delete/move chunks, switch to preview, or post.
-func (s *Server) writeSubmit(w http.ResponseWriter, r *http.Request) {
-	if !s.requireUser(w, r) {
-		return
-	}
-	wp := composerForm(r)
-	if wp.TrackID == "new" {
-		http.Redirect(w, r, "/tracks/new?next=/write", http.StatusSeeOther)
-		return
-	}
-	if r.PostFormValue("action") == "post" {
-		p, err := s.posts.Create(r.Context(), auth.ActorFrom(r.Context()), posts.CreateInput{TrackID: wp.TrackID, Content: mdContent(wp.Chunks)})
-		if err == nil {
-			http.Redirect(w, r, "/p/"+p.Slug, http.StatusSeeOther)
-			return
-		}
-		if wp.Error = composerError(err); wp.Error == "" {
+	s.publishDue(r)
+	q := r.URL.Query()
+	wp := templates.WritePage{Content: posts.ParseContent(nil), TrackID: q.Get("track")}
+	if id := q.Get("draft"); id != "" {
+		d, err := s.drafts.Get(r.Context(), auth.ActorFrom(r.Context()), id)
+		if err != nil {
 			s.fail(w, r, err)
 			return
 		}
-	} else if err := s.composerAction(r, &wp); err != nil {
-		s.fail(w, r, err)
-		return
+		wp.DraftID, wp.Revision, wp.Status, wp.Content, wp.LastError = d.ID, d.Revision, d.Status, d.Content, d.LastError
+		wp.TrackID = ""
+		if d.TrackID != nil {
+			wp.TrackID = *d.TrackID
+		}
+		if d.PublishAt != nil {
+			wp.PublishAt = *d.PublishAt
+		}
+		if d.PostID != nil {
+			wp.PostURL = "/p/" + *d.PostID
+		}
+	}
+	wp.Saved = q.Get("saved") == "1"
+	if q.Get("kept") == "1" {
+		wp.Error = "This draft was also changed somewhere else. We kept both."
 	}
 	s.renderWrite(w, r, http.StatusOK, wp)
 }
 
-// mdContent converts the old editor's Markdown chunks to content.
-func mdContent(chunks []string) posts.Content {
-	c := posts.Content{V: 1}
-	for i, md := range chunks {
-		c.Chunks = append(c.Chunks, posts.FromMarkdown(md, "c"+strconv.Itoa(i+1)))
+// writeSubmit is the editor without JavaScript. Every button saves the draft first (so nothing is lost),
+// then adds, moves or removes chunks and attachments, or posts.
+func (s *Server) writeSubmit(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
 	}
-	return c
+	actor := auth.ActorFrom(r.Context())
+	wp := composerForm(r)
+	action := r.PostFormValue("action")
+	editContent(&wp.Content, action)
+	empty := !slices.ContainsFunc(wp.Content.Chunks, func(c posts.ChunkContent) bool { return !c.Empty() })
+	if wp.DraftID == "" && empty && action != "post" {
+		http.Redirect(w, r, "/write", http.StatusSeeOther)
+		return
+	}
+	if wp.DraftID == "" {
+		wp.DraftID = ulid.Make().String()
+	}
+	kept := ""
+	rev, err := s.saveForm(r, actor, &wp)
+	if errors.Is(err, apperr.ErrConflict) || errors.Is(err, apperr.ErrGone) { // keep both: this text becomes a new draft
+		wp.DraftID, wp.Revision, kept = ulid.Make().String(), 0, "&kept=1"
+		rev, err = s.saveForm(r, actor, &wp)
+	}
+	if err != nil {
+		s.writeError(w, r, wp, err)
+		return
+	}
+	wp.Revision = rev
+	next := "/write?draft=" + wp.DraftID
+	switch {
+	case wp.TrackID == "new":
+		http.Redirect(w, r, "/tracks/new?next="+url.QueryEscape(next), http.StatusSeeOther)
+		return
+	case action == "post":
+		if _, err := s.drafts.Post(r.Context(), actor, wp.DraftID, rev); err != nil {
+			s.writeError(w, r, wp, err)
+			return
+		}
+	case action == "save":
+		next += "&saved=1"
+	}
+	http.Redirect(w, r, next+kept, http.StatusSeeOther)
 }
 
+func (s *Server) saveForm(r *http.Request, actor *auth.Actor, wp *templates.WritePage) (int, error) {
+	content, _ := json.Marshal(wp.Content)
+	var track *string
+	if wp.TrackID != "" && wp.TrackID != "new" {
+		track = &wp.TrackID
+	}
+	rev, _, err := s.drafts.Save(r.Context(), actor, wp.DraftID, drafts.SaveInput{BaseRevision: wp.Revision, TrackID: track, Content: content})
+	return rev, err
+}
+
+// writeError shows a posting or saving problem above the editor, keeping what was written.
+func (s *Server) writeError(w http.ResponseWriter, r *http.Request, wp templates.WritePage, err error) {
+	var ve *apperr.ValidationError
+	switch {
+	case errors.As(err, &ve):
+		wp.Error = ve.Msg
+	case errors.Is(err, apperr.ErrRateLimited):
+		_, limit, _ := s.posts.Allowance(r.Context(), auth.ActorFrom(r.Context()))
+		wp.Error = limitMessage(limit)
+	default:
+		s.fail(w, r, err)
+		return
+	}
+	s.renderWrite(w, r, http.StatusUnprocessableEntity, wp)
+}
+
+// composerForm reads the no-JavaScript editor: one textarea per chunk, and nine parallel fields per attachment.
 func composerForm(r *http.Request) templates.WritePage {
 	r.ParseForm()
-	wp := templates.WritePage{TrackID: r.PostFormValue("track"), Chunks: r.PostForm["chunk"]}
-	if len(wp.Chunks) == 0 {
-		wp.Chunks = []string{""}
+	f := r.PostForm
+	wp := templates.WritePage{TrackID: f.Get("track"), DraftID: f.Get("draft"), TrackTitle: f.Get("track_title")}
+	if !drafts.ValidID(wp.DraftID) {
+		wp.DraftID = ""
+	}
+	wp.Revision, _ = strconv.Atoi(f.Get("revision"))
+	wp.Content.V = 1
+	for i, text := range f["chunk"] {
+		wp.Content.Chunks = append(wp.Content.Chunks, posts.ChunkContent{ID: "c" + strconv.Itoa(i+1), TextMD: text, Attachments: []posts.Attachment{}})
+	}
+	if len(wp.Content.Chunks) == 0 {
+		wp.Content = posts.ParseContent(nil)
+	}
+	at := func(k string, i int) string {
+		if v := f[k]; i < len(v) {
+			return v[i]
+		}
+		return ""
+	}
+	for i, c := range f["att_chunk"] {
+		n, err := strconv.Atoi(c)
+		if err != nil || n < 0 || n >= len(wp.Content.Chunks) {
+			continue
+		}
+		ch := &wp.Content.Chunks[n]
+		ch.Attachments = append(ch.Attachments, posts.Attachment{ID: at("att_id", i), Type: at("att_type", i), Lang: at("att_lang", i),
+			Text: at("att_text", i), Source: at("att_source", i), ImageID: at("att_image", i), Alt: at("att_alt", i), Tex: at("att_tex", i)})
 	}
 	return wp
 }
 
-// composerAction applies the non-publishing buttons: add, del-N, up-N, down-N, preview.
-func (s *Server) composerAction(r *http.Request, wp *templates.WritePage) error {
-	action := r.PostFormValue("action")
-	op, idx, _ := strings.Cut(action, "-")
-	i, _ := strconv.Atoi(idx)
-	inRange := i >= 0 && i < len(wp.Chunks)
-	switch {
-	case action == "add" && len(wp.Chunks) < posts.MaxChunks:
-		wp.Chunks = append(wp.Chunks, "")
-	case op == "del" && inRange && len(wp.Chunks) > 1:
-		wp.Chunks = slices.Delete(wp.Chunks, i, i+1)
-	case op == "up" && inRange && i > 0:
-		wp.Chunks[i-1], wp.Chunks[i] = wp.Chunks[i], wp.Chunks[i-1]
-	case op == "down" && inRange && i < len(wp.Chunks)-1:
-		wp.Chunks[i+1], wp.Chunks[i] = wp.Chunks[i], wp.Chunks[i+1]
-	case action == "preview":
-		html, err := s.posts.Preview(wp.Chunks)
-		if err != nil {
-			return err
+// editContent applies the no-JavaScript buttons: add, del-N, up-N, down-N, code-N, quote-N, formula-N
+// (add that attachment to chunk N) and rm-N-M (remove attachment M of chunk N).
+func editContent(c *posts.Content, action string) {
+	parts := strings.Split(action, "-")
+	n := func(k int) int {
+		if k >= len(parts) {
+			return -1
 		}
-		wp.Preview = append([]string{}, html...)
+		i, err := strconv.Atoi(parts[k])
+		if err != nil {
+			return -1
+		}
+		return i
 	}
-	return nil
-}
-
-// composerError turns a publishing error into a message shown above the draft, or "" if it isn't one.
-func composerError(err error) string {
-	var ve *apperr.ValidationError
+	i := n(1)
+	ok := i >= 0 && i < len(c.Chunks)
 	switch {
-	case errors.As(err, &ve):
-		return ve.Msg
-	case errors.Is(err, apperr.ErrRateLimited):
-		return "You’ve used today’s posts. Your draft is still here; post it tomorrow."
+	case action == "add" && len(c.Chunks) < posts.MaxChunks:
+		c.Chunks = append(c.Chunks, posts.ChunkContent{ID: "c" + strconv.Itoa(len(c.Chunks)+1), Attachments: []posts.Attachment{}})
+	case parts[0] == "del" && ok && len(c.Chunks) > 1:
+		c.Chunks = slices.Delete(c.Chunks, i, i+1)
+	case parts[0] == "up" && ok && i > 0:
+		c.Chunks[i-1], c.Chunks[i] = c.Chunks[i], c.Chunks[i-1]
+	case parts[0] == "down" && ok && i < len(c.Chunks)-1:
+		c.Chunks[i+1], c.Chunks[i] = c.Chunks[i], c.Chunks[i+1]
+	case (parts[0] == "code" || parts[0] == "quote" || parts[0] == "formula") && ok:
+		c.Chunks[i].Attachments = append(c.Chunks[i].Attachments, posts.Attachment{ID: ulid.Make().String(), Type: parts[0]})
+	case parts[0] == "rm" && ok && n(2) >= 0 && n(2) < len(c.Chunks[i].Attachments):
+		c.Chunks[i].Attachments = slices.Delete(c.Chunks[i].Attachments, n(2), n(2)+1)
 	}
-	return ""
-}
-
-// writePreview is the htmx partial for the Preview tab; it uses the post page's renderer.
-func (s *Server) writePreview(w http.ResponseWriter, r *http.Request) {
-	r.ParseForm()
-	html, err := s.posts.Preview(r.PostForm["chunk"])
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.render(w, r, http.StatusOK, templates.PreviewChunks(html))
 }
 
 func (s *Server) renderWrite(w http.ResponseWriter, r *http.Request, status int, wp templates.WritePage) {
-	actor := auth.ActorFrom(r.Context())
-	var err error
-	if !userFrom(r.Context()).CanPost {
+	ctx := r.Context()
+	actor := auth.ActorFrom(ctx)
+	if !userFrom(ctx).CanPost {
 		s.fail(w, r, apperr.ErrForbidden)
 		return
 	}
+	wp.UserID = actor.UserID
+	wp.HTML = wp.HTML[:0]
+	for _, c := range wp.Content.Chunks {
+		wp.HTML = append(wp.HTML, s.posts.TextHTML(c.TextMD))
+	}
+	var err error
+	if wp.Images, err = s.posts.ImageURLs(ctx, actor.UserID, wp.Content); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	title := "Post a kuki · kukijar"
 	if wp.PostID != "" { // editing: the track is fixed and edits don't use the daily allowance
-		p := s.page(r, "Edit kuki · kukijar", "")
-		p.Content = true
-		s.render(w, r, status, templates.Write(p, wp))
-		return
+		title = "Edit kuki · kukijar"
+	} else {
+		if wp.Tracks, err = s.tracks.ByOwner(ctx, actor.UserID); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if len(wp.Tracks) == 0 {
+			http.Redirect(w, r, "/tracks/new?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
+			return
+		}
+		match := func(t trackRow) bool { return wp.TrackID != "" && (t.ID == wp.TrackID || t.Slug == wp.TrackID) }
+		if i := slices.IndexFunc(wp.Tracks, match); i >= 0 {
+			wp.TrackID = wp.Tracks[i].ID
+		} else if wp.DraftID != "" {
+			wp.TrackID = "" // the draft's track was deleted: ask for one
+		} else if last := s.posts.LastTrack(ctx, actor.UserID); last != "" {
+			wp.TrackID = last
+		} else {
+			wp.TrackID = wp.Tracks[0].ID
+		}
+		if wp.Left, wp.Limit, err = s.posts.Allowance(ctx, actor); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if wp.Left == 0 {
+			wp.LimitMsg = limitMessage(wp.Limit)
+		}
 	}
-	if wp.Tracks, err = s.tracks.ByOwner(r.Context(), actor.UserID); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	if len(wp.Tracks) == 0 {
-		http.Redirect(w, r, "/tracks/new?next=/write", http.StatusSeeOther)
-		return
-	}
-	if !slices.ContainsFunc(wp.Tracks, func(t trackRow) bool { return t.ID == wp.TrackID }) {
-		wp.TrackID = wp.Tracks[0].ID
-	}
-	if wp.Left, wp.Limit, err = s.posts.Allowance(r.Context(), actor); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	p := s.page(r, "Post a kuki · kukijar", "")
+	p := s.page(r, title, "")
 	p.Content = true
+	w.Header().Set("Cache-Control", "no-store")
 	s.render(w, r, status, templates.Write(p, wp))
 }
 
@@ -218,6 +312,7 @@ func (s *Server) renderNoInvite(w http.ResponseWriter, r *http.Request, status i
 
 type trackRow = tracks.ListTracksByOwnerRow
 
+// editForm is the same editor for a posted kuki: Save changes, no drafts, no wait, no daily limit.
 func (s *Server) editForm(w http.ResponseWriter, r *http.Request) {
 	if !s.requireUser(w, r) {
 		return
@@ -231,36 +326,49 @@ func (s *Server) editForm(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, apperr.ErrForbidden)
 		return
 	}
-	wp := templates.WritePage{PostID: t.Post.ID, TrackTitle: t.Track.Title}
-	for _, c := range t.Chunks {
-		wp.Chunks = append(wp.Chunks, c.BodyMd)
-	}
-	s.renderWrite(w, r, http.StatusOK, wp)
+	s.renderWrite(w, r, http.StatusOK, templates.WritePage{PostID: t.Post.ID, TrackTitle: t.Track.Title, Content: posts.ContentOf(t.Chunks)})
 }
 
+// editSubmit saves a posted kuki: JSON {content} from editor.js, or the plain form.
 func (s *Server) editSubmit(w http.ResponseWriter, r *http.Request) {
-	if !s.requireUser(w, r) {
+	if !s.signedIn(w, r) {
+		return
+	}
+	id := r.PathValue("id")
+	if wantsJSON(r) {
+		var in struct {
+			Content posts.Content `json:"content"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, drafts.MaxBytes)).Decode(&in); err != nil {
+			s.draftFail(w, r, apperr.Invalid("body", "Bad content"))
+			return
+		}
+		reopened, err := s.posts.Update(r.Context(), auth.ActorFrom(r.Context()), id, in.Content)
+		if err != nil {
+			s.draftFail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"post_url": postURL(id, reopened)})
 		return
 	}
 	wp := composerForm(r)
-	wp.PostID, wp.TrackTitle = r.PathValue("id"), r.PostFormValue("track_title")
-	if r.PostFormValue("action") == "post" {
-		reopened, err := s.posts.Update(r.Context(), auth.ActorFrom(r.Context()), wp.PostID, mdContent(wp.Chunks))
-		if err == nil {
-			next := "/p/" + wp.PostID
-			if reopened {
-				next += "?reopened=1"
-			}
-			http.Redirect(w, r, next, http.StatusSeeOther)
-			return
-		}
-		if wp.Error = composerError(err); wp.Error == "" {
-			s.fail(w, r, err)
-			return
-		}
-	} else if err := s.composerAction(r, &wp); err != nil {
-		s.fail(w, r, err)
+	wp.PostID = id
+	if action := r.PostFormValue("action"); action != "save" {
+		editContent(&wp.Content, action)
+		s.renderWrite(w, r, http.StatusOK, wp)
 		return
 	}
-	s.renderWrite(w, r, http.StatusOK, wp)
+	reopened, err := s.posts.Update(r.Context(), auth.ActorFrom(r.Context()), id, wp.Content)
+	if err != nil {
+		s.writeError(w, r, wp, err)
+		return
+	}
+	http.Redirect(w, r, postURL(id, reopened), http.StatusSeeOther)
+}
+
+func postURL(id string, reopened bool) string {
+	if reopened {
+		return "/p/" + id + "?reopened=1"
+	}
+	return "/p/" + id
 }
