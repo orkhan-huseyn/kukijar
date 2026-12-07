@@ -878,6 +878,7 @@ components:
               id: { type: string }
               type: { type: string, enum: [code, quote, picture, formula] }
               lang: { type: string, description: code }
+              lang_auto: { type: boolean, description: "code: the language was detected, not picked" }
               text: { type: string, description: code or quote }
               source: { type: string, description: quote }
               image_id: { type: string, description: "picture: the id POST /api/v1/images returned. Up to 4 per kuki." }
