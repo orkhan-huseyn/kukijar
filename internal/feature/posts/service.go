@@ -3,9 +3,8 @@ package posts
 
 import (
 	"context"
-	"errors"
 	"encoding/json"
-	"regexp"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -39,31 +38,6 @@ type Service struct {
 
 func NewService(pool *pgxpool.Pool, u *users.Service, md *markdown.Renderer) *Service {
 	return &Service{pool: pool, q: New(pool), users: u, md: md}
-}
-
-// shortcut: Preview and TextLength serve the old Markdown editor until the new one replaces it.
-
-var imageMarkdown = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`)
-
-// TextLength is a chunk's length as the old editor counts it: image links are free.
-func TextLength(chunk string) int {
-	return utf8.RuneCountInString(imageMarkdown.ReplaceAllString(chunk, ""))
-}
-
-// Preview renders chunks exactly as the post page will, without saving.
-func (s *Service) Preview(chunks []string) ([]string, error) {
-	var out []string
-	for _, c := range chunks {
-		if strings.TrimSpace(c) == "" {
-			continue
-		}
-		h, err := s.md.Render(c)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, h)
-	}
-	return out, nil
 }
 
 type zoneKey struct{}
@@ -370,7 +344,6 @@ func (s *Service) Backfill(ctx context.Context) (int, error) {
 		}
 	}
 }
-
 
 // LastTrack is the track the user last posted to, or "".
 func (s *Service) LastTrack(ctx context.Context, userID string) string {

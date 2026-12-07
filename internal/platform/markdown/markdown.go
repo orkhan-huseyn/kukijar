@@ -84,7 +84,7 @@ func policy(imagePrefix string) *bluemonday.Policy {
 	p := bluemonday.NewPolicy()
 	p.RequireParseableURLs(true)
 	p.AllowURLSchemes("http", "https") // links are http or https only (no mailto); relative /media/ images stay allowed
-	p.AllowRelativeURLs(true) // our images are served at /media/ on the same host
+	p.AllowRelativeURLs(true)          // our images are served at /media/ on the same host
 	p.RequireNoFollowOnLinks(true)
 	p.AddTargetBlankToFullyQualifiedLinks(true)
 	p.AllowElements("p", "br", "strong", "em", "del", "code", "pre", "blockquote", "ul", "ol", "li", "hr",
