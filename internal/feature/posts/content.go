@@ -32,14 +32,16 @@ type ChunkContent struct {
 }
 
 type Attachment struct {
-	ID      string `json:"id"`
-	Type    string `json:"type"` // code, quote, picture or formula
-	Lang    string `json:"lang,omitempty"`
-	Text    string `json:"text,omitempty"`   // code or quote
-	Source  string `json:"source,omitempty"` // quote
-	ImageID string `json:"image_id,omitempty"`
-	Alt     string `json:"alt,omitempty"` // picture, up to 300 characters
-	Tex     string `json:"tex,omitempty"` // formula
+	ID   string `json:"id"`
+	Type string `json:"type"` // code, quote, picture or formula
+	Lang string `json:"lang,omitempty"`
+	// LangAuto: the editor detected Lang; the writer didn't pick it, so detection may still change it.
+	LangAuto bool   `json:"lang_auto,omitempty"`
+	Text     string `json:"text,omitempty"`   // code or quote
+	Source   string `json:"source,omitempty"` // quote
+	ImageID  string `json:"image_id,omitempty"`
+	Alt      string `json:"alt,omitempty"` // picture, up to 300 characters
+	Tex      string `json:"tex,omitempty"` // formula
 }
 
 const MaxAlt = 300

@@ -26,14 +26,14 @@
     `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${extra || 2}" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
   const icon = (html) => { const s = document.createElement("span"); s.className = "cmp-ico"; s.innerHTML = html; return s.firstChild; };
   const I = {
-    up: svg('<path d="M12 19V5M6 11l6-6 6 6"/>'), down: svg('<path d="M12 5v14M6 13l6 6 6-6"/>'), x: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+    x: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
     trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'), plus: svg('<path d="M12 5v14M5 12h14"/>', 18, 2.2),
     link: svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>', 18, 1.8),
     list: svg('<path d="M9 6h11M9 12h11M9 18h11M4.5 6v.01M4.5 12v.01M4.5 18v.01"/>', 18, 1.8), code: svg('<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>', 18, 1.8),
     codeblock: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m9 10-2 2 2 2M15 10l2 2-2 2"/>', 18, 1.8),
     picture: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-9 9"/>', 18, 1.8),
     quote: svg('<path d="M6 7h4v4c0 3-1.5 5-4 6M14 7h4v4c0 3-1.5 5-4 6"/>', 18, 1.8), formula: svg('<path d="M17 7V5H7l6 7-6 7h10v-2"/>', 18, 1.8),
-    check: svg('<path d="m5 12 5 5 9-10"/>', 18, 2.4),
+    check: svg('<path d="m5 12 5 5 9-10"/>', 18, 2.4), chev: svg('<path d="m6 9 6 6 6-6"/>', 12, 2.2),
   };
 
   // The + menu follows the track's topic. This is the only place that knows the mapping.
@@ -160,7 +160,9 @@
     ["html", "HTML", /^\s*<(!doctype|html|div|p|span|a)\b/im], ["json", "JSON", /^\s*[{[]\s*"[\w-]+"\s*:/], ["yaml", "YAML", /^[\w-]+:\s*\S*\n[\w-]+:/m],
     ["c", "C", /^\s*#include\s*</m], ["java", "Java", /^\s*(public (static )?(class|void)|System\.out)/m],
   ];
-  const langLabel = (id) => (LANGS.find((l) => l[0] === id) || [])[1] || (id ? id[0].toUpperCase() + id.slice(1) : "Code");
+  // The picker also offers languages we can't detect; "text" is Plain text.
+  const PICK = [...LANGS.map((l) => [l[0], l[1]]), ["typescript", "TypeScript"], ["cpp", "C++"], ["css", "CSS"]].sort((a, b) => a[1].localeCompare(b[1]));
+  const langLabel = (id) => id === "text" ? "Plain text" : (PICK.find((l) => l[0] === id) || [])[1] || (id ? id[0].toUpperCase() + id.slice(1) : "Code");
   const detectLang = (code) => (LANGS.find((l) => l[2].test(code)) || [""])[0];
 
   // ---------- Posting state on load: the server rendered the read-only kuki; we run the countdown ----------
@@ -276,6 +278,16 @@
   const fmtGroup = h("div", { class: "cmp-fmt" }, boldBtn, italicBtn, linkBtn, listBtn, codeBtn);
   const toolbar = h("div", { class: "cmp-toolbar", role: "toolbar", "aria-label": "Add and format" },
     h("div", { class: "cmp-plus-wrap" }, plusBtn, menu), h("span", { class: "cmp-sep", "aria-hidden": "true" }), fmtGroup, linkBox);
+  // Up, down and × for the active chunk: at the toolbar's right end on web, the chunk's bottom right on phones.
+  const ctrlBtn = (label, ic, run) => h("button", { type: "button", class: "cmp-icon", "aria-label": label, title: label, onclick: run }, icon(svg(ic, 14)));
+  const upBtn = ctrlBtn("Move chunk up", '<path d="M12 19V5M6 11l6-6 6 6"/>', () => move(-1));
+  const downBtn = ctrlBtn("Move chunk down", '<path d="M12 5v14M6 13l6 6 6-6"/>', () => move(1));
+  const ctrls = h("div", { class: "cmp-ctrls", role: "group", "aria-label": "This chunk", hidden: true }, upBtn, downBtn,
+    ctrlBtn("Remove chunk", '<path d="M6 6l12 12M18 6 6 18"/>', () => removeChunk(active)));
+  ctrls.addEventListener("mousedown", (e) => e.preventDefault());
+  const phone = matchMedia("(max-width: 760px)");
+  const placeCtrls = () => { if (active) (phone.matches ? active : toolbar).append(ctrls); };
+  phone.addEventListener("change", placeCtrls);
   toolbar.addEventListener("mousedown", (e) => { if (!e.target.closest("input")) e.preventDefault(); }); // keep the text's selection
   toolbar.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { toggleMenu(false); closeLink(true); }
@@ -366,13 +378,8 @@
     const text = h("div", { class: "cmp-text", contenteditable: "true", role: "textbox", "aria-multiline": "true", spellcheck: "true" });
     text.innerHTML = (html || (content.text_md ? blocksHTML(content.text_md) : "")).replace(/>\s*\n\s*</g, "><").trim(); // newlines would show: the box keeps white space
     text.querySelectorAll("img").forEach((x) => x.remove()); // pictures are attachments
-    const count = h("span", { class: "cmp-count" });
-    const head = h("div", { class: "cmp-chunk-head" },
-      h("span", { class: "cmp-n" }), h("span", { class: "cmp-grow" }), count,
-      h("button", { type: "button", class: "cmp-icon cmp-only-active", "aria-label": "Move chunk up", onclick: (e) => move(e, -1) }, icon(I.up)),
-      h("button", { type: "button", class: "cmp-icon cmp-only-active", "aria-label": "Move chunk down", onclick: (e) => move(e, 1) }, icon(I.down)),
-      h("button", { type: "button", class: "cmp-icon cmp-only-active", "aria-label": "Remove chunk", onclick: (e) => removeChunk(e.currentTarget.closest(".cmp-chunk")) }, icon(I.x)));
-    const sec = h("section", { class: "cmp-chunk", "data-id": content.id || "c" + Math.random().toString(36).slice(2, 8) }, head, text, h("div", { class: "cmp-atts" }));
+    const count = h("p", { class: "cmp-count" });
+    const sec = h("section", { class: "cmp-chunk", "data-id": content.id || "c" + Math.random().toString(36).slice(2, 8) }, text, count, h("div", { class: "cmp-atts" }));
     text.addEventListener("paste", onPaste);
     text.addEventListener("keydown", onTextKey);
     (content.attachments || []).forEach((a) => addAttachment(sec, a, false));
@@ -385,6 +392,7 @@
     closeLink(false);
     range = null;
     sec.append(toolbar);
+    placeCtrls();
     refresh();
   }
   chunksBox.addEventListener("focusin", (e) => setActive(e.target.closest(".cmp-chunk")));
@@ -392,11 +400,12 @@
     const sec = e.target.closest(".cmp-chunk");
     if (sec && e.target === sec) textOf(sec).focus();
   });
-  function move(e, d) {
-    const btn = e.currentTarget, sec = btn.closest(".cmp-chunk"), all = chunks(), i = all.indexOf(sec), j = i + d;
+  function move(d) {
+    const btn = d < 0 ? upBtn : downBtn, sec = active, all = chunks(), i = all.indexOf(sec), j = i + d;
     if (j < 0 || j >= all.length) return;
     if (d < 0) all[j].before(sec); else all[j].after(sec);
-    btn.focus();
+    refresh();
+    (btn.disabled ? textOf(sec) : btn).focus();
     announce(`Chunk moved to position ${j + 1}`);
     changed();
   }
@@ -434,7 +443,7 @@
   const uid = () => Math.random().toString(36).slice(2, 10);
   function grow(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
   function addAttachment(sec, a, focus) {
-    a = { id: a.id || uid(), type: a.type, lang: a.lang || "", text: a.text || "", source: a.source || "", image_id: a.image_id || "", alt: a.alt || "", tex: a.tex || "" };
+    a = { id: a.id || uid(), type: a.type, lang: a.lang || "", lang_auto: !!a.lang_auto || !a.lang, text: a.text || "", source: a.source || "", image_id: a.image_id || "", alt: a.alt || "", tex: a.tex || "" };
     const remove = (label) => h("button", { type: "button", class: "cmp-icon cmp-remove", "aria-label": "Remove " + label, title: "Remove " + label,
       onclick: (e) => {
         const box = e.currentTarget.closest(".cmp-att");
@@ -445,17 +454,36 @@
       } }, icon(I.trash));
     let box, first;
     if (a.type === "code") {
-      const label = h("span", { class: "cmp-lang", text: langLabel(a.lang) });
+      // Auto shows the detected language; a language the writer picks is never changed by detection.
+      const label = h("span", { class: "cmp-lang" });
+      const opts = [...PICK];
+      if (a.lang && a.lang !== "text" && !opts.some((l) => l[0] === a.lang)) opts.push([a.lang, langLabel(a.lang)]);
+      const sel = h("select", { class: "cmp-lang-sel", "aria-label": "Code language" }, h("option", { value: "" }),
+        ...opts.map(([v, t]) => h("option", { value: v, text: t })), h("option", { value: "text", text: "Plain text" }));
       const ta = h("textarea", { class: "cmp-code", "aria-label": "Code", placeholder: "Paste your code", spellcheck: "false", wrap: "off", autocapitalize: "off", autocomplete: "off", rows: "2" });
       ta.value = a.text;
+      const show = () => {
+        const auto = box.dataset.auto === "1";
+        if (auto) box.dataset.lang = detectLang(ta.value);
+        const name = langLabel(box.dataset.lang);
+        sel.options[0].textContent = auto && box.dataset.lang ? `Auto (${name})` : "Auto";
+        sel.value = auto ? "" : box.dataset.lang;
+        label.textContent = auto && !box.dataset.lang ? "Auto" : name;
+      };
+      sel.addEventListener("change", () => {
+        box.dataset.auto = sel.value ? "" : "1";
+        box.dataset.lang = sel.value;
+        show();
+        changed();
+      });
       ta.addEventListener("input", () => {
-        const lang = detectLang(ta.value);
-        if (!box.dataset.fixed) { box.dataset.lang = lang; label.textContent = langLabel(lang); }
+        if (box.dataset.auto) show();
         ta.rows = Math.max(2, Math.min(16, ta.value.split("\n").length));
       });
       ta.rows = Math.max(2, Math.min(16, a.text.split("\n").length));
-      box = h("div", { class: "cmp-att cmp-att-code", "data-lang": a.lang }, h("div", { class: "cmp-att-head" }, label, remove("code")), ta);
-      if (a.lang) box.dataset.fixed = "1";
+      box = h("div", { class: "cmp-att cmp-att-code", "data-lang": a.lang, "data-auto": a.lang_auto ? "1" : "" },
+        h("div", { class: "cmp-att-head" }, h("label", { class: "cmp-lang-pick" }, label, icon(I.chev), sel), remove("code")), ta);
+      show();
       first = ta;
     } else if (a.type === "quote") {
       const ta = h("textarea", { class: "cmp-quote", "aria-label": "Quote", placeholder: "Type or paste the quote", rows: "1" });
@@ -539,7 +567,7 @@
       text_md: toMD(textOf(sec)),
       attachments: $$(".cmp-att", sec).map((b) => {
         const t = b.dataset.type, a = { id: b.dataset.id, type: t };
-        if (t === "code") { a.lang = b.dataset.lang || ""; a.text = $(".cmp-code", b).value; }
+        if (t === "code") { a.lang = b.dataset.lang || ""; a.text = $(".cmp-code", b).value; if (b.dataset.auto) a.lang_auto = true; }
         if (t === "quote") { a.text = $(".cmp-quote", b).value; a.source = $(".cmp-source", b).value; }
         if (t === "formula") a.tex = $(".cmp-tex", b).value;
         if (t === "picture") { a.image_id = b.dataset.image || ""; a.alt = $(".cmp-alt", b).value; }
@@ -562,7 +590,6 @@
       sec.classList.toggle("multi", multi);
       sec.classList.toggle("is-active", sec === active);
       sec.setAttribute("aria-label", `Chunk ${i + 1}`);
-      $(".cmp-n", sec).textContent = multi ? String(i + 1) : "";
       t.setAttribute("aria-label", `Chunk ${i + 1}`);
       t.dataset.ph = i === 0 ? "What did you learn or build today?" : "The detail, the source, or the mistake";
       t.dataset.empty = isEmptyText(t) ? "1" : "0";
@@ -570,10 +597,9 @@
       count.textContent = left < 0 ? `${-left} over the limit` : left <= SHOW_LEFT ? `${left} left` : "";
       count.classList.toggle("over", left < 0);
       if (left < 0) over = true;
-      const [up, down] = $$(".cmp-only-active", sec);
-      up.disabled = i === 0;
-      down.disabled = i === all.length - 1;
+      if (sec === active) { upBtn.disabled = i === 0; downBtn.disabled = i === all.length - 1; }
     });
+    ctrls.hidden = !multi;
     addChunkBtn.disabled = all.length >= MAX_CHUNKS;
     const c = content();
     const can = hasContent(c) && !over && !waiting && (editingPost || (trackID() && !D.limit_msg));
@@ -703,7 +729,7 @@
       retryN = 0;
       if (snapshot() === snap) { clearLocal(); dirtyLeave = false; }
       setStatus("Draft saved");
-      if (!location.search.includes(draftId)) history.replaceState(null, "", "/write?draft=" + draftId);
+      if (!location.search.includes(draftId)) history.replaceState(history.state, "", "/write?draft=" + draftId);
       return true;
     }
     if (r.status === 409) { // changed on another device: this text becomes a new draft, nothing is overwritten
@@ -745,9 +771,9 @@
   const leaving = () => { if (!waiting && draftId && snapshot() !== lastSaved && !stopped) save(true); };
   addEventListener("pagehide", leaving);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") leaving(); });
+  // A closed tab, reload or crash keeps the autosaved draft without asking; an edit to a posted kuki has no draft, so the browser asks.
   addEventListener("beforeunload", (e) => {
-    if (!dirtyLeave || waiting) return;
-    if (!editingPost && snapshot() === lastSaved) return;
+    if (!editingPost || !dirtyLeave || waiting) return;
     e.preventDefault();
     e.returnValue = "";
   });
@@ -772,10 +798,10 @@
 
   // ---------- Dialogs ----------
   let backTo = null;
-  function dialog({ title, text, buttons }) {
+  function dialog({ title, text, buttons, onclose }) {
     backTo = document.activeElement;
     const back = h("div", { class: "cmp-dialog-back" });
-    const close = () => { back.remove(); backTo?.focus(); };
+    const close = () => { back.remove(); onclose?.(); backTo?.focus(); };
     const btns = buttons.map((b) => h(b.href ? "a" : "button", { type: b.href ? null : "button", href: b.href || null, class: "cmp-dlg-btn " + (b.class || ""), text: b.text,
       onclick: async (e) => { if (b.run) { e.preventDefault(); await b.run(close); } else if (!b.href) close(); } }));
     const box = h("section", { class: "cmp-dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "cmp-dlg-h", "aria-describedby": "cmp-dlg-p" },
@@ -800,27 +826,33 @@
     ] });
     return d;
   }
-  $$("[data-close]").forEach((a) => a.addEventListener("click", (e) => {
-    const c = content();
+  // Close, a link inside the app and Back ask once when there's something written; go(url) then continues there.
+  let asking = false;
+  function askLeave(url) {
+    const go = (to) => {
+      asking = false;
+      dirtyLeave = false;
+      if (to !== "back") return void (location.href = to);
+      if (history.length > 2) history.go(-2); // past our extra entry
+      else location.href = "/"; // the editor was the tab's first page
+    };
+    if (waiting || stopped === "auth") return go(url); // after Post nothing is asked; signed out, the copy stays on this device
     if (editingPost) {
-      if (!dirtyLeave) return;
-      e.preventDefault();
-      dialog({ title: "Discard changes?", text: "Your edits to this kuki will be lost.", buttons: [
-        { text: "Discard changes", class: "danger", run: async () => { dirtyLeave = false; location.href = a.href; } },
+      if (!dirtyLeave) return go(url);
+      asking = true;
+      return dialog({ title: "Discard changes?", text: "Your edits to this kuki will be lost.", onclose: () => (asking = false), buttons: [
+        { text: "Discard changes", class: "danger", run: async () => go(url) },
         { text: "Keep editing" },
       ] });
-      return;
     }
-    if (!draftId && !hasContent(c)) return; // nothing written: straight to the feed
-    e.preventDefault();
-    const d = dialog({ title: "Keep this as a draft?", text: "You can finish it later, on any device. If you discard it, it’s gone for good.", buttons: [
+    if (!draftId && !hasContent(content())) return go(url); // nothing written: just go
+    asking = true;
+    const d = dialog({ title: "Keep this as a draft?", text: "You can finish it later, on any device. If you discard it, it’s gone for good.", onclose: () => (asking = false), buttons: [
       { text: "Keep draft", class: "primary", run: async () => {
-        if (!hasContent(c) && draftId && !lastSaved) { clearLocal(); dirtyLeave = false; location.href = "/"; return; }
+        if (!hasContent(content()) && draftId && !lastSaved) { clearLocal(); return go(url); }
         if (stopped === "auth") return d.err("Sign in again to save. Your text is kept on this device.");
-        const ok = await flush();
-        if (!ok) return d.err("Not saved. Check your connection and try again.");
-        dirtyLeave = false;
-        location.href = "/";
+        if (!(await flush())) return d.err("Not saved. Check your connection and try again.");
+        go(url);
       } },
       { text: "Discard", class: "danger", run: async () => {
         clearTimeout(saveTimer);
@@ -832,13 +864,30 @@
           if (!r.ok && r.status !== 404 && r.status !== 410) { stopped = ""; return d.err("Couldn’t discard. Try again."); }
         }
         clearLocal();
-        dirtyLeave = false;
-        location.href = "/";
+        go(url);
       } },
       { text: "Continue writing" },
     ] });
-  }));
-
+  }
+  // Links anywhere on the page (Close, logo, Feed, Explore, profile, notifications); new tabs and other sites go as usual.
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("a[href]");
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (a.target && a.target !== "_self" || a.hasAttribute("download") || a.closest(".cmp-dialog, .cmp-text")) return;
+    const url = new URL(a.href, location.href);
+    if (url.origin !== location.origin || url.pathname === location.pathname && url.search === location.search && url.hash) return;
+    e.preventDefault();
+    e.stopImmediatePropagation(); // before htmx
+    askLeave(url.href);
+  }, true);
+  // Back: an extra history entry catches it, then the dialog leaves to where Back was going.
+  if (!history.state?.cmp) history.pushState({ cmp: 1 }, "", location.href); // a reload is already on it
+  addEventListener("popstate", () => {
+    if (asking) return;
+    const here = location.href;
+    history.pushState({ cmp: 1 }, "", here);
+    askLeave("back");
+  });
   // ---------- Post, and Save changes when editing ----------
   function readOnly(on) {
     waiting = on;
