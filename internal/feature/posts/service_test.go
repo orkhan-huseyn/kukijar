@@ -30,7 +30,7 @@ func TestPosts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.Create(ctx, a, CreateInput{Chunks: []string{"hi"}}); !errors.Is(err, apperr.ErrForbidden) {
+	if _, err := s.Create(ctx, a, CreateInput{Content: md("hi")}); !errors.Is(err, apperr.ErrForbidden) {
 		t.Fatalf("reader posted: %v", err)
 	}
 	pool.Exec(ctx, "UPDATE users SET can_post = true, probation = false")
@@ -39,20 +39,20 @@ func TestPosts(t *testing.T) {
 
 	var ve *apperr.ValidationError
 	bad := []CreateInput{
-		{TrackID: tr.ID, Chunks: []string{" ", ""}},
-		{TrackID: tr.ID, Chunks: strings.Split(strings.Repeat("x,", 11), ",")},
-		{TrackID: tr.ID, Chunks: []string{strings.Repeat("é", 1001)}},
-		{TrackID: other.ID, Chunks: []string{"not my track"}},
+		{TrackID: tr.ID, Content: md(" ", "")},
+		{TrackID: tr.ID, Content: md(strings.Split(strings.Repeat("x,", 11), ",")...)},
+		{TrackID: tr.ID, Content: md(strings.Repeat("é", 1001))},
+		{TrackID: other.ID, Content: md("not my track")},
 	}
 	for _, in := range bad {
 		if _, err := s.Create(ctx, a, in); !errors.As(err, &ve) {
-			t.Errorf("%d chunks: want validation error, got %v", len(in.Chunks), err)
+			t.Errorf("%d chunks: want validation error, got %v", len(in.Content.Chunks), err)
 		}
 	}
 
 	var ids []string
 	for i := 1; i <= 3; i++ {
-		p, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Chunks: []string{fmt.Sprintf("Post **%d**", i), "", "second chunk"}})
+		p, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Content: md(fmt.Sprintf("Post **%d**", i), "", "second chunk")})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -61,7 +61,7 @@ func TestPosts(t *testing.T) {
 		}
 		ids = append(ids, p.ID)
 	}
-	if _, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Chunks: []string{"4th"}}); !errors.Is(err, apperr.ErrRateLimited) {
+	if _, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Content: md("4th")}); !errors.Is(err, apperr.ErrRateLimited) {
 		t.Fatalf("4th post in a day: %v", err)
 	}
 	if left, limit, _ := s.Allowance(ctx, a); left != 0 || limit != 3 {
@@ -132,7 +132,7 @@ func TestUpdateAndImageCap(t *testing.T) {
 	ctx := context.Background()
 	us := users.NewService(pool)
 	ts := tracks.NewService(pool, us)
-	s := NewService(pool, us, markdown.New("https://cdn/"))
+	s := NewService(pool, us, markdown.New("/media/"))
 	a := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
 	b := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000002"}
 	us.Onboard(ctx, a, users.OnboardInput{Handle: "aaa", DisplayName: "A"})
@@ -140,25 +140,45 @@ func TestUpdateAndImageCap(t *testing.T) {
 	pool.Exec(ctx, "UPDATE users SET can_post = true, probation = false")
 	tr, _ := ts.Create(ctx, a, tracks.CreateInput{Title: "T"})
 
-	img := "![x](https://cdn/a.png) "
+	pic := func(n int) []Attachment {
+		var out []Attachment
+		for i := range n {
+			id := fmt.Sprintf("IMG%d", i)
+			pool.Exec(ctx, "INSERT INTO post_images (id, owner_id, storage_path, width, height) VALUES ($1, $2, $3, 1, 1) ON CONFLICT DO NOTHING",
+				id, a.UserID, a.UserID+"/"+id+".png")
+			out = append(out, Attachment{ID: id, Type: "picture", ImageID: id, Alt: "a photo"})
+		}
+		return out
+	}
+	five := Content{Chunks: []ChunkContent{{TextMD: "x", Attachments: pic(3)}, {Attachments: pic(5)[3:]}}}
 	var ve *apperr.ValidationError
-	if _, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Chunks: []string{strings.Repeat(img, 3), strings.Repeat(img, 2)}}); !errors.As(err, &ve) {
+	if _, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Content: five}); !errors.As(err, &ve) {
 		t.Fatalf("5 images accepted: %v", err)
 	}
-	// 1,000 characters (996 + 4 spaces) plus image links is still within the limit.
-	p, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Chunks: []string{strings.Repeat("x", 996) + strings.Repeat(img, 4)}})
+	theirs := Content{Chunks: []ChunkContent{{Attachments: []Attachment{{Type: "picture", ImageID: "NOTMINE"}}}}}
+	if _, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Content: theirs}); !errors.As(err, &ve) {
+		t.Fatalf("unknown image accepted: %v", err)
+	}
+	// 1,000 characters plus picture descriptions and formatting is still within the limit.
+	four := Content{Chunks: []ChunkContent{{TextMD: "**" + strings.Repeat("x", 1000) + "**", Attachments: pic(4)}}}
+	p, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Content: four})
 	id := p.ID
 	if err != nil {
 		t.Fatalf("4 images: %v", err)
 	}
+	var attached int
+	pool.QueryRow(ctx, "SELECT count(*) FROM post_images WHERE post_id = $1", id).Scan(&attached)
+	if attached != 4 {
+		t.Fatalf("%d pictures attached to the post", attached)
+	}
 
-	if _, err := s.Update(ctx, b, id, []string{"hijack"}); !errors.Is(err, apperr.ErrForbidden) {
+	if _, err := s.Update(ctx, b, id, md("hijack")); !errors.Is(err, apperr.ErrForbidden) {
 		t.Fatalf("other user edited: %v", err)
 	}
-	if _, err := s.Update(ctx, a, "nope", []string{"x"}); !errors.Is(err, apperr.ErrNotFound) {
+	if _, err := s.Update(ctx, a, "nope", md("x")); !errors.Is(err, apperr.ErrNotFound) {
 		t.Fatalf("missing post: %v", err)
 	}
-	if reopened, err := s.Update(ctx, a, id, []string{"Fixed **typo**", "", "new chunk"}); err != nil || reopened {
+	if reopened, err := s.Update(ctx, a, id, md("Fixed **typo**", "", "new chunk")); err != nil || reopened {
 		t.Fatal(err)
 	}
 	th, _ := s.Get(ctx, id)
@@ -172,7 +192,7 @@ func TestUpdateAndImageCap(t *testing.T) {
 	// Editing a folded kuki reopens it and drops its Slop; other reactions stay.
 	pool.Exec(ctx, "UPDATE posts SET folded = true WHERE id = $1", id)
 	pool.Exec(ctx, `INSERT INTO reactions (user_id, post_id, kind, slop_reason, weight) VALUES ($1, $2, 'slop', 'just filler', 1)`, b.UserID, id)
-	if reopened, err := s.Update(ctx, a, id, []string{"Now with my own code"}); err != nil || !reopened {
+	if reopened, err := s.Update(ctx, a, id, md("Now with my own code")); err != nil || !reopened {
 		t.Fatalf("reopened %v: %v", reopened, err)
 	}
 	var folded bool
@@ -183,8 +203,10 @@ func TestUpdateAndImageCap(t *testing.T) {
 	}
 }
 
-func TestTextLength(t *testing.T) {
-	if n := TextLength("abc ![a photo](/media/u/01ABC.jpg) é"); n != 6 {
-		t.Fatalf("got %d", n)
+func md(chunks ...string) Content {
+	c := Content{V: 1}
+	for _, t := range chunks {
+		c.Chunks = append(c.Chunks, ChunkContent{TextMD: t})
 	}
+	return c
 }

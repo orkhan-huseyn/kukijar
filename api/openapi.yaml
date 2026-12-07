@@ -24,7 +24,7 @@ info:
     **Errors** are `{"error": {"code", "message", "field"}}`. `message` is written for people and can
     be shown as is; `field` names the input it is about (422 only).
 
-    **HTML.** Kuki chunks, excerpts and previews are sanitized HTML from the server's Markdown renderer.
+    **HTML.** Kuki chunks and excerpts are sanitized HTML made by the server; clients send content (see Content), never HTML.
     Images in them are linked as `/media/…`, relative to the API host. Avatar URLs are absolute.
 
     **Paging.** Lists that page return `next`; pass it back as `?cursor=`. No `next` means the last page.
@@ -314,11 +314,11 @@ paths:
           application/json:
             schema:
               type: object
-              required: [track_id, chunks]
+              required: [track_id, content]
               additionalProperties: false
               properties:
                 track_id: { type: string }
-                chunks: { type: array, minItems: 1, maxItems: 10, items: { type: string, description: Markdown } }
+                content: { $ref: "#/components/schemas/Content" }
       responses:
         "201":
           description: Created
@@ -327,26 +327,6 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
-
-  /api/v1/posts/preview:
-    post:
-      tags: [Kukis]
-      summary: Render draft chunks as the kuki will show them
-      security: [{}, { bearer: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [chunks]
-              additionalProperties: false
-              properties: { chunks: { type: array, items: { type: string } } }
-      responses:
-        "200":
-          description: One HTML string per chunk
-          content: { application/json: { schema: { type: object, properties: { html: { type: array, items: { type: string } } } } } }
-        "422": { $ref: "#/components/responses/Error" }
 
   /api/v1/posts/{id}:
     parameters: [{ $ref: "#/components/parameters/postId" }]
@@ -367,9 +347,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [chunks]
+              required: [content]
               additionalProperties: false
-              properties: { chunks: { type: array, minItems: 1, maxItems: 10, items: { type: string } } }
+              properties: { content: { $ref: "#/components/schemas/Content" } }
       responses:
         "200":
           description: Saved
@@ -434,7 +414,7 @@ paths:
     post:
       tags: [Kukis]
       summary: Upload an image for a kuki
-      description: Put the returned url in the chunk's Markdown as is (`![alt](url)`). JPEG and PNG are re-encoded, which drops EXIF data.
+      description: "Put the returned id in a picture attachment's image_id. JPEG and PNG are re-encoded, which drops EXIF data."
       requestBody:
         required: true
         content:
@@ -451,7 +431,8 @@ paths:
               schema:
                 type: object
                 properties:
-                  url: { type: string, description: "/media/… relative to the API host" }
+                  id: { type: string, description: Goes in a picture attachment's image_id. }
+                  url: { type: string, description: "/media/… relative to the API host; only its author can load it until it's in a kuki" }
                   width: { type: integer }
                   height: { type: integer }
         "401": { $ref: "#/components/responses/Error" }
@@ -874,6 +855,34 @@ components:
       content: { application/json: { schema: { type: object, properties: { following: { type: boolean } } } } }
 
   schemas:
+    Content:
+      type: object
+      description: A kuki as the editor writes it. Empty chunks are dropped when posting.
+      required: [chunks]
+      properties:
+        v: { type: integer, enum: [1] }
+        chunks: { type: array, minItems: 1, maxItems: 10, items: { $ref: "#/components/schemas/ChunkContent" } }
+    ChunkContent:
+      type: object
+      description: Text first, then its attachments. Up to 1,000 characters of visible text, code, quote, source and formula.
+      required: [id, text_md, attachments]
+      properties:
+        id: { type: string }
+        text_md: { type: string, description: "Bold, italic, http(s) links, bulleted lists and inline code, written as Markdown." }
+        attachments:
+          type: array
+          items:
+            type: object
+            required: [id, type]
+            properties:
+              id: { type: string }
+              type: { type: string, enum: [code, quote, picture, formula] }
+              lang: { type: string, description: code }
+              text: { type: string, description: code or quote }
+              source: { type: string, description: quote }
+              image_id: { type: string, description: "picture: the id POST /api/v1/images returned. Up to 4 per kuki." }
+              alt: { type: string, maxLength: 300, description: picture }
+              tex: { type: string, description: formula (TeX) }
     Error:
       type: object
       required: [error]
@@ -1084,7 +1093,7 @@ components:
             properties:
               position: { type: integer }
               html: { type: string }
-              markdown: { type: string, description: The author's own kukis only, for editing. }
+              content: { $ref: "#/components/schemas/ChunkContent", description: The author's own kukis only, for editing. }
         prev: { oneOf: [{ $ref: "#/components/schemas/PostLink" }, { type: "null" }] }
         next: { oneOf: [{ $ref: "#/components/schemas/PostLink" }, { type: "null" }] }
         following: { type: boolean }

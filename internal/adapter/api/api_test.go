@@ -129,14 +129,16 @@ func TestAPI(t *testing.T) {
 	c.want(404, "PUT", "/api/v1/tracks/"+trackID+"/status", tomas, map[string]string{"status": "paused"}) // not Tomás's
 	c.want(200, "PUT", "/api/v1/tracks/"+trackID+"/status", amira, map[string]string{"status": "active"})
 
-	post := c.want(201, "POST", "/api/v1/posts", amira, map[string]any{"track_id": trackID, "chunks": []string{"Kadı registers record **the scribe's** summary.", "more"}})
+	post := c.want(201, "POST", "/api/v1/posts", amira, map[string]any{"track_id": trackID, "content": map[string]any{"v": 1, "chunks": []map[string]any{
+		{"id": "c1", "text_md": "Kadı registers record **the scribe's** summary.", "attachments": []any{}},
+		{"id": "c2", "text_md": "more", "attachments": []any{map[string]any{"id": "a1", "type": "quote", "text": "The house is mine.", "source": "Fatma"}}}}}})
 	postID := post["id"].(string)
 	th := c.want(200, "GET", "/api/v1/posts/"+postID, amira, nil)
-	if ch := items(th, "chunks"); len(ch) != 2 || ch[0].(map[string]any)["markdown"] == nil || th["own"] != true || th["reactors"] == nil {
+	if ch := items(th, "chunks"); len(ch) != 2 || ch[0].(map[string]any)["content"] == nil || th["own"] != true || th["reactors"] == nil {
 		t.Fatalf("own thread: %v", th)
 	}
 	th = c.want(200, "GET", "/api/v1/posts/"+postID, "", nil)
-	if ch := items(th, "chunks"); ch[0].(map[string]any)["markdown"] != nil || th["reactors"] != nil ||
+	if ch := items(th, "chunks"); ch[0].(map[string]any)["content"] != nil || th["reactors"] != nil ||
 		!strings.Contains(ch[0].(map[string]any)["html"].(string), "<strong>") {
 		t.Fatalf("public thread: %v", th)
 	}

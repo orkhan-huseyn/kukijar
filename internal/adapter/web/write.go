@@ -47,7 +47,7 @@ func (s *Server) writeSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.PostFormValue("action") == "post" {
-		p, err := s.posts.Create(r.Context(), auth.ActorFrom(r.Context()), posts.CreateInput{TrackID: wp.TrackID, Chunks: wp.Chunks})
+		p, err := s.posts.Create(r.Context(), auth.ActorFrom(r.Context()), posts.CreateInput{TrackID: wp.TrackID, Content: mdContent(wp.Chunks)})
 		if err == nil {
 			http.Redirect(w, r, "/p/"+p.Slug, http.StatusSeeOther)
 			return
@@ -61,6 +61,15 @@ func (s *Server) writeSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.renderWrite(w, r, http.StatusOK, wp)
+}
+
+// mdContent converts the old editor's Markdown chunks to content.
+func mdContent(chunks []string) posts.Content {
+	c := posts.Content{V: 1}
+	for i, md := range chunks {
+		c.Chunks = append(c.Chunks, posts.FromMarkdown(md, "c"+strconv.Itoa(i+1)))
+	}
+	return c
 }
 
 func composerForm(r *http.Request) templates.WritePage {
@@ -236,7 +245,7 @@ func (s *Server) editSubmit(w http.ResponseWriter, r *http.Request) {
 	wp := composerForm(r)
 	wp.PostID, wp.TrackTitle = r.PathValue("id"), r.PostFormValue("track_title")
 	if r.PostFormValue("action") == "post" {
-		reopened, err := s.posts.Update(r.Context(), auth.ActorFrom(r.Context()), wp.PostID, wp.Chunks)
+		reopened, err := s.posts.Update(r.Context(), auth.ActorFrom(r.Context()), wp.PostID, mdContent(wp.Chunks))
 		if err == nil {
 			next := "/p/" + wp.PostID
 			if reopened {
