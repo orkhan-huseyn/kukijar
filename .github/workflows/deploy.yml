@@ -58,13 +58,18 @@ jobs:
           POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
           MOBILE_REDIRECT_URL: ${{ vars.MOBILE_REDIRECT_URL }}
           APPLE_BUNDLE_ID: ${{ vars.APPLE_BUNDLE_ID }}
+          OTEL_EXPORTER_OTLP_ENDPOINT: ${{ vars.OTEL_EXPORTER_OTLP_ENDPOINT }}
+          OTEL_EXPORTER_OTLP_HEADERS: ${{ vars.OTEL_EXPORTER_OTLP_HEADERS }}
+          OTEL_EXPORTER_OTLP_PROTOCOL: ${{ vars.OTEL_EXPORTER_OTLP_PROTOCOL }}
+          OTEL_SERVICE_NAME: ${{ vars.OTEL_SERVICE_NAME }}
         run: |
           for k in APP_URL \
                    SESSION_COOKIE_SECRET CRON_SECRET GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
             eval "v=\${$k}"
             railway variable set "$k=$v" --service "$SERVICE" --skip-deploys >/dev/null
           done
-          for k in POSTHOG_KEY POSTHOG_HOST MOBILE_REDIRECT_URL APPLE_BUNDLE_ID; do # optional: copied only when set
+          for k in POSTHOG_KEY POSTHOG_HOST MOBILE_REDIRECT_URL APPLE_BUNDLE_ID \
+                   OTEL_EXPORTER_OTLP_ENDPOINT OTEL_EXPORTER_OTLP_HEADERS OTEL_EXPORTER_OTLP_PROTOCOL OTEL_SERVICE_NAME; do # optional: copied only when set
             eval "v=\${$k}"
             [ -z "$v" ] || railway variable set "$k=$v" --service "$SERVICE" --skip-deploys >/dev/null
           done
