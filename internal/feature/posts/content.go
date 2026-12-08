@@ -152,6 +152,22 @@ func (c *Content) Check() error {
 	return nil
 }
 
+// endBreak is a hard break ("\" then a line end) with nothing after it to break: the end of the text,
+// a blank line, or a list item. Markdown shows those as a literal "\". The editor saved one at the end of
+// list items before it was fixed. Backslashes before it come in escaped pairs, so a typed "\" is kept.
+var endBreak = regexp.MustCompile(`(^|[^\\])((?:\\\\)*)\\(\n\n|\n[ \t]*(?:[-*+]|1[.)])[ \t]|\n?$)`)
+
+// trimEndBreaks drops endBreaks; repeated because a match can take the character the next one needs.
+func trimEndBreaks(md string) string {
+	for {
+		t := endBreak.ReplaceAllString(md, "$1$2$3")
+		if t == md {
+			return t
+		}
+		md = t
+	}
+}
+
 // toMarkdown is one chunk as stored in chunks.body_md, blocks in order. User text in code, quotes, pictures
 // and formulas is escaped so it can't turn into formatting; code is fenced with more backticks than it contains.
 func toMarkdown(c ChunkContent, imageURL func(id string) string) string {

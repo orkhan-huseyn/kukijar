@@ -2,6 +2,7 @@ package posts
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -280,5 +281,55 @@ func TestRepairOrder(t *testing.T) {
 	}
 	if n, _, _ := s.RepairOrder(ctx); n != 0 {
 		t.Errorf("second run rewrote %d", n)
+	}
+}
+
+func TestRepairBreaks(t *testing.T) {
+	pool := dbtest.Pool(t)
+	ctx := context.Background()
+	us := users.NewService(pool)
+	ts := tracks.NewService(pool, us)
+	s := NewService(pool, us, markdown.New("/media/"))
+	a := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
+	us.Onboard(ctx, a, users.OnboardInput{Handle: "aaa", DisplayName: "A"})
+	pool.Exec(ctx, "UPDATE users SET can_post = true, probation = false")
+	tr, _ := ts.Create(ctx, a, tracks.CreateInput{Title: "T"})
+	p, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Content: md("one", "two")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pic := "![a cat](/media/" + a.UserID + "/IMG1.png)"
+	set := func(pos int, text string, rest ...string) {
+		body := strings.Join(append([]string{text}, rest...), "\n\n")
+		h, _ := s.md.Render(body)
+		c := NewChunk(fmt.Sprintf("c%d", pos), text, nil)
+		if len(rest) > 0 {
+			c.Blocks = append(c.Blocks, Block{ID: "p", Type: "picture", ImageID: "IMG1", Alt: "a cat"})
+		}
+		js, _ := json.Marshal(c)
+		pool.Exec(ctx, "UPDATE chunks SET body_md = $3, body_html = $4, content = $5 WHERE post_id = $1 AND position = $2", p.ID, pos, body, h, js)
+	}
+	set(1, "Look:\n\n- Husserl - _Phenomenology_\\\n- Clark \\& Chalmers\\", pic)
+	set(2, "a real\\\nbreak")
+
+	n, err := s.RepairBreaks(ctx)
+	if err != nil || n != 1 {
+		t.Fatalf("repaired %d: %v", n, err)
+	}
+	th, _ := s.Get(ctx, p.ID)
+	if got := th.Chunks[0].BodyMd; got != "Look:\n\n- Husserl - _Phenomenology_\n- Clark \\& Chalmers\n\n"+pic {
+		t.Errorf("body_md: %q", got)
+	}
+	if h := th.Chunks[0].BodyHtml; strings.Contains(h, "\\") || !strings.Contains(h, "<img") {
+		t.Errorf("body_html: %s", h)
+	}
+	if !strings.Contains(string(th.Chunks[0].Content), `_Phenomenology_\n- Clark \\& Chalmers"`) {
+		t.Errorf("content: %s", th.Chunks[0].Content)
+	}
+	if !strings.Contains(th.Chunks[1].BodyHtml, "<br>") {
+		t.Errorf("a real break was removed: %s", th.Chunks[1].BodyHtml)
+	}
+	if n, _ := s.RepairBreaks(ctx); n != 0 {
+		t.Errorf("second run repaired %d", n)
 	}
 }

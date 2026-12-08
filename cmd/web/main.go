@@ -110,6 +110,11 @@ func run() error {
 			} else if n > 0 {
 				slog.Info("chunks saved as blocks", "chunks", n, "order_repaired", fixed)
 			}
+			if n, err := deps.Posts.RepairBreaks(ctx); err != nil {
+				slog.Error("repair end breaks", "err", err, "done", n)
+			} else if n > 0 {
+				slog.Info("stray backslashes removed", "chunks", n)
+			}
 			if _, err := deps.Drafts.PublishDue(ctx); err != nil {
 				slog.Error("publish due drafts", "err", err)
 			}

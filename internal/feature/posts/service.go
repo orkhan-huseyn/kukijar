@@ -233,6 +233,11 @@ func (s *Service) prepare(ctx context.Context, q *Queries, authorID string, c Co
 				return nil, nil, apperr.Invalid("chunks", "Picture descriptions can be up to 300 characters")
 			}
 		}
+		for i, b := range ch.Blocks {
+			if b.Type == "text" {
+				ch.Blocks[i].MD = trimEndBreaks(b.MD) // drafts and open tabs from before the editor fix still send them
+			}
+		}
 		md := toMarkdown(ch, func(id string) string { return paths[id] })
 		h, err := s.md.Render(md)
 		if err != nil {
@@ -375,6 +380,45 @@ func (s *Service) RepairOrder(ctx context.Context) (rewritten, rebuilt int, err 
 			rewritten++
 		}
 	}
+}
+
+// RepairBreaks removes the stray "\" the editor saved at the end of list items, rendering the chunk again.
+// Only chunks whose text changes are written; safe to repeat.
+func (s *Service) RepairBreaks(ctx context.Context) (int, error) {
+	rows, err := s.q.ChunksWithEndBreaks(ctx)
+	if err != nil {
+		return 0, err
+	}
+	fixed := 0
+	for _, r := range rows {
+		var c ChunkContent
+		if err := json.Unmarshal(r.Content, &c); err != nil {
+			return fixed, err
+		}
+		changed := false
+		for i, b := range c.Blocks {
+			if t := trimEndBreaks(b.MD); b.Type == "text" && t != b.MD {
+				c.Blocks[i].MD, changed = t, true
+			}
+		}
+		if !changed {
+			continue
+		}
+		md := toMarkdown(c, func(id string) string { return imageDest(r.BodyMd, id) })
+		h, err := s.md.Render(md)
+		if err != nil {
+			return fixed, err
+		}
+		js, err := json.Marshal(c)
+		if err != nil {
+			return fixed, err
+		}
+		if err := s.q.SetChunkBody(ctx, SetChunkBodyParams{PostID: r.PostID, Position: r.Position, BodyMd: md, BodyHtml: h, Content: js}); err != nil {
+			return fixed, err
+		}
+		fixed++
+	}
+	return fixed, nil
 }
 
 // inOrder is saved, or the chunk rebuilt from bodyMD when only the rebuild renders the same as bodyMD.

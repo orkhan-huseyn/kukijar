@@ -33,6 +33,15 @@ ORDER BY c.post_id, c.position LIMIT 500;
 -- name: SetChunkContent :exec
 UPDATE chunks SET content = $3 WHERE post_id = $1 AND position = $2;
 
+-- name: ChunksWithEndBreaks :many
+-- Chunks whose Markdown has a hard break ("\" at a line's end); RepairBreaks decides which ones are stray.
+SELECT post_id, position, body_md, content FROM chunks
+WHERE content IS NOT NULL AND body_md ~ '\\(\n|$)'
+ORDER BY post_id, position;
+
+-- name: SetChunkBody :exec
+UPDATE chunks SET body_md = $3, body_html = $4, content = $5 WHERE post_id = $1 AND position = $2;
+
 -- name: AttachPostedImages :exec
 -- Images in posts written before the editor tracked them: they belong to the post whose text names them.
 UPDATE post_images pi SET post_id = c.post_id

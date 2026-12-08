@@ -95,3 +95,18 @@ func TestOldShapeReads(t *testing.T) {
 		t.Errorf("written: %s", b)
 	}
 }
+
+func TestTrimEndBreaks(t *testing.T) {
+	for in, want := range map[string]string{
+		"- a _b_\\\n- c\\\n  - d\\": "- a _b_\n- c\n  - d", // the editor's stray breaks
+		"- \\\n- x\\\n\nnext":       "- \n- x\n\nnext",
+		"line\\\nnext":              "line\\\nnext",    // a real break
+		"typed \\\\\n- x":           "typed \\\\\n- x", // an escaped backslash the writer typed
+		"x\\\n2. y":                 "x\\\n2. y",       // "2." can't start a list here, so the break is real
+		"Clark \\& Chalmers":        "Clark \\& Chalmers",
+	} {
+		if got := trimEndBreaks(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}

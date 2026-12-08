@@ -78,6 +78,45 @@ func (q *Queries) ChunksInOldShape(ctx context.Context) ([]ChunksInOldShapeRow, 
 	return items, nil
 }
 
+const chunksWithEndBreaks = `-- name: ChunksWithEndBreaks :many
+SELECT post_id, position, body_md, content FROM chunks
+WHERE content IS NOT NULL AND body_md ~ '\\(\n|$)'
+ORDER BY post_id, position
+`
+
+type ChunksWithEndBreaksRow struct {
+	PostID   string
+	Position int32
+	BodyMd   string
+	Content  []byte
+}
+
+// Chunks whose Markdown has a hard break ("\" at a line's end); RepairBreaks decides which ones are stray.
+func (q *Queries) ChunksWithEndBreaks(ctx context.Context) ([]ChunksWithEndBreaksRow, error) {
+	rows, err := q.db.Query(ctx, chunksWithEndBreaks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ChunksWithEndBreaksRow
+	for rows.Next() {
+		var i ChunksWithEndBreaksRow
+		if err := rows.Scan(
+			&i.PostID,
+			&i.Position,
+			&i.BodyMd,
+			&i.Content,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const chunksWithoutContent = `-- name: ChunksWithoutContent :many
 SELECT post_id, position, body_md FROM chunks WHERE content IS NULL ORDER BY post_id, position LIMIT 500
 `
@@ -552,6 +591,29 @@ func (q *Queries) Reopen(ctx context.Context, id string) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setChunkBody = `-- name: SetChunkBody :exec
+UPDATE chunks SET body_md = $3, body_html = $4, content = $5 WHERE post_id = $1 AND position = $2
+`
+
+type SetChunkBodyParams struct {
+	PostID   string
+	Position int32
+	BodyMd   string
+	BodyHtml string
+	Content  []byte
+}
+
+func (q *Queries) SetChunkBody(ctx context.Context, arg SetChunkBodyParams) error {
+	_, err := q.db.Exec(ctx, setChunkBody,
+		arg.PostID,
+		arg.Position,
+		arg.BodyMd,
+		arg.BodyHtml,
+		arg.Content,
+	)
+	return err
 }
 
 const setChunkContent = `-- name: SetChunkContent :exec
