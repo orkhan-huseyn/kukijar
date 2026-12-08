@@ -24,7 +24,7 @@ type Content struct {
 	Chunks []ChunkContent `json:"chunks"`
 }
 
-// ChunkContent is text first, then its attachments.
+// ChunkContent is text with attachments placed between its paragraphs (see Attachment.After).
 type ChunkContent struct {
 	ID          string       `json:"id"`
 	TextMD      string       `json:"text_md"` // bold, italic, links, bulleted lists and inline code only
@@ -42,6 +42,8 @@ type Attachment struct {
 	ImageID  string `json:"image_id,omitempty"`
 	Alt      string `json:"alt,omitempty"` // picture, up to 300 characters
 	Tex      string `json:"tex,omitempty"` // formula
+	// After is how many of the text's paragraphs (blank-line separated) come before this attachment; nil means after all of them.
+	After *int `json:"after,omitempty"`
 }
 
 const MaxAlt = 300
@@ -98,11 +100,18 @@ func (c *Content) Check() error {
 // toMarkdown is one chunk as stored in chunks.body_md. User text in attachments is escaped so it
 // can't turn into formatting; code is fenced with more backticks than it contains.
 func toMarkdown(c ChunkContent, imageURL func(id string) string) string {
-	var parts []string
+	var parts, paras []string
 	if t := strings.TrimSpace(c.TextMD); t != "" {
-		parts = append(parts, t)
+		paras = paraSplit.Split(t, -1)
 	}
+	used := 0
 	for _, a := range c.Attachments {
+		at := len(paras)
+		if a.After != nil {
+			at = min(max(*a.After, used), len(paras))
+		}
+		parts = append(parts, paras[used:at]...)
+		used = at
 		switch a.Type {
 		case "code":
 			if strings.TrimSpace(a.Text) == "" {
@@ -138,8 +147,11 @@ func toMarkdown(c ChunkContent, imageURL func(id string) string) string {
 			}
 		}
 	}
+	parts = append(parts, paras[used:]...)
 	return strings.Join(parts, "\n\n")
 }
+
+var paraSplit = regexp.MustCompile(`\n[ \t]*\n\s*`)
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
