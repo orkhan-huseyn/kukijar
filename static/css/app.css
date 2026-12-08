@@ -124,9 +124,6 @@ label, legend { font-size: 14px; font-weight: 600; }
 .note-box span { font-size: 20px; line-height: 1.2; }
 .note-box p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-2); }
 .icon-circle { width: 64px; height: 64px; border-radius: 50%; background: var(--divider); color: var(--ink); display: flex; align-items: center; justify-content: center; }
-.auth-help { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--text-3); }
-.auth-help p { margin: 0; }
-.auth-help strong { color: var(--text-2); font-weight: 600; }
 @media (max-width: 760px) { .auth { padding: 32px 16px; } .auth-card { padding: 24px; } }
 .c-pink   { --a-solid: #c2417a; --a-bg: #fae6ef; --a-fg: #8c2b59; }
 .c-green  { --a-solid: #3f7d20; --a-bg: #e8f3e0; --a-fg: #2d5a17; }
@@ -339,8 +336,6 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
   .status-opt-text span { font-size: 13px; }
 }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.form-card { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; padding: 28px; }
-.form-card p { margin: 0; }
 
 /* post page */
 .post-layout { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: flex-start; }
@@ -1569,8 +1564,6 @@ a.topic-chip:hover { background: var(--border); color: var(--text); }
 .btn-text { height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--text-2); font: 600 15px var(--sans); display: inline-flex; align-items: center; text-decoration: none; cursor: pointer; }
 .cmp-post { height: 44px; padding: 0 22px; border-radius: 12px; font-size: 15px; }
 .cmp-post:disabled { background: var(--border); border-color: var(--border); color: var(--text-3); cursor: default; }
-.cmp-wait { flex: 1; display: flex; flex-direction: column; font-size: 14px; line-height: 1.4; }
-.cmp-wait strong { font-weight: 600; }
 .cmp-done { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--success); }
 .cmp-see { height: 44px; display: inline-flex; align-items: center; font-size: 15px; font-weight: 600; text-underline-offset: 2px; }
 .cmp-readonly .cmp-chunk { gap: 12px; }
