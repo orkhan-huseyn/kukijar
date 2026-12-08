@@ -24,6 +24,13 @@ document.addEventListener("input", (e) => {
 function enhance(root) {
   root.querySelectorAll(".code:not([data-ready])").forEach((block) => {
     block.dataset.ready = "1";
+    // Code without a language in kukis posted before the fix was saved without <pre><code>.
+    if (!block.querySelector("pre")) {
+      const pre = document.createElement("pre");
+      const code = pre.appendChild(document.createElement("code"));
+      code.append(...block.childNodes);
+      block.append(pre);
+    }
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "copy";
