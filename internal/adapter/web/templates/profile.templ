@@ -308,11 +308,7 @@ templ profileDrafts(p Page, pr ProfilePage) {
 					</div>
 					<p class="pcard-body">{ d.Title }</p>
 					<div class="pcard-foot">
-						if d.Error != "" {
-							<span class="form-error">{ "Not posted: " + d.Error }</span>
-						} else {
-							<span class="pcard-when">{ "Edited " + draftAgo(d.UpdatedAt) }</span>
-						}
+						<span class="pcard-when">{ "Edited " + draftAgo(d.UpdatedAt) }</span>
 					</div>
 					<a class="card-link" href={ templ.SafeURL("/write?draft=" + d.ID) } aria-label={ "Open draft: " + d.Title }></a>
 				</article>

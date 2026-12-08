@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -44,7 +43,6 @@ type Item struct {
 	Title     string    `json:"title"` // the first line of text, or the first attachment's kind
 	Track     string    `json:"track"`
 	Chunks    int       `json:"chunks"`
-	Error     string    `json:"error,omitempty"` // why posting it failed, if it did
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
@@ -64,11 +62,7 @@ func (s *Service) List(ctx context.Context, actor *auth.Actor) ([]Item, error) {
 		if title == "" {
 			continue
 		}
-		it := Item{ID: r.ID, Title: title, Track: r.TrackTitle, Chunks: n, UpdatedAt: r.UpdatedAt}
-		if r.LastError != nil {
-			it.Error = *r.LastError
-		}
-		out = append(out, it)
+		out = append(out, Item{ID: r.ID, Title: title, Track: r.TrackTitle, Chunks: n, UpdatedAt: r.UpdatedAt})
 	}
 	return out, nil
 }
@@ -109,9 +103,8 @@ type View struct {
 	TrackID   *string
 	Content   posts.Content
 	Revision  int
-	Status    string // editing, posting or posted
+	Status    string // editing or posted
 	PostID    *string
-	LastError string
 }
 
 // Get opens a draft. Anyone but its author, and drafts in the trash or discarded, get not found.
@@ -125,12 +118,8 @@ func (s *Service) Get(ctx context.Context, actor *auth.Actor, id string) (*View,
 	} else if err != nil {
 		return nil, err
 	}
-	out := &View{ID: d.ID, TrackID: d.TrackID, Content: posts.ParseContent(d.Content), Revision: int(d.Revision),
-		Status: d.Status, PostID: d.PostID}
-	if d.LastError != nil {
-		out.LastError = *d.LastError
-	}
-	return out, nil
+	return &View{ID: d.ID, TrackID: d.TrackID, Content: posts.ParseContent(d.Content), Revision: int(d.Revision),
+		Status: d.Status, PostID: d.PostID}, nil
 }
 
 type SaveInput struct {
@@ -268,7 +257,7 @@ func (s *Service) Discard(ctx context.Context, actor *auth.Actor, id string) err
 	}
 	n, err := s.q.DiscardDraft(ctx, DiscardDraftParams{ID: id, AuthorID: actor.UserID})
 	if err == nil && n == 0 {
-		return apperr.ErrConflict // posting, posted or someone else's: nothing to discard
+		return apperr.ErrConflict // posted or someone else's: nothing to discard
 	}
 	return err
 }
@@ -284,13 +273,13 @@ func (s *Service) one(actor *auth.Actor, f func(userID string) (int64, error)) e
 	return err
 }
 
-// Post checks the draft can be published and publishes it, returning the new post's id. In one transaction
-// that locks the author's row it checks posting access, the track, the limits and the daily allowance, and
-// marks the draft posting (it takes a place); PublishDue then publishes it.
+// Post publishes a draft and returns the new post's id. One transaction locks the author's row, checks
+// posting access and the daily allowance, creates the post and marks the draft posted.
 func (s *Service) Post(ctx context.Context, actor *auth.Actor, id string, revision int) (string, error) {
 	if actor == nil {
 		return "", apperr.ErrForbidden
 	}
+	var postID string
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := s.posts.Reserve(ctx, tx, actor); err != nil {
 			return err
@@ -305,76 +294,17 @@ func (s *Service) Post(ctx context.Context, actor *auth.Actor, id string, revisi
 		if d.Status != "editing" || int(d.Revision) != revision {
 			return apperr.ErrConflict
 		}
-		if err := s.posts.Validate(ctx, tx, actor.UserID, d.TrackID, posts.ParseContent(d.Content)); err != nil {
+		if d.TrackID == nil {
+			return apperr.Invalid("track", "Pick a track for this kuki")
+		}
+		p, err := s.posts.Publish(ctx, tx, actor.UserID, *d.TrackID, posts.ParseContent(d.Content))
+		if err != nil {
 			return err
 		}
-		return q.SetPosting(ctx, id)
+		postID = p.ID
+		return q.MarkPosted(ctx, MarkPostedParams{ID: id, PostID: &p.ID})
 	})
-	if err != nil {
-		return "", err
-	}
-	if _, err := s.PublishDue(ctx); err != nil {
-		return "", err
-	}
-	d, err := s.Get(ctx, actor, id)
-	switch {
-	case err != nil:
-		return "", err
-	case d.Status == "posted" && d.PostID != nil:
-		return *d.PostID, nil
-	case d.LastError != "":
-		return "", apperr.Invalid("draft", d.LastError)
-	}
-	return "", apperr.ErrConflict
-}
-
-// PublishDue publishes every draft marked posting, each exactly once: rows are taken with FOR UPDATE
-// SKIP LOCKED, so Post, a page load, app start and the cron can all call it at once.
-// A draft that can't be published goes back to editing with last_error set.
-func (s *Service) PublishDue(ctx context.Context) (int, error) {
-	n := 0
-	for {
-		found := false
-		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-			q := s.q.WithTx(tx)
-			d, err := q.NextDue(ctx)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return nil
-			} else if err != nil {
-				return err
-			}
-			found = true
-			sp, err := tx.Begin(ctx) // a savepoint: a failed publish rolls back alone
-			if err != nil {
-				return err
-			}
-			var p posts.Post
-			if d.TrackID == nil {
-				err = apperr.Invalid("track", "Pick a track for this kuki")
-			} else {
-				p, err = s.posts.Publish(ctx, sp, d.AuthorID, *d.TrackID, posts.ParseContent(d.Content))
-			}
-			if err != nil {
-				sp.Rollback(ctx)
-				msg := "Posting failed. Try again."
-				var ve *apperr.ValidationError
-				if errors.As(err, &ve) {
-					msg = ve.Msg
-				} else {
-					slog.Error("drafts: publish", "draft", d.ID, "err", err)
-				}
-				return q.MarkFailed(ctx, MarkFailedParams{ID: d.ID, LastError: &msg})
-			}
-			if err := sp.Commit(ctx); err != nil {
-				return err
-			}
-			n++
-			return q.MarkPosted(ctx, MarkPostedParams{ID: d.ID, PostID: &p.ID})
-		})
-		if err != nil || !found {
-			return n, err
-		}
-	}
+	return postID, err
 }
 
 // Cleanup is the daily sweep of old trash, discarded and posted rows, and empty drafts.

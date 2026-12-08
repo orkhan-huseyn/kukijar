@@ -101,7 +101,7 @@ func (s *Service) allowance(ctx context.Context, q *Queries, actor *auth.Actor) 
 }
 
 // Reserve takes one of today's places inside the caller's transaction, after locking the author's row so two
-// tabs can't both take the last one. The caller then publishes or marks a draft as posting in the same tx.
+// tabs can't both take the last one. The caller then publishes in the same tx.
 func (s *Service) Reserve(ctx context.Context, tx pgx.Tx, actor *auth.Actor) error {
 	q := s.q.WithTx(tx)
 	if err := q.LockUser(ctx, actor.UserID); err != nil {
@@ -159,19 +159,6 @@ func (s *Service) Publish(ctx context.Context, tx pgx.Tx, authorID, trackID stri
 	}
 	_, err = s.users.MaybeEndProbation(ctx, tx, authorID) // the slow route counts kukis
 	return p, err
-}
-
-// Validate is everything Publish checks, without writing: posting a draft runs it before the wait starts.
-func (s *Service) Validate(ctx context.Context, tx pgx.Tx, authorID string, trackID *string, c Content) error {
-	q := s.q.WithTx(tx)
-	if trackID == nil {
-		return apperr.Invalid("track", "Pick a track for this kuki")
-	}
-	if err := s.checkTrack(ctx, q, authorID, *trackID); err != nil {
-		return err
-	}
-	_, _, err := s.prepare(ctx, q, authorID, c)
-	return err
 }
 
 func (s *Service) checkTrack(ctx context.Context, q *Queries, authorID, trackID string) error {

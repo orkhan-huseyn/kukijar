@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sync"
 	"testing"
 
 	"github.com/oklog/ulid/v2"
@@ -103,19 +102,12 @@ func TestDrafts(t *testing.T) {
 	if _, err := s.Post(ctx, a, d1, 0); !errors.Is(err, apperr.ErrConflict) {
 		t.Fatalf("post with old revision: %v", err)
 	}
-	var wg sync.WaitGroup
-	got := make(chan string, 5)
-	for range 5 {
-		wg.Add(1)
-		go func() { defer wg.Done(); id, _ := s.Post(ctx, a, d1, 1); got <- id; s.PublishDue(ctx) }()
+	postID, err := s.Post(ctx, a, d1, 1)
+	if err != nil {
+		t.Fatal(err)
 	}
-	wg.Wait()
-	close(got)
-	postID := ""
-	for id := range got {
-		if id != "" {
-			postID = id
-		}
+	if _, err := s.Post(ctx, a, d1, 1); !errors.Is(err, apperr.ErrConflict) {
+		t.Fatalf("second post of one draft: %v", err)
 	}
 	var n int
 	pool.QueryRow(ctx, "SELECT count(*) FROM posts WHERE author_id = $1", a.UserID).Scan(&n)
@@ -147,15 +139,17 @@ func TestDrafts(t *testing.T) {
 		t.Fatalf("two tabs: %v / %v", e1, e2)
 	}
 
-	// A draft whose track was deleted can't post; a failed publish goes back to editing with a reason.
+	// A draft that fails to publish stays editing, and nothing is posted.
+	var ve *apperr.ValidationError
 	d2 := ulid.Make().String()
 	s.Save(ctx, a, d2, SaveInput{TrackID: &tr.ID, Content: text("ok")})
-	pool.Exec(ctx, "UPDATE drafts SET status = 'posting', content = $2, publish_at = now() WHERE id = $1", d2, []byte(`{"v":1,"chunks":[{"id":"c1","text_md":" ","attachments":[]}]}`))
-	s.PublishDue(ctx)
-	if v, _ := s.Get(ctx, a, d2); v.Status != "editing" || v.LastError == "" {
+	pool.Exec(ctx, "UPDATE drafts SET content = $2 WHERE id = $1", d2, []byte(`{"v":1,"chunks":[{"id":"c1","text_md":" ","attachments":[]}]}`))
+	if _, err := s.Post(ctx, a, d2, 1); !errors.As(err, &ve) {
+		t.Fatalf("posted an empty kuki: %v", err)
+	}
+	if v, _ := s.Get(ctx, a, d2); v.Status != "editing" {
 		t.Fatalf("failed publish: %+v", v)
 	}
-	var ve *apperr.ValidationError
 	nt := ulid.Make().String()
 	s.Save(ctx, a, nt, SaveInput{Content: text("no track")})
 	if _, err := s.Post(ctx, a, nt, 1); !errors.As(err, &ve) {
