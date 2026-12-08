@@ -55,15 +55,15 @@ func run() error {
 		return err
 	}
 	applog.ReportErrors(cfg.PostHogKey, cfg.PostHogHost, cfg.Version)
-	stopMetrics, err := telemetry.Setup(ctx, cfg.PostHogKey, cfg.PostHogHost, cfg.Version)
+	stopTelemetry, err := telemetry.Setup(ctx, cfg.Version)
 	if err != nil {
-		return fmt.Errorf("metrics: %w", err)
+		return fmt.Errorf("telemetry: %w", err)
 	}
 	defer func() {
 		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := stopMetrics(flushCtx); err != nil {
-			slog.Warn("metrics: flush failed", "err", err)
+		if err := stopTelemetry(flushCtx); err != nil {
+			slog.Warn("telemetry: flush failed", "err", err)
 		}
 	}()
 
