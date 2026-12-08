@@ -864,19 +864,22 @@ components:
         chunks: { type: array, minItems: 1, maxItems: 10, items: { $ref: "#/components/schemas/ChunkContent" } }
     ChunkContent:
       type: object
-      description: Text first, then its attachments. Up to 1,000 characters of visible text, code, quote, source and formula.
-      required: [id, text_md, attachments]
+      description: >-
+        A chunk top to bottom: text, code, quotes, pictures and formulas in the order they're written.
+        Up to 1,000 characters of visible text, code, quote, source and formula.
+        The shape from before blocks (text_md, then attachments) is still accepted and read as text followed by the attachments.
+      required: [id, blocks]
       properties:
         id: { type: string }
-        text_md: { type: string, description: "Bold, italic, http(s) links, bulleted lists and inline code, written as Markdown." }
-        attachments:
+        blocks:
           type: array
           items:
             type: object
-            required: [id, type]
+            required: [type]
             properties:
               id: { type: string }
-              type: { type: string, enum: [code, quote, picture, formula] }
+              type: { type: string, enum: [text, code, quote, picture, formula] }
+              md: { type: string, description: "text: bold, italic, http(s) links, bulleted lists and inline code, written as Markdown." }
               lang: { type: string, description: code }
               lang_auto: { type: boolean, description: "code: the language was detected, not picked" }
               text: { type: string, description: code or quote }
@@ -884,7 +887,6 @@ components:
               image_id: { type: string, description: "picture: the id POST /api/v1/images returned. Up to 4 per kuki." }
               alt: { type: string, maxLength: 300, description: picture }
               tex: { type: string, description: formula (TeX) }
-              after: { type: integer, minimum: 0, description: "How many of text_md's blank-line-separated paragraphs come before it. Leave it out to place it after all of them." }
     Error:
       type: object
       required: [error]

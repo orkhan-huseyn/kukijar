@@ -24,16 +24,17 @@ type Content struct {
 	Chunks []ChunkContent `json:"chunks"`
 }
 
-// ChunkContent is text with attachments placed between its paragraphs (see Attachment.After).
+// ChunkContent is a chunk top to bottom: text, code, quotes, pictures and formulas in the order they're written.
 type ChunkContent struct {
-	ID          string       `json:"id"`
-	TextMD      string       `json:"text_md"` // bold, italic, links, bulleted lists and inline code only
-	Attachments []Attachment `json:"attachments"`
+	ID     string  `json:"id"`
+	Blocks []Block `json:"blocks"`
 }
 
-type Attachment struct {
-	ID   string `json:"id"`
-	Type string `json:"type"` // code, quote, picture or formula
+// Block is one piece of a chunk.
+type Block struct {
+	ID   string `json:"id,omitempty"`
+	Type string `json:"type"`         // text, code, quote, picture or formula
+	MD   string `json:"md,omitempty"` // text: bold, italic, links, bulleted lists and inline code only
 	Lang string `json:"lang,omitempty"`
 	// LangAuto: the editor detected Lang; the writer didn't pick it, so detection may still change it.
 	LangAuto bool   `json:"lang_auto,omitempty"`
@@ -42,19 +43,73 @@ type Attachment struct {
 	ImageID  string `json:"image_id,omitempty"`
 	Alt      string `json:"alt,omitempty"` // picture, up to 300 characters
 	Tex      string `json:"tex,omitempty"` // formula
-	// After is how many of the text's paragraphs (blank-line separated) come before this attachment; nil means after all of them.
-	After *int `json:"after,omitempty"`
 }
 
 const MaxAlt = 300
 
+// UnmarshalJSON also reads chunks saved before blocks, as text_md then attachments.
+func (c *ChunkContent) UnmarshalJSON(b []byte) error {
+	var v struct {
+		ID          string  `json:"id"`
+		Blocks      []Block `json:"blocks"`
+		TextMD      string  `json:"text_md"`
+		Attachments []Block `json:"attachments"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	c.ID, c.Blocks = v.ID, v.Blocks
+	if c.Blocks == nil {
+		c.Blocks = NewChunk("", v.TextMD, v.Attachments).Blocks
+	}
+	return nil
+}
+
+// MarshalJSON writes no blocks as [] so readers never see null.
+func (c ChunkContent) MarshalJSON() ([]byte, error) {
+	type plain ChunkContent
+	if c.Blocks == nil {
+		c.Blocks = []Block{}
+	}
+	return json.Marshal(plain(c))
+}
+
+// NewChunk is text followed by other blocks, the only order the no-JavaScript editor can show.
+func NewChunk(id, text string, items []Block) ChunkContent {
+	c := ChunkContent{ID: id, Blocks: []Block{}}
+	if strings.TrimSpace(text) != "" {
+		c.Blocks = append(c.Blocks, Block{Type: "text", MD: text})
+	}
+	c.Blocks = append(c.Blocks, items...)
+	return c
+}
+
+// Text is the chunk's text blocks as one Markdown text.
+func (c ChunkContent) Text() string {
+	var t []string
+	for _, b := range c.Blocks {
+		if b.Type == "text" && strings.TrimSpace(b.MD) != "" {
+			t = append(t, strings.TrimSpace(b.MD))
+		}
+	}
+	return strings.Join(t, "\n\n")
+}
+
+// Items is every block but text, in order.
+func (c ChunkContent) Items() []Block {
+	var out []Block
+	for _, b := range c.Blocks {
+		if b.Type != "text" {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
 // Empty is true when the chunk has nothing a reader would see.
 func (c ChunkContent) Empty() bool {
-	if strings.TrimSpace(c.TextMD) != "" {
-		return false
-	}
-	for _, a := range c.Attachments {
-		if strings.TrimSpace(a.Text+a.Source+a.Tex) != "" || a.ImageID != "" {
+	for _, b := range c.Blocks {
+		if strings.TrimSpace(b.MD+b.Text+b.Source+b.Tex) != "" || b.ImageID != "" {
 			return false
 		}
 	}
@@ -65,12 +120,12 @@ func (c ChunkContent) Empty() bool {
 // Formatting marks, link addresses, line breaks and picture descriptions are free; editor.js counts the same way.
 func (s *Service) Length(c ChunkContent) int {
 	n := 0
-	if strings.TrimSpace(c.TextMD) != "" {
-		if h, err := s.md.Render(c.TextMD); err == nil {
+	if t := c.Text(); t != "" {
+		if h, err := s.md.Render(t); err == nil {
 			n += visible(markdown.Plain(h))
 		}
 	}
-	for _, a := range c.Attachments {
+	for _, a := range c.Blocks {
 		n += visible(a.Text) + visible(a.Source) + visible(a.Tex)
 	}
 	return n
@@ -80,7 +135,7 @@ func visible(s string) int {
 	return utf8.RuneCountInString(s) - strings.Count(s, "\n") - strings.Count(s, "\r")
 }
 
-var attTypes = map[string]bool{"code": true, "quote": true, "picture": true, "formula": true}
+var blockTypes = map[string]bool{"text": true, "code": true, "quote": true, "picture": true, "formula": true}
 
 // Check is the shape every saved content must have; posting asks for more (see prepare).
 func (c *Content) Check() error {
@@ -88,8 +143,8 @@ func (c *Content) Check() error {
 		return apperr.Invalid("chunks", "A kuki can have up to 10 chunks")
 	}
 	for _, ch := range c.Chunks {
-		for _, a := range ch.Attachments {
-			if !attTypes[a.Type] {
+		for _, a := range ch.Blocks {
+			if !blockTypes[a.Type] {
 				return apperr.Invalid("chunks", "Unknown attachment")
 			}
 		}
@@ -97,22 +152,16 @@ func (c *Content) Check() error {
 	return nil
 }
 
-// toMarkdown is one chunk as stored in chunks.body_md. User text in attachments is escaped so it
-// can't turn into formatting; code is fenced with more backticks than it contains.
+// toMarkdown is one chunk as stored in chunks.body_md, blocks in order. User text in code, quotes, pictures
+// and formulas is escaped so it can't turn into formatting; code is fenced with more backticks than it contains.
 func toMarkdown(c ChunkContent, imageURL func(id string) string) string {
-	var parts, paras []string
-	if t := strings.TrimSpace(c.TextMD); t != "" {
-		paras = paraSplit.Split(t, -1)
-	}
-	used := 0
-	for _, a := range c.Attachments {
-		at := len(paras)
-		if a.After != nil {
-			at = min(max(*a.After, used), len(paras))
-		}
-		parts = append(parts, paras[used:at]...)
-		used = at
+	var parts []string
+	for _, a := range c.Blocks {
 		switch a.Type {
+		case "text":
+			if t := strings.TrimSpace(a.MD); t != "" {
+				parts = append(parts, t)
+			}
 		case "code":
 			if strings.TrimSpace(a.Text) == "" {
 				continue
@@ -147,11 +196,8 @@ func toMarkdown(c ChunkContent, imageURL func(id string) string) string {
 			}
 		}
 	}
-	parts = append(parts, paras[used:]...)
 	return strings.Join(parts, "\n\n")
 }
-
-var paraSplit = regexp.MustCompile(`\n[ \t]*\n\s*`)
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
@@ -183,36 +229,43 @@ func escapeMD(s string) string {
 
 var oldParser = goldmark.New(goldmark.WithExtensions(extension.GFM, mathjax.MathJax)).Parser()
 
-// FromMarkdown converts a chunk written before the editor stored content: code blocks, quotes, lone
-// pictures and display formulas become attachments; everything else stays as text, in order, before them.
+// FromMarkdown converts a chunk written as Markdown: code blocks, quotes, lone pictures and display formulas
+// become their own blocks; the rest is text. Everything stays in the order it was written.
 func FromMarkdown(md, id string) ChunkContent {
 	src := []byte(md)
 	doc := oldParser.Parse(text.NewReader(src))
-	c := ChunkContent{ID: id, Attachments: []Attachment{}}
+	c := ChunkContent{ID: id, Blocks: []Block{}}
 	var texts []string
 	n := 0
-	att := func(a Attachment) {
+	flush := func() {
+		if len(texts) > 0 {
+			c.Blocks = append(c.Blocks, Block{Type: "text", MD: strings.Join(texts, "\n\n")})
+			texts = nil
+		}
+	}
+	att := func(a Block) {
+		flush()
 		n++
 		a.ID = id + "a" + strconv.Itoa(n)
-		c.Attachments = append(c.Attachments, a)
+		c.Blocks = append(c.Blocks, a)
 	}
 	for b := doc.FirstChild(); b != nil; b = b.NextSibling() {
 		switch v := b.(type) {
 		case *ast.FencedCodeBlock:
-			att(Attachment{Type: "code", Lang: string(v.Language(src)), Text: strings.TrimRight(lines(v, src), "\n")})
+			att(Block{Type: "code", Lang: string(v.Language(src)), Text: strings.TrimRight(lines(v, src), "\n")})
 			continue
 		case *ast.CodeBlock:
-			att(Attachment{Type: "code", Text: strings.TrimRight(lines(v, src), "\n")})
+			att(Block{Type: "code", Text: strings.TrimRight(lines(v, src), "\n")})
 			continue
 		case *mathjax.MathBlock:
-			att(Attachment{Type: "formula", Tex: strings.TrimSpace(lines(v, src))})
+			att(Block{Type: "formula", Tex: strings.TrimSpace(lines(v, src))})
 			continue
 		case *ast.Blockquote:
 			var paras []string
 			for p := v.FirstChild(); p != nil; p = p.NextSibling() {
 				paras = append(paras, unescape(strings.TrimSpace(string(p.Text(src))))) //nolint:staticcheck // plain text is what we want
 			}
-			q := Attachment{Type: "quote"}
+			q := Block{Type: "quote"}
 			if k := len(paras); k > 1 && strings.HasPrefix(paras[k-1], "—") {
 				q.Source = strings.TrimSpace(strings.TrimPrefix(paras[k-1], "—"))
 				paras = paras[:k-1]
@@ -223,7 +276,7 @@ func FromMarkdown(md, id string) ChunkContent {
 		case *ast.Paragraph:
 			if img, ok := v.FirstChild().(*ast.Image); ok && v.ChildCount() == 1 {
 				file := path.Base(string(img.Destination))
-				att(Attachment{Type: "picture", ImageID: strings.TrimSuffix(file, path.Ext(file)), Alt: unescape(string(img.Text(src)))}) //nolint:staticcheck
+				att(Block{Type: "picture", ImageID: strings.TrimSuffix(file, path.Ext(file)), Alt: unescape(string(img.Text(src)))}) //nolint:staticcheck
 				continue
 			}
 		}
@@ -231,8 +284,20 @@ func FromMarkdown(md, id string) ChunkContent {
 			texts = append(texts, t)
 		}
 	}
-	c.TextMD = strings.Join(texts, "\n\n")
+	flush()
 	return c
+}
+
+var mdImage = regexp.MustCompile(`!\[[^\]]*\]\(<?([^)\s>]+)`)
+
+// imageDest is the address md uses for the picture FromMarkdown names id.
+func imageDest(md, id string) string {
+	for _, m := range mdImage.FindAllStringSubmatch(md, -1) {
+		if f := path.Base(m[1]); strings.TrimSuffix(f, path.Ext(f)) == id {
+			return m[1]
+		}
+	}
+	return ""
 }
 
 var mdEscape = regexp.MustCompile("\\\\([!-/:-@\\[-`{-~])")
@@ -277,7 +342,7 @@ func blockSource(n ast.Node, src []byte) string {
 func ParseContent(b []byte) Content {
 	var c Content
 	if json.Unmarshal(b, &c) != nil || len(c.Chunks) == 0 {
-		c = Content{V: 1, Chunks: []ChunkContent{{ID: "c1", Attachments: []Attachment{}}}}
+		c = Content{V: 1, Chunks: []ChunkContent{{ID: "c1", Blocks: []Block{}}}}
 	}
 	c.V = 1
 	return c

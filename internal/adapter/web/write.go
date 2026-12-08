@@ -147,12 +147,8 @@ func composerForm(r *http.Request) templates.WritePage {
 	}
 	wp.Revision, _ = strconv.Atoi(f.Get("revision"))
 	wp.Content.V = 1
-	for i, text := range f["chunk"] {
-		wp.Content.Chunks = append(wp.Content.Chunks, posts.ChunkContent{ID: "c" + strconv.Itoa(i+1), TextMD: text, Attachments: []posts.Attachment{}})
-	}
-	if len(wp.Content.Chunks) == 0 {
-		wp.Content = posts.ParseContent(nil)
-	}
+	texts := f["chunk"]
+	items := make([][]posts.Block, len(texts))
 	at := func(k string, i int) string {
 		if v := f[k]; i < len(v) {
 			return v[i]
@@ -161,12 +157,17 @@ func composerForm(r *http.Request) templates.WritePage {
 	}
 	for i, c := range f["att_chunk"] {
 		n, err := strconv.Atoi(c)
-		if err != nil || n < 0 || n >= len(wp.Content.Chunks) {
+		if err != nil || n < 0 || n >= len(texts) {
 			continue
 		}
-		ch := &wp.Content.Chunks[n]
-		ch.Attachments = append(ch.Attachments, posts.Attachment{ID: at("att_id", i), Type: at("att_type", i), Lang: at("att_lang", i), LangAuto: at("att_auto", i) == "1",
+		items[n] = append(items[n], posts.Block{ID: at("att_id", i), Type: at("att_type", i), Lang: at("att_lang", i), LangAuto: at("att_auto", i) == "1",
 			Text: at("att_text", i), Source: at("att_source", i), ImageID: at("att_image", i), Alt: at("att_alt", i), Tex: at("att_tex", i)})
+	}
+	for i, text := range texts {
+		wp.Content.Chunks = append(wp.Content.Chunks, posts.NewChunk("c"+strconv.Itoa(i+1), text, items[i]))
+	}
+	if len(wp.Content.Chunks) == 0 {
+		wp.Content = posts.ParseContent(nil)
 	}
 	return wp
 }
@@ -189,7 +190,7 @@ func editContent(c *posts.Content, action string) {
 	ok := i >= 0 && i < len(c.Chunks)
 	switch {
 	case action == "add" && len(c.Chunks) < posts.MaxChunks:
-		c.Chunks = append(c.Chunks, posts.ChunkContent{ID: "c" + strconv.Itoa(len(c.Chunks)+1), Attachments: []posts.Attachment{}})
+		c.Chunks = append(c.Chunks, posts.NewChunk("c"+strconv.Itoa(len(c.Chunks)+1), "", nil))
 	case parts[0] == "del" && ok && len(c.Chunks) > 1:
 		c.Chunks = slices.Delete(c.Chunks, i, i+1)
 	case parts[0] == "up" && ok && i > 0:
@@ -197,9 +198,10 @@ func editContent(c *posts.Content, action string) {
 	case parts[0] == "down" && ok && i < len(c.Chunks)-1:
 		c.Chunks[i+1], c.Chunks[i] = c.Chunks[i], c.Chunks[i+1]
 	case (parts[0] == "code" || parts[0] == "quote" || parts[0] == "formula") && ok:
-		c.Chunks[i].Attachments = append(c.Chunks[i].Attachments, posts.Attachment{ID: ulid.Make().String(), Type: parts[0]})
-	case parts[0] == "rm" && ok && n(2) >= 0 && n(2) < len(c.Chunks[i].Attachments):
-		c.Chunks[i].Attachments = slices.Delete(c.Chunks[i].Attachments, n(2), n(2)+1)
+		c.Chunks[i].Blocks = append(c.Chunks[i].Blocks, posts.Block{ID: ulid.Make().String(), Type: parts[0]})
+	case parts[0] == "rm" && ok && n(2) >= 0 && n(2) < len(c.Chunks[i].Items()):
+		items := slices.Delete(c.Chunks[i].Items(), n(2), n(2)+1)
+		c.Chunks[i] = posts.NewChunk(c.Chunks[i].ID, c.Chunks[i].Text(), items)
 	}
 }
 
@@ -211,14 +213,21 @@ func (s *Server) renderWrite(w http.ResponseWriter, r *http.Request, status int,
 		return
 	}
 	wp.UserID = actor.UserID
-	wp.HTML = wp.HTML[:0]
-	for _, c := range wp.Content.Chunks {
-		wp.HTML = append(wp.HTML, s.posts.TextHTML(c.TextMD))
-	}
 	var err error
 	if wp.Images, err = s.posts.ImageURLs(ctx, actor.UserID, wp.Content); err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	wp.HTML, wp.TextHTML = wp.HTML[:0], wp.TextHTML[:0]
+	for _, c := range wp.Content.Chunks {
+		wp.HTML = append(wp.HTML, s.posts.ChunkHTML(c, wp.Images))
+		texts := make([]string, len(c.Blocks))
+		for j, b := range c.Blocks {
+			if b.Type == "text" {
+				texts[j] = s.posts.TextHTML(b.MD)
+			}
+		}
+		wp.TextHTML = append(wp.TextHTML, texts)
 	}
 	title := "Post a kuki · kukijar"
 	if wp.PostID != "" { // editing: the track is fixed and edits don't use the daily allowance

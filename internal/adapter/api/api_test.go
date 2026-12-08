@@ -131,7 +131,7 @@ func TestAPI(t *testing.T) {
 
 	post := c.want(201, "POST", "/api/v1/posts", amira, map[string]any{"track_id": trackID, "content": map[string]any{"v": 1, "chunks": []map[string]any{
 		{"id": "c1", "text_md": "Kadı registers record **the scribe's** summary.", "attachments": []any{}},
-		{"id": "c2", "text_md": "more", "attachments": []any{map[string]any{"id": "a1", "type": "quote", "text": "The house is mine.", "source": "Fatma"}}}}}})
+		{"id": "c2", "blocks": []any{map[string]any{"type": "text", "md": "more"}, map[string]any{"id": "a1", "type": "quote", "text": "The house is mine.", "source": "Fatma"}, map[string]any{"type": "text", "md": "after the quote"}}}}}})
 	postID := post["id"].(string)
 	th := c.want(200, "GET", "/api/v1/posts/"+postID, amira, nil)
 	if ch := items(th, "chunks"); len(ch) != 2 || ch[0].(map[string]any)["content"] == nil || th["own"] != true || th["reactors"] == nil {

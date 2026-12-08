@@ -1561,10 +1561,7 @@ a.topic-chip:hover { background: var(--border); color: var(--text); }
 .cmp-done { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--success); }
 .cmp-see { height: 44px; display: inline-flex; align-items: center; font-size: 15px; font-weight: 600; text-underline-offset: 2px; }
 .cmp-readonly .cmp-chunk { gap: 12px; }
-.cmp-readonly blockquote { margin: 0; border-left: 3px solid var(--border-strong); padding-left: 16px; font: italic 18px/1.5 var(--serif); color: var(--text-2); display: flex; flex-direction: column; }
-.cmp-readonly cite { font: normal 14px var(--sans); color: var(--text-3); }
 .cmp-readonly img { max-width: 100%; border-radius: 8px; }
-.cmp-ro-code { margin: 0; background: var(--code-bg); color: var(--code-text); border-radius: 12px; padding: 12px 14px; overflow-x: auto; font: 13px/1.6 var(--mono); }
 /* without JS */
 .cmp-plain-text { width: 100%; box-sizing: border-box; border: 0; resize: vertical; font: 400 16px/1.55 var(--sans); color: var(--text); background: transparent; }
 .cmp-att { margin: 0; min-width: 0; }

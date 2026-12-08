@@ -21,7 +21,7 @@ import (
 )
 
 func text(s string) json.RawMessage {
-	b, _ := json.Marshal(posts.Content{V: 1, Chunks: []posts.ChunkContent{{ID: "c1", TextMD: s, Attachments: []posts.Attachment{}}}})
+	b, _ := json.Marshal(posts.Content{V: 1, Chunks: []posts.ChunkContent{posts.NewChunk("c1", s, nil)}})
 	return b
 }
 
@@ -183,13 +183,50 @@ func TestDrafts(t *testing.T) {
 	if n, err := s.Cleanup(ctx); err != nil || n != 1 {
 		t.Fatalf("cleanup removed %d: %v", n, err)
 	}
+
+	// Untouched for a day: only drafts with nothing in them go, in either saved shape.
+	kept := map[string]string{
+		"blocks text":    `{"v":1,"chunks":[{"id":"c1","blocks":[{"type":"text","md":"hello"}]}]}`,
+		"blocks picture": `{"v":1,"chunks":[{"id":"c1","blocks":[{"type":"picture","image_id":"X"}]}]}`,
+		"old text":       `{"v":1,"chunks":[{"id":"c1","text_md":"hello","attachments":[]}]}`,
+		"old attachment": `{"v":1,"chunks":[{"id":"c1","text_md":"","attachments":[{"id":"a","type":"code"}]}]}`,
+	}
+	gone := map[string]string{
+		"blocks empty": `{"v":1,"chunks":[{"id":"c1","blocks":[{"type":"text","md":"  "}]}]}`,
+		"no blocks":    `{"v":1,"chunks":[{"id":"c1","blocks":[]}]}`,
+		"old empty":    `{"v":1,"chunks":[{"id":"c1","text_md":" ","attachments":[]}]}`,
+	}
+	ids := map[string]string{}
+	for name, js := range kept {
+		ids[name] = ulid.Make().String()
+		pool.Exec(ctx, "INSERT INTO drafts (id, author_id, content, updated_at) VALUES ($1, $2, $3, now() - interval '25 hours')", ids[name], a.UserID, []byte(js))
+	}
+	for name, js := range gone {
+		ids[name] = ulid.Make().String()
+		pool.Exec(ctx, "INSERT INTO drafts (id, author_id, content, updated_at) VALUES ($1, $2, $3, now() - interval '25 hours')", ids[name], a.UserID, []byte(js))
+	}
+	s.Cleanup(ctx)
+	for name := range kept {
+		var n int
+		pool.QueryRow(ctx, "SELECT count(*) FROM drafts WHERE id = $1", ids[name]).Scan(&n)
+		if n != 1 {
+			t.Errorf("cleanup deleted %s", name)
+		}
+	}
+	for name := range gone {
+		var n int
+		pool.QueryRow(ctx, "SELECT count(*) FROM drafts WHERE id = $1", ids[name]).Scan(&n)
+		if n != 0 {
+			t.Errorf("cleanup kept %s", name)
+		}
+	}
 }
 
 func TestSummary(t *testing.T) {
 	c := posts.Content{Chunks: []posts.ChunkContent{
-		{TextMD: " "},
-		{Attachments: []posts.Attachment{{Type: "picture", ImageID: "X"}}},
-		{TextMD: "- **Bold** start\nsecond"},
+		posts.NewChunk("", " ", nil),
+		posts.NewChunk("", "", []posts.Block{{Type: "picture", ImageID: "X"}}),
+		posts.NewChunk("", "- **Bold** start\nsecond", nil),
 	}}
 	if title, n := summary(c); title != "Picture" || n != 2 {
 		t.Fatalf("%q %d", title, n)

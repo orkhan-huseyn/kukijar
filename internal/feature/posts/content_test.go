@@ -1,6 +1,8 @@
 package posts
 
 import (
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -10,7 +12,8 @@ import (
 func TestContentMarkdown(t *testing.T) {
 	s := &Service{md: markdown.New("/media/")}
 	code := "x = 1\n```\nnested fence\n```\n\tindented"
-	c := ChunkContent{ID: "c1", TextMD: "The fix is **two lines**:", Attachments: []Attachment{
+	c := ChunkContent{ID: "c1", Blocks: []Block{
+		{Type: "text", MD: "The fix is **two lines**:"},
 		{Type: "code", Lang: "python", Text: code},
 		{Type: "quote", Text: "<script>alert(1)</script> *not bold*\nline two", Source: "[Me](javascript:alert(1))"},
 		{Type: "picture", ImageID: "IMG1", Alt: "a ](x) photo"},
@@ -34,50 +37,61 @@ func TestContentMarkdown(t *testing.T) {
 
 	// Converting the generated Markdown back keeps every attachment, code exactly as typed.
 	back := FromMarkdown(md, "c1")
-	if back.TextMD != c.TextMD || len(back.Attachments) != 4 {
+	if len(back.Blocks) != 5 || back.Blocks[0].MD != c.Blocks[0].MD {
 		t.Fatalf("round trip: %+v", back)
 	}
-	if got := back.Attachments[0]; got.Text != code || got.Lang != "python" {
+	if got := back.Blocks[1]; got.Text != code || got.Lang != "python" {
 		t.Errorf("code: %q %q", got.Lang, got.Text)
 	}
-	if got := back.Attachments[1]; !strings.Contains(got.Text, "line two") || got.Source != "[Me](javascript:alert(1))" {
+	if got := back.Blocks[2]; !strings.Contains(got.Text, "line two") || got.Source != "[Me](javascript:alert(1))" {
 		t.Errorf("quote: %+v", got)
 	}
-	if got := back.Attachments[2]; got.ImageID != "IMG1" {
+	if got := back.Blocks[3]; got.ImageID != "IMG1" {
 		t.Errorf("picture: %+v", got)
 	}
-	if got := back.Attachments[3]; got.Tex != `\frac{a}{b}` {
+	if got := back.Blocks[4]; got.Tex != `\frac{a}{b}` {
 		t.Errorf("formula: %+v", got)
 	}
 
 	// Marks and link addresses are free; line breaks too.
-	if n := s.Length(ChunkContent{TextMD: "**ab** [cd](https://example.com/long)\n- e", Attachments: []Attachment{{Type: "picture", Alt: "free"}, {Type: "quote", Text: "fg", Source: "h"}}}); n != 9 {
+	if n := s.Length(NewChunk("", "**ab** [cd](https://example.com/long)\n- e", []Block{{Type: "picture", Alt: "free"}, {Type: "quote", Text: "fg", Source: "h"}})); n != 9 {
 		t.Errorf("length %d, want 9", n)
 	}
 }
 
 func TestFromOldMarkdown(t *testing.T) {
-	old := "Intro with `code` and a list:\n\n- one\n- two\n\n```go\nfunc main() {}\n```\n\nText after the code.\n\n![diagram](/media/u/01ABC.jpg)"
+	// Written as Markdown before the editor: every piece stays where it was written.
+	old := "Intro with `code` and a list:\n\n- one\n- two\n\n```go\nfunc main() {}\n```\n\nText after the code.\n\n![diagram](/media/u/01ABC.jpg)\n\nLast words."
 	c := FromMarkdown(old, "c1")
-	if c.TextMD != "Intro with `code` and a list:\n\n- one\n- two\n\nText after the code." {
-		t.Errorf("text: %q", c.TextMD)
+	var got []string
+	for _, b := range c.Blocks {
+		got = append(got, b.Type+":"+b.MD+b.Text+b.ImageID)
 	}
-	if len(c.Attachments) != 2 || c.Attachments[0].Type != "code" || c.Attachments[1].ImageID != "01ABC" || c.Attachments[1].Alt != "diagram" {
-		t.Errorf("attachments: %+v", c.Attachments)
+	want := []string{"text:Intro with `code` and a list:\n\n- one\n- two", "code:func main() {}", "text:Text after the code.", "picture:01ABC", "text:Last words."}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("blocks:\n%q\nwant\n%q", got, want)
+	}
+	if md := toMarkdown(c, func(id string) string { return "/media/u/" + id + ".jpg" }); md != old {
+		t.Errorf("back to Markdown:\n%s", md)
 	}
 }
 
-func TestAttachmentPlacement(t *testing.T) {
-	one, two, far := 1, 0, 9
-	c := ChunkContent{TextMD: "First.\n\nSecond.\n\nThird.", Attachments: []Attachment{
-		{Type: "formula", Tex: "a", After: &two},
-		{Type: "picture", ImageID: "P", After: &one},
-		{Type: "formula", Tex: "b"},
-		{Type: "formula", Tex: "c", After: &far},
-	}}
-	got := toMarkdown(c, func(id string) string { return "/m/" + id })
-	want := "$$\na\n$$\n\nFirst.\n\n![](/m/P)\n\nSecond.\n\nThird.\n\n$$\nb\n$$\n\n$$\nc\n$$"
-	if got != want {
-		t.Errorf("got\n%s\nwant\n%s", got, want)
+func TestOldShapeReads(t *testing.T) {
+	// Saved before blocks: text_md first, then attachments, exactly as the editor showed them.
+	var c Content
+	if err := json.Unmarshal([]byte(`{"v":1,"chunks":[{"id":"c1","text_md":"Hi **there**","attachments":[{"id":"a1","type":"code","lang":"go","lang_auto":true,"text":"x := 1"},{"id":"a2","type":"picture","image_id":"P","alt":"a cat"}]},{"id":"c2","text_md":"","attachments":[]}]}`), &c); err != nil {
+		t.Fatal(err)
+	}
+	want := []Block{{Type: "text", MD: "Hi **there**"}, {ID: "a1", Type: "code", Lang: "go", LangAuto: true, Text: "x := 1"}, {ID: "a2", Type: "picture", ImageID: "P", Alt: "a cat"}}
+	if !reflect.DeepEqual(c.Chunks[0].Blocks, want) || c.Chunks[0].ID != "c1" {
+		t.Errorf("chunk 1: %+v", c.Chunks[0])
+	}
+	if c.Chunks[1].Blocks == nil || len(c.Chunks[1].Blocks) != 0 {
+		t.Errorf("chunk 2: %+v", c.Chunks[1])
+	}
+	// Written back, it's blocks only.
+	b, _ := json.Marshal(c)
+	if strings.Contains(string(b), "text_md") || !strings.Contains(string(b), `"blocks":[]`) {
+		t.Errorf("written: %s", b)
 	}
 }

@@ -80,8 +80,7 @@
     });
     return out;
   };
-  // onAtt(box, after) gets each attachment box and how many paragraphs come before it, counted as the server splits text_md.
-  const toMD = (root, onAtt) => {
+  const toMD = (root) => {
     const blocks = [];
     let line = null; // loose inline nodes collect into one paragraph
     const flush = () => { if (line) { const t = escLineStart(inlineMD(line)).trim(); if (t) blocks.push(t); line = null; } };
@@ -97,11 +96,6 @@
       return items.join("\n");
     };
     root.childNodes.forEach((n) => {
-      if (n.nodeType === 1 && n.classList.contains("cmp-att")) {
-        flush();
-        onAtt?.(n, blocks.length ? blocks.join("\n\n").split(/\n[ \t]*\n\s*/).length : 0);
-        return;
-      }
       if (n.nodeType === 1 && /^(UL|OL)$/.test(n.nodeName)) { flush(); const t = list(n); if (t) blocks.push(t); return; }
       if (n.nodeType === 1 && /^(P|DIV|H[1-6]|BLOCKQUOTE|PRE)$/.test(n.nodeName)) {
         flush();
@@ -382,15 +376,23 @@
   // The text box also holds attachment boxes; textIn reads only what was typed.
   const textIn = (t) => [...t.childNodes].map((n) => n.nodeType === 3 ? n.data : n.nodeType === 1 && !n.classList.contains("cmp-att") ? n.innerText : "").join("");
   const isEmptyText = (t) => !textIn(t).replace(/​/g, "").trim() && !t.querySelector("li");
-  function makeChunk(content = {}, html = "") {
+  // A chunk is blocks top to bottom: text, and code, quotes, pictures and formulas as boxes inside the text.
+  // htmls are the server's renderings of its text blocks; drafts kept in this browser before blocks have text_md and attachments.
+  function makeChunk(content = {}, htmls = []) {
     const text = h("div", { class: "cmp-text", contenteditable: "true", role: "textbox", "aria-multiline": "true", spellcheck: "true" });
-    text.innerHTML = (html || (content.text_md ? blocksHTML(content.text_md) : "")).replace(/>\s*\n\s*</g, "><").trim(); // newlines would show: the box keeps white space
-    text.querySelectorAll("img").forEach((x) => x.remove()); // pictures are attachments
     const count = h("p", { class: "cmp-count" });
     const sec = h("section", { class: "cmp-chunk", "data-id": content.id || "c" + Math.random().toString(36).slice(2, 8) }, text, count);
     text.addEventListener("paste", onPaste);
     text.addEventListener("keydown", onTextKey);
-    (content.attachments || []).forEach((a) => addAttachment(sec, a, false));
+    const blocks = content.blocks || [...(content.text_md ? [{ type: "text", md: content.text_md }] : []), ...(content.attachments || [])];
+    blocks.forEach((b, i) => {
+      if (b.type !== "text") return addAttachment(sec, b, false);
+      const part = h("div");
+      part.innerHTML = ((htmls || [])[i] || blocksHTML(b.md || "")).replace(/>\s*\n\s*</g, "><").trim(); // newlines would show: the box keeps white space
+      part.querySelectorAll("img").forEach((x) => x.remove()); // pictures are their own blocks
+      text.append(...part.childNodes);
+    });
+    keepLine(text);
     return sec;
   }
   function setActive(sec) {
@@ -481,15 +483,9 @@
     mark.remove();
     if (has(head)) blk.after(box); else blk.replaceWith(box);
   }
-  // placeAt puts a saved box after `after` paragraphs; none means at the end.
-  function placeAt(t, box, after) {
-    const paras = [...t.children].filter((n) => !n.classList.contains("cmp-att"));
-    t.insertBefore(box, after == null ? null : paras[after] || null);
-  }
   // A box can't hold the cursor: keep a line after the last one to type on.
   const keepLine = (t) => { if (!t.lastChild || t.lastChild.classList?.contains("cmp-att")) t.append(h("p", {}, h("br"))); };
   function addAttachment(sec, a, focus, pickedFile) {
-    const after = a.after;
     a = { id: a.id || uid(), type: a.type, lang: a.lang || "", lang_auto: !!a.lang_auto || !a.lang, text: a.text || "", source: a.source || "", image_id: a.image_id || "", alt: a.alt || "", tex: a.tex || "" };
     const remove = (label) => h("button", { type: "button", class: "cmp-icon cmp-remove", "aria-label": "Remove " + label, title: "Remove " + label,
       onclick: (e) => {
@@ -597,8 +593,8 @@
     box.dataset.id = a.id;
     box.contentEditable = "false";
     const t = textOf(sec);
-    if (focus) placeAtCursor(t, box); else placeAt(t, box, after);
-    keepLine(t);
+    if (focus) placeAtCursor(t, box); else t.append(box);
+    if (t.isConnected) keepLine(t); // a chunk being built gets its line from makeChunk, after its last block
     if (focus) first.focus?.();
     refresh();
     return box;
@@ -606,14 +602,21 @@
 
   // ---------- Content, lengths, Post button ----------
   function content() {
-    return { v: 1, chunks: chunks().map((sec) => {
-      const attachments = [];
-      const text_md = toMD(textOf(sec), (b, after) => attachments.push(attOf(b, after)));
-      return { id: sec.dataset.id, text_md, attachments };
-    }) };
+    return { v: 1, chunks: chunks().map((sec) => ({ id: sec.dataset.id, blocks: blocksOf(textOf(sec)) })) };
   }
-  function attOf(b, after) {
-    const t = b.dataset.type, a = { id: b.dataset.id, type: t, after };
+  // blocksOf reads the text box top to bottom: the text between boxes, and each box.
+  function blocksOf(t) {
+    const out = [];
+    let part = h("div");
+    const flush = () => { const md = toMD(part); if (md.trim()) out.push({ type: "text", md }); part = h("div"); };
+    t.childNodes.forEach((n) => {
+      if (n.nodeType === 1 && n.classList.contains("cmp-att")) { flush(); out.push(attOf(n)); } else part.append(n.cloneNode(true));
+    });
+    flush();
+    return out;
+  }
+  function attOf(b) {
+    const t = b.dataset.type, a = { id: b.dataset.id, type: t };
     if (t === "code") { a.lang = b.dataset.lang || ""; a.text = $(".cmp-code", b).value; if (b.dataset.auto) a.lang_auto = true; }
     if (t === "quote") { a.text = $(".cmp-quote", b).value; a.source = $(".cmp-source", b).value; }
     if (t === "formula") a.tex = $(".cmp-tex", b).value;
@@ -626,7 +629,7 @@
     $$(".cmp-code,.cmp-quote,.cmp-source,.cmp-tex", sec).forEach((f) => (n += visible(f.value)));
     return n;
   }
-  const hasContent = (c) => c.chunks.some((ch) => ch.text_md.trim() || ch.attachments.some((a) => (a.text || a.source || a.tex || a.image_id || "").trim()));
+  const hasContent = (c) => c.chunks.some((ch) => ch.blocks.some((b) => (b.md || b.text || b.source || b.tex || b.image_id || "").trim()));
   function refresh() {
     const all = chunks(), multi = all.length > 1;
     let over = false;
@@ -672,7 +675,7 @@
       if (!p.text.trim()) continue;
       if (first) insertMD(p.text);
       else {
-        const next = addChunk(cur, { text_md: p.text }, false);
+        const next = addChunk(cur, { blocks: [{ type: "text", md: p.text }] }, false);
         if (next) cur = next;
         else textOf(cur).insertAdjacentHTML("beforeend", blocksHTML(p.text)); // no room for another chunk: keep the text here
       }
@@ -701,7 +704,7 @@
         atts.forEach((x) => x.remove());
         textOf(sec).innerHTML = blocksHTML(groups[0].join("\n\n"));
         let cur = sec;
-        groups.slice(1).forEach((g) => { cur = addChunk(cur, { text_md: g.join("\n\n") }, false) || cur; });
+        groups.slice(1).forEach((g) => { cur = addChunk(cur, { blocks: [{ type: "text", md: g.join("\n\n") }] }, false) || cur; });
         textOf(cur).append(...atts);
         keepLine(textOf(cur));
         done();
@@ -988,7 +991,7 @@
   // ---------- Start ----------
   const local = (() => { try { return draftId && JSON.parse(localStorage.getItem(LKEY(draftId)) || "null"); } catch { return null; } })();
   const start = local && local.content ? local.content : D.content;
-  start.chunks.forEach((c, i) => chunksBox.append(makeChunk(c, local ? "" : (D.html || [])[i] || "")));
+  start.chunks.forEach((c, i) => chunksBox.append(makeChunk(c, local ? [] : (D.html || [])[i])));
   if (!chunks().length) chunksBox.append(makeChunk({}));
   if (local && trackSel && local.track_id && [...trackSel.options].some((o) => o.value === local.track_id)) trackSel.value = local.track_id;
   setActive(chunks()[0]);

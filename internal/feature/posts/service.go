@@ -200,7 +200,7 @@ func (s *Service) prepare(ctx context.Context, q *Queries, authorID string, c Co
 			continue
 		}
 		keep = append(keep, ch)
-		for _, a := range ch.Attachments {
+		for _, a := range ch.Blocks {
 			if a.Type == "picture" && a.ImageID != "" {
 				ids = append(ids, a.ImageID)
 			}
@@ -225,7 +225,7 @@ func (s *Service) prepare(ctx context.Context, q *Queries, authorID string, c Co
 		if s.Length(ch) > MaxChunkRunes {
 			return nil, nil, apperr.Invalid("chunks", "Each chunk can be up to 1,000 characters")
 		}
-		for _, a := range ch.Attachments {
+		for _, a := range ch.Blocks {
 			if a.Type == "picture" && a.ImageID != "" && paths[a.ImageID] == "" {
 				return nil, nil, apperr.Invalid("chunks", "A picture didn’t finish uploading. Remove it or choose it again.")
 			}
@@ -312,8 +312,8 @@ func ContentOf(chunks []Chunk) Content {
 		if json.Unmarshal(ch.Content, &cc) != nil {
 			cc = FromMarkdown(ch.BodyMd, "c"+strconv.Itoa(i+1))
 		}
-		if cc.Attachments == nil {
-			cc.Attachments = []Attachment{}
+		if cc.Blocks == nil {
+			cc.Blocks = []Block{}
 		}
 		c.Chunks = append(c.Chunks, cc)
 	}
@@ -345,13 +345,74 @@ func (s *Service) Backfill(ctx context.Context) (int, error) {
 	}
 }
 
+// RepairOrder saves every chunk still in the pre-blocks shape as blocks. That shape put attachments after
+// the text, so kukis written as Markdown before the editor showed their code, quotes, pictures and
+// formulas moved to the end. A chunk is rebuilt from its own Markdown only when that renders exactly
+// what readers see now and the saved content doesn't; otherwise it keeps its saved content. What
+// readers see (body_md, body_html) is never changed. Safe to repeat: rewritten chunks aren't old-shaped.
+func (s *Service) RepairOrder(ctx context.Context) (rewritten, rebuilt int, err error) {
+	for {
+		rows, err := s.q.ChunksInOldShape(ctx)
+		if err != nil || len(rows) == 0 {
+			return rewritten, rebuilt, err
+		}
+		for _, r := range rows {
+			var saved ChunkContent
+			if err := json.Unmarshal(r.Content, &saved); err != nil {
+				return rewritten, rebuilt, err
+			}
+			pick, changed := s.inOrder(saved, r.BodyMd)
+			if changed {
+				rebuilt++
+			}
+			js, err := json.Marshal(pick)
+			if err != nil {
+				return rewritten, rebuilt, err
+			}
+			if err := s.q.SetChunkContent(ctx, SetChunkContentParams{PostID: r.PostID, Position: r.Position, Content: js}); err != nil {
+				return rewritten, rebuilt, err
+			}
+			rewritten++
+		}
+	}
+}
+
+// inOrder is saved, or the chunk rebuilt from bodyMD when only the rebuild renders the same as bodyMD.
+// Pictures are compared at the addresses bodyMD uses, so only the order and the text decide.
+func (s *Service) inOrder(saved ChunkContent, bodyMD string) (ChunkContent, bool) {
+	want, err := s.md.Render(bodyMD)
+	if err != nil {
+		return saved, false
+	}
+	urls := map[string]string{}
+	rebuilt := FromMarkdown(bodyMD, saved.ID)
+	for _, b := range rebuilt.Blocks {
+		if b.Type == "picture" {
+			urls[b.ImageID] = imageDest(bodyMD, b.ImageID)
+		}
+	}
+	same := func(c ChunkContent) bool {
+		h, err := s.md.Render(toMarkdown(c, func(id string) string { return urls[id] }))
+		return err == nil && h == want
+	}
+	if same(saved) || !same(rebuilt) {
+		return saved, false
+	}
+	return rebuilt, true
+}
+
 // LastTrack is the track the user last posted to, or "".
 func (s *Service) LastTrack(ctx context.Context, userID string) string {
 	id, _ := s.q.LastTrack(ctx, userID)
 	return id
 }
 
-// TextHTML is a chunk's text rendered for the editor to start from; sanitized like any post.
+// ChunkHTML is a chunk rendered as readers will see it, pictures at the given URLs.
+func (s *Service) ChunkHTML(c ChunkContent, images map[string]string) string {
+	return s.TextHTML(toMarkdown(c, func(id string) string { return images[id] }))
+}
+
+// TextHTML is Markdown text rendered for the editor to start from; sanitized like any post.
 func (s *Service) TextHTML(md string) string {
 	h, _ := s.md.Render(md)
 	return h
@@ -361,7 +422,7 @@ func (s *Service) TextHTML(md string) string {
 func (s *Service) ImageURLs(ctx context.Context, ownerID string, c Content) (map[string]string, error) {
 	var ids []string
 	for _, ch := range c.Chunks {
-		for _, a := range ch.Attachments {
+		for _, a := range ch.Blocks {
 			if a.Type == "picture" && a.ImageID != "" {
 				ids = append(ids, a.ImageID)
 			}
