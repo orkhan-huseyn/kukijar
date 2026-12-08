@@ -553,10 +553,25 @@
       const bar = h("progress", { class: "cmp-progress", max: "100", value: "0", hidden: true, "aria-label": "Uploading picture" });
       const err = h("p", { class: "form-error cmp-pic-error", role: "alert", hidden: true });
       const retry = h("button", { type: "button", class: "btn-text", text: "Try again", hidden: true });
-      const alt = h("input", { class: "cmp-alt", placeholder: "Describe the picture", maxlength: String(MAX_ALT), value: a.alt });
-      alt.addEventListener("input", () => { img.alt = alt.value; });
-      box = h("div", { class: "cmp-att cmp-att-picture", "data-image": a.image_id }, img, bar, h("div", { class: "cmp-pic-err-row" }, err, retry),
-        h("div", { class: "cmp-att-tools" }, h("label", { class: "cmp-alt-row" }, h("span", { text: "Alt text" }), alt), remove("picture")));
+      // The remove and ALT buttons sit on the picture; ALT opens a small box to describe it.
+      const alt = h("input", { class: "cmp-alt", "aria-label": "Alt text", placeholder: "Describe the picture", maxlength: String(MAX_ALT), value: a.alt });
+      const tick = icon(svg('<path d="m4 12 6 6L20 6"/>', 10, 3.4));
+      const altBtn = h("button", { type: "button", class: "cmp-alt-btn", "aria-expanded": "false" }, h("span", { class: "cmp-chip" }, tick, "ALT"));
+      const done = h("button", { type: "button", class: "cmp-alt-done", text: "Done" });
+      const pop = h("div", { class: "cmp-alt-pop", hidden: true }, alt, done);
+      const mark = () => { const has = !!alt.value.trim(), l = has ? "Edit alt text" : "Add alt text"; tick.style.display = has ? "" : "none"; altBtn.setAttribute("aria-label", l); altBtn.title = l; };
+      const openAlt = (on) => { pop.hidden = !on; altBtn.setAttribute("aria-expanded", String(on)); if (on) alt.focus({ preventScroll: true }); };
+      altBtn.addEventListener("click", () => openAlt(pop.hidden));
+      done.addEventListener("click", () => { openAlt(false); altBtn.focus(); });
+      alt.addEventListener("keydown", (e) => { if (e.key !== "Enter" && e.key !== "Escape") return; e.preventDefault(); e.stopPropagation(); openAlt(false); altBtn.focus(); });
+      alt.addEventListener("input", () => { img.alt = alt.value; mark(); });
+      document.addEventListener("pointerdown", (e) => { if (!pop.hidden && !e.target.closest(".cmp-pic-alt")) openAlt(false); });
+      const rm = remove("picture");
+      rm.className = "cmp-pic-x";
+      rm.replaceChildren(h("span", { class: "cmp-chip" }, icon(svg('<path d="M6 6l12 12M18 6 6 18"/>', 12, 2.6))));
+      box = h("div", { class: "cmp-att cmp-att-picture", "data-image": a.image_id },
+        h("div", { class: "cmp-pic" }, img, rm, h("div", { class: "cmp-pic-alt" }, altBtn, pop)), bar, h("div", { class: "cmp-pic-err-row" }, err, retry));
+      mark();
       const show = (url) => { img.src = url; img.hidden = false; img.alt = alt.value; };
       if (a.image_id && D.images && D.images[a.image_id]) show(D.images[a.image_id]);
       let last = null;
@@ -587,7 +602,7 @@
       };
       retry.addEventListener("click", () => last && upload(last));
       if (pickedFile) upload(pickedFile);
-      first = alt;
+      first = null; // the box opens on the picture, not in the alt text
     } else return;
     box.dataset.type = a.type;
     box.dataset.id = a.id;
@@ -595,7 +610,7 @@
     const t = textOf(sec);
     if (focus) placeAtCursor(t, box); else t.append(box);
     if (t.isConnected) keepLine(t); // a chunk being built gets its line from makeChunk, after its last block
-    if (focus) first.focus?.();
+    if (focus) first?.focus();
     refresh();
     return box;
   }
