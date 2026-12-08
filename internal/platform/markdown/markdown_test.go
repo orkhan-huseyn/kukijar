@@ -20,6 +20,8 @@ func TestRendersFields(t *testing.T) {
 	cases := map[string][]string{
 		"**bold** and `find()`":                {"<strong>bold</strong>", "<code>find()</code>"},
 		"```go\nfunc main() {}\n```":           {`<div class="code" data-lang="go">`, `class="chroma"`},
+		"```\nvllm serve x\n```":               {`<div class="code"><pre tabindex="0" class="chroma"><code>vllm serve x`, "</code></pre></div>"},
+		"```nosuchlang\na < b\n```":            {`<pre tabindex="0" class="chroma"><code>a &lt; b`, "</code></pre></div>"},
 		"Area is $\\pi r^2$ here":              {`class="math inline"`, `\pi r^2`},
 		"$$\n\\int_0^1 x_i dx\n$$":             {`class="math display"`, `x_i`},
 		"> Kadı sicilleri\n>\n> — Bursa, 1650": {"<blockquote>", `<p class="source">— Bursa, 1650</p>`},

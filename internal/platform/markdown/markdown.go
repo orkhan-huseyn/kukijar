@@ -51,9 +51,13 @@ func (r *Renderer) Render(src string) (string, error) {
 }
 
 // codeWrapper puts fenced code in <div class="code" data-lang="…"> so CSS can show the language
-// and app.js can add a copy button.
+// and app.js can add a copy button. Code chroma can't highlight (no or unknown language) comes
+// as bare lines, so the wrapper adds the <pre><code> chroma would have written.
 func codeWrapper(w util.BufWriter, ctx highlighting.CodeBlockContext, entering bool) {
 	if !entering {
+		if !ctx.Highlighted() {
+			w.WriteString("</code></pre>")
+		}
 		w.WriteString("</div>")
 		return
 	}
@@ -61,6 +65,9 @@ func codeWrapper(w util.BufWriter, ctx highlighting.CodeBlockContext, entering b
 	w.WriteString(`<div class="code" data-lang="`)
 	w.Write(util.EscapeHTML(lang))
 	w.WriteString(`">`)
+	if !ctx.Highlighted() {
+		w.WriteString(`<pre tabindex="0" class="chroma"><code>`)
+	}
 }
 
 // quoteSource marks a quote's last paragraph as its source when it starts with an em dash ("— Author").
