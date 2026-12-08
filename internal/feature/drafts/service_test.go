@@ -143,7 +143,7 @@ func TestDrafts(t *testing.T) {
 	var ve *apperr.ValidationError
 	d2 := ulid.Make().String()
 	s.Save(ctx, a, d2, SaveInput{TrackID: &tr.ID, Content: text("ok")})
-	pool.Exec(ctx, "UPDATE drafts SET content = $2 WHERE id = $1", d2, []byte(`{"v":1,"chunks":[{"id":"c1","text_md":" ","attachments":[]}]}`))
+	pool.Exec(ctx, "UPDATE drafts SET content = $2 WHERE id = $1", d2, []byte(`{"v":1,"chunks":[{"id":"c1","blocks":[{"type":"text","md":" "}]}]}`))
 	if _, err := s.Post(ctx, a, d2, 1); !errors.As(err, &ve) {
 		t.Fatalf("posted an empty kuki: %v", err)
 	}
@@ -163,17 +163,14 @@ func TestDrafts(t *testing.T) {
 		t.Fatalf("cleanup removed %d: %v", n, err)
 	}
 
-	// Untouched for a day: only drafts with nothing in them go, in either saved shape.
+	// Untouched for a day: only drafts with nothing in them go.
 	kept := map[string]string{
 		"blocks text":    `{"v":1,"chunks":[{"id":"c1","blocks":[{"type":"text","md":"hello"}]}]}`,
 		"blocks picture": `{"v":1,"chunks":[{"id":"c1","blocks":[{"type":"picture","image_id":"X"}]}]}`,
-		"old text":       `{"v":1,"chunks":[{"id":"c1","text_md":"hello","attachments":[]}]}`,
-		"old attachment": `{"v":1,"chunks":[{"id":"c1","text_md":"","attachments":[{"id":"a","type":"code"}]}]}`,
 	}
 	gone := map[string]string{
 		"blocks empty": `{"v":1,"chunks":[{"id":"c1","blocks":[{"type":"text","md":"  "}]}]}`,
 		"no blocks":    `{"v":1,"chunks":[{"id":"c1","blocks":[]}]}`,
-		"old empty":    `{"v":1,"chunks":[{"id":"c1","text_md":" ","attachments":[]}]}`,
 	}
 	ids := map[string]string{}
 	for name, js := range kept {

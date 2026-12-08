@@ -130,7 +130,7 @@ func TestAPI(t *testing.T) {
 	c.want(200, "PUT", "/api/v1/tracks/"+trackID+"/status", amira, map[string]string{"status": "active"})
 
 	post := c.want(201, "POST", "/api/v1/posts", amira, map[string]any{"track_id": trackID, "content": map[string]any{"v": 1, "chunks": []map[string]any{
-		{"id": "c1", "text_md": "Kadı registers record **the scribe's** summary.", "attachments": []any{}},
+		{"id": "c1", "blocks": []any{map[string]any{"type": "text", "md": "Kadı registers record **the scribe's** summary."}}},
 		{"id": "c2", "blocks": []any{map[string]any{"type": "text", "md": "more"}, map[string]any{"id": "a1", "type": "quote", "text": "The house is mine.", "source": "Fatma"}, map[string]any{"type": "text", "md": "after the quote"}}}}}})
 	postID := post["id"].(string)
 	th := c.want(200, "GET", "/api/v1/posts/"+postID, amira, nil)

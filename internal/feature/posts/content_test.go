@@ -1,8 +1,6 @@
 package posts
 
 import (
-	"encoding/json"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -73,25 +71,5 @@ func TestFromOldMarkdown(t *testing.T) {
 	}
 	if md := toMarkdown(c, func(id string) string { return "/media/u/" + id + ".jpg" }); md != old {
 		t.Errorf("back to Markdown:\n%s", md)
-	}
-}
-
-func TestOldShapeReads(t *testing.T) {
-	// Saved before blocks: text_md first, then attachments, exactly as the editor showed them.
-	var c Content
-	if err := json.Unmarshal([]byte(`{"v":1,"chunks":[{"id":"c1","text_md":"Hi **there**","attachments":[{"id":"a1","type":"code","lang":"go","lang_auto":true,"text":"x := 1"},{"id":"a2","type":"picture","image_id":"P","alt":"a cat"}]},{"id":"c2","text_md":"","attachments":[]}]}`), &c); err != nil {
-		t.Fatal(err)
-	}
-	want := []Block{{Type: "text", MD: "Hi **there**"}, {ID: "a1", Type: "code", Lang: "go", LangAuto: true, Text: "x := 1"}, {ID: "a2", Type: "picture", ImageID: "P", Alt: "a cat"}}
-	if !reflect.DeepEqual(c.Chunks[0].Blocks, want) || c.Chunks[0].ID != "c1" {
-		t.Errorf("chunk 1: %+v", c.Chunks[0])
-	}
-	if c.Chunks[1].Blocks == nil || len(c.Chunks[1].Blocks) != 0 {
-		t.Errorf("chunk 2: %+v", c.Chunks[1])
-	}
-	// Written back, it's blocks only.
-	b, _ := json.Marshal(c)
-	if strings.Contains(string(b), "text_md") || !strings.Contains(string(b), `"blocks":[]`) {
-		t.Errorf("written: %s", b)
 	}
 }
