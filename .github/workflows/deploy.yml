@@ -55,6 +55,7 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           POSTHOG_KEY: ${{ vars.POSTHOG_KEY }}
+          POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
           MOBILE_REDIRECT_URL: ${{ vars.MOBILE_REDIRECT_URL }}
           APPLE_BUNDLE_ID: ${{ vars.APPLE_BUNDLE_ID }}
         run: |
@@ -63,7 +64,7 @@ jobs:
             eval "v=\${$k}"
             railway variable set "$k=$v" --service "$SERVICE" --skip-deploys >/dev/null
           done
-          for k in POSTHOG_KEY MOBILE_REDIRECT_URL APPLE_BUNDLE_ID; do # optional: copied only when set
+          for k in POSTHOG_KEY POSTHOG_HOST MOBILE_REDIRECT_URL APPLE_BUNDLE_ID; do # optional: copied only when set
             eval "v=\${$k}"
             [ -z "$v" ] || railway variable set "$k=$v" --service "$SERVICE" --skip-deploys >/dev/null
           done

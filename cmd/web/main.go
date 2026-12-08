@@ -13,6 +13,7 @@ import (
 	_ "time/tzdata" // the distroless image has no zone files; posting days follow the viewer's zone
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/orkhan-huseyn/kukijar/internal/adapter/web"
 	"github.com/orkhan-huseyn/kukijar/internal/adapter/web/templates"
@@ -34,6 +35,7 @@ import (
 	applog "github.com/orkhan-huseyn/kukijar/internal/platform/log"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/markdown"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/storage"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/telemetry"
 )
 
 func main() {
@@ -53,6 +55,17 @@ func run() error {
 		return err
 	}
 	applog.ReportErrors(cfg.PostHogKey, cfg.PostHogHost, cfg.Version)
+	stopMetrics, err := telemetry.Setup(ctx, cfg.PostHogKey, cfg.PostHogHost, cfg.Version)
+	if err != nil {
+		return fmt.Errorf("metrics: %w", err)
+	}
+	defer func() {
+		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := stopMetrics(flushCtx); err != nil {
+			slog.Warn("metrics: flush failed", "err", err)
+		}
+	}()
 
 	var pool *pgxpool.Pool
 	if cfg.DatabaseURL != "" {
@@ -106,7 +119,7 @@ func run() error {
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           web.NewRouter(deps),
+		Handler:           otelhttp.NewHandler(web.NewRouter(deps), "http.server"),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {
