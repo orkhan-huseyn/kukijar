@@ -3,7 +3,6 @@ package templates
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/tracks"
@@ -18,7 +17,6 @@ type WritePage struct {
 	DraftID    string
 	Revision   int
 	Status     string // the draft's: editing, posting or posted
-	PublishAt  time.Time
 	PostURL    string // set once posted
 	Content    posts.Content
 	HTML       []string          // each chunk rendered whole, for the read-only view while posting
@@ -67,18 +65,10 @@ func (w WritePage) editorData() map[string]any {
 	for _, t := range w.Tracks {
 		ts = append(ts, track{t.ID, t.Title, t.Topics})
 	}
-	d := map[string]any{"uid": w.UserID, "post_id": w.PostID, "track_title": w.TrackTitle, "tracks": ts, "track_id": w.TrackID,
+	return map[string]any{"uid": w.UserID, "post_id": w.PostID, "track_title": w.TrackTitle, "tracks": ts, "track_id": w.TrackID,
 		"draft_id": w.DraftID, "revision": w.Revision, "status": w.Status, "post_url": w.PostURL,
 		"content": w.Content, "html": w.TextHTML, "images": w.Images, "left": w.Left, "limit": w.Limit, "limit_msg": w.LimitMsg,
-		"error": w.Error, "last_error": w.LastError, "server_now": time.Now()}
-	if w.Status == "posting" {
-		d["publish_at"] = w.PublishAt
-	}
-	return d
-}
-
-func (w WritePage) waitSeconds() int {
-	return max(1, int(time.Until(w.PublishAt).Seconds()+0.999))
+		"error": w.Error, "last_error": w.LastError}
 }
 
 func (w WritePage) leftText() string {
@@ -167,10 +157,8 @@ templ Write(p Page, w WritePage) {
 					<footer class="cmp-foot" data-foot>
 						switch w.Status {
 							case "posting":
-								<noscript><meta http-equiv="refresh" content={ fmt.Sprintf("%d", w.waitSeconds()+1) }/></noscript>
-								<span class="cmp-wait"><strong>{ fmt.Sprintf("Posting in %d seconds", w.waitSeconds()) }</strong><span class="muted">Undo doesn’t use up a kuki.</span></span>
-								<button class="btn-text" type="submit" formaction={ templ.SafeURL("/drafts/" + w.DraftID + "/post-now") }>Post now</button>
-								<button class="btn btn-primary" type="submit" formaction={ templ.SafeURL("/drafts/" + w.DraftID + "/undo-post") }>Undo</button>
+								<meta http-equiv="refresh" content="2"/>
+								<span class="cmp-wait"><strong>Posting…</strong></span>
 							case "posted":
 								<span class="cmp-done" role="status">
 									<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"></path></svg>

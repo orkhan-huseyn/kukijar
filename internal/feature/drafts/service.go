@@ -1,4 +1,4 @@
-// Package drafts keeps kukis being written, private to their author, and posts them after a 10-second wait.
+// Package drafts keeps kukis being written, private to their author, and posts them.
 package drafts
 
 import (
@@ -22,29 +22,20 @@ import (
 const (
 	MaxDrafts = 100
 	MaxBytes  = 256 << 10
-	Wait      = 10 * time.Second
 )
 
 // ErrFull is returned when someone with 100 drafts starts another.
 var ErrFull = apperr.Invalid("draft", "You have 100 drafts. Delete one to start another.")
-
-// PostedError is a conflict on undo: the kuki was already published.
-type PostedError struct{ PostID string }
-
-func (e *PostedError) Error() string { return "already posted" }
-func (e *PostedError) Unwrap() error { return apperr.ErrConflict }
 
 type Service struct {
 	pool  *pgxpool.Pool
 	q     *Queries
 	users *users.Service
 	posts *posts.Service
-	after func(time.Duration, func()) // time.AfterFunc; tests replace it
 }
 
 func NewService(pool *pgxpool.Pool, u *users.Service, p *posts.Service) *Service {
-	return &Service{pool: pool, q: New(pool), users: u, posts: p,
-		after: func(d time.Duration, f func()) { time.AfterFunc(d, f) }}
+	return &Service{pool: pool, q: New(pool), users: u, posts: p}
 }
 
 // Item is one row of the drafts list.
@@ -119,7 +110,6 @@ type View struct {
 	Content   posts.Content
 	Revision  int
 	Status    string // editing, posting or posted
-	PublishAt *time.Time
 	PostID    *string
 	LastError string
 }
@@ -136,7 +126,7 @@ func (s *Service) Get(ctx context.Context, actor *auth.Actor, id string) (*View,
 		return nil, err
 	}
 	out := &View{ID: d.ID, TrackID: d.TrackID, Content: posts.ParseContent(d.Content), Revision: int(d.Revision),
-		Status: d.Status, PublishAt: d.PublishAt, PostID: d.PostID}
+		Status: d.Status, PostID: d.PostID}
 	if d.LastError != nil {
 		out.LastError = *d.LastError
 	}
@@ -294,19 +284,13 @@ func (s *Service) one(actor *auth.Actor, f func(userID string) (int64, error)) e
 	return err
 }
 
-// Posting is the 10-second wait: the editor counts down from PublishAt - ServerNow, not the device clock.
-type Posting struct {
-	PublishAt time.Time `json:"publish_at"`
-	ServerNow time.Time `json:"server_now"`
-}
-
-// Post checks the draft can be published and starts the wait. In one transaction that locks the author's row
-// it checks posting access, the track, the limits and the daily allowance; the waiting draft takes a place.
-func (s *Service) Post(ctx context.Context, actor *auth.Actor, id string, revision int) (Posting, error) {
+// Post checks the draft can be published and publishes it, returning the new post's id. In one transaction
+// that locks the author's row it checks posting access, the track, the limits and the daily allowance, and
+// marks the draft posting (it takes a place); PublishDue then publishes it.
+func (s *Service) Post(ctx context.Context, actor *auth.Actor, id string, revision int) (string, error) {
 	if actor == nil {
-		return Posting{}, apperr.ErrForbidden
+		return "", apperr.ErrForbidden
 	}
-	var out Posting
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := s.posts.Reserve(ctx, tx, actor); err != nil {
 			return err
@@ -324,35 +308,9 @@ func (s *Service) Post(ctx context.Context, actor *auth.Actor, id string, revisi
 		if err := s.posts.Validate(ctx, tx, actor.UserID, d.TrackID, posts.ParseContent(d.Content)); err != nil {
 			return err
 		}
-		row, err := q.SetPosting(ctx, id)
-		out = Posting{PublishAt: row.PublishAt, ServerNow: row.ServerNow}
-		return err
+		return q.SetPosting(ctx, id)
 	})
-	if err == nil {
-		s.after(out.PublishAt.Sub(out.ServerNow)+100*time.Millisecond, s.publishLater)
-	}
-	return out, err
-}
-
-// Undo puts a waiting draft back to editing; the place it took is free again.
-// After it was published it's a conflict carrying the post, which stays.
-func (s *Service) Undo(ctx context.Context, actor *auth.Actor, id string) error {
-	if actor == nil {
-		return apperr.ErrForbidden
-	}
-	n, err := s.q.UndoPosting(ctx, UndoPostingParams{ID: id, AuthorID: actor.UserID})
-	if err != nil || n > 0 {
-		return err
-	}
-	return s.notWaiting(ctx, actor, id)
-}
-
-// PostNow publishes a waiting draft at once and returns the new post's id.
-func (s *Service) PostNow(ctx context.Context, actor *auth.Actor, id string) (string, error) {
-	if actor == nil {
-		return "", apperr.ErrForbidden
-	}
-	if _, err := s.q.PublishNow(ctx, PublishNowParams{ID: id, AuthorID: actor.UserID}); err != nil {
+	if err != nil {
 		return "", err
 	}
 	if _, err := s.PublishDue(ctx); err != nil {
@@ -370,28 +328,8 @@ func (s *Service) PostNow(ctx context.Context, actor *auth.Actor, id string) (st
 	return "", apperr.ErrConflict
 }
 
-// notWaiting explains why a draft isn't waiting to post: already posted (PostedError), or not there.
-func (s *Service) notWaiting(ctx context.Context, actor *auth.Actor, id string) error {
-	d, err := s.Get(ctx, actor, id)
-	if err != nil {
-		return err
-	}
-	if d.Status == "posted" && d.PostID != nil {
-		return &PostedError{PostID: *d.PostID}
-	}
-	return apperr.ErrConflict
-}
-
-func (s *Service) publishLater() {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	if _, err := s.PublishDue(ctx); err != nil {
-		slog.Error("drafts: publish due", "err", err)
-	}
-}
-
-// PublishDue publishes every draft whose wait is over, each exactly once: rows are taken with
-// FOR UPDATE SKIP LOCKED, so the timer, a page load, app start and the cron can all call it at once.
+// PublishDue publishes every draft marked posting, each exactly once: rows are taken with FOR UPDATE
+// SKIP LOCKED, so Post, a page load, app start and the cron can all call it at once.
 // A draft that can't be published goes back to editing with last_error set.
 func (s *Service) PublishDue(ctx context.Context) (int, error) {
 	n := 0

@@ -235,23 +235,6 @@ func (q *Queries) NextDue(ctx context.Context) (NextDueRow, error) {
 	return i, err
 }
 
-const publishNow = `-- name: PublishNow :execrows
-UPDATE drafts SET publish_at = now() WHERE id = $1 AND author_id = $2 AND status = 'posting'
-`
-
-type PublishNowParams struct {
-	ID       string
-	AuthorID string
-}
-
-func (q *Queries) PublishNow(ctx context.Context, arg PublishNowParams) (int64, error) {
-	result, err := q.db.Exec(ctx, publishNow, arg.ID, arg.AuthorID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const restoreDraft = `-- name: RestoreDraft :execrows
 UPDATE drafts SET deleted_at = NULL, updated_at = now()
 WHERE id = $1 AND author_id = $2 AND status = 'editing' AND deleted_at IS NOT NULL
@@ -270,22 +253,14 @@ func (q *Queries) RestoreDraft(ctx context.Context, arg RestoreDraftParams) (int
 	return result.RowsAffected(), nil
 }
 
-const setPosting = `-- name: SetPosting :one
-UPDATE drafts SET status = 'posting', publish_at = now() + interval '10 seconds', last_error = NULL, updated_at = now()
+const setPosting = `-- name: SetPosting :exec
+UPDATE drafts SET status = 'posting', publish_at = now(), last_error = NULL, updated_at = now()
 WHERE id = $1
-RETURNING publish_at::timestamptz, now()::timestamptz AS server_now
 `
 
-type SetPostingRow struct {
-	PublishAt time.Time
-	ServerNow time.Time
-}
-
-func (q *Queries) SetPosting(ctx context.Context, id string) (SetPostingRow, error) {
-	row := q.db.QueryRow(ctx, setPosting, id)
-	var i SetPostingRow
-	err := row.Scan(&i.PublishAt, &i.ServerNow)
-	return i, err
+func (q *Queries) SetPosting(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, setPosting, id)
+	return err
 }
 
 const trashDraft = `-- name: TrashDraft :execrows
@@ -299,24 +274,6 @@ type TrashDraftParams struct {
 
 func (q *Queries) TrashDraft(ctx context.Context, arg TrashDraftParams) (int64, error) {
 	result, err := q.db.Exec(ctx, trashDraft, arg.ID, arg.AuthorID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const undoPosting = `-- name: UndoPosting :execrows
-UPDATE drafts SET status = 'editing', publish_at = NULL, updated_at = now()
-WHERE id = $1 AND author_id = $2 AND status = 'posting'
-`
-
-type UndoPostingParams struct {
-	ID       string
-	AuthorID string
-}
-
-func (q *Queries) UndoPosting(ctx context.Context, arg UndoPostingParams) (int64, error) {
-	result, err := q.db.Exec(ctx, undoPosting, arg.ID, arg.AuthorID)
 	if err != nil {
 		return 0, err
 	}

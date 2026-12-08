@@ -124,7 +124,7 @@ type CreateInput struct {
 	Content Content
 }
 
-// Create publishes a post at once (the app API); the web editor posts through drafts and its 10-second wait.
+// Create publishes a post at once (the app API); the web editor posts through drafts.
 func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput) (Post, error) {
 	var p Post
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {

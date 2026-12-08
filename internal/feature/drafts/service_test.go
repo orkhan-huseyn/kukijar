@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/oklog/ulid/v2"
 
@@ -32,7 +31,6 @@ func TestDrafts(t *testing.T) {
 	ts := tracks.NewService(pool, us)
 	ps := posts.NewService(pool, us, markdown.New("/media/"))
 	s := NewService(pool, us, ps)
-	s.after = func(time.Duration, func()) {}
 
 	a := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
 	b := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000002"}
@@ -99,54 +97,42 @@ func TestDrafts(t *testing.T) {
 		t.Fatalf("first save after discard: %v", err)
 	}
 
-	// Posting: the wait takes a place, Undo frees it.
+	// Posting publishes at once and uses a place; a second post of the same draft is a conflict.
 	d1 := ulid.Make().String()
 	s.Save(ctx, a, d1, SaveInput{TrackID: &tr.ID, Content: text("To post")})
 	if _, err := s.Post(ctx, a, d1, 0); !errors.Is(err, apperr.ErrConflict) {
 		t.Fatalf("post with old revision: %v", err)
 	}
-	p, err := s.Post(ctx, a, d1, 1)
-	if err != nil || p.PublishAt.Sub(p.ServerNow) != Wait {
-		t.Fatalf("post: %+v %v", p, err)
-	}
-	if left, _, _ := ps.Allowance(ctx, a); left != 2 {
-		t.Fatalf("waiting draft didn't take a place: %d left", left)
-	}
-	if _, _, err := s.Save(ctx, a, d1, SaveInput{BaseRevision: 1, Content: text("edit while posting")}); !errors.Is(err, apperr.ErrConflict) {
-		t.Fatalf("save while posting: %v", err)
-	}
-	if err := s.Undo(ctx, a, d1); err != nil {
-		t.Fatal(err)
-	}
-	if left, _, _ := ps.Allowance(ctx, a); left != 3 {
-		t.Fatalf("undo didn't free the place: %d left", left)
-	}
-	if n, _ := s.PublishDue(ctx); n != 0 {
-		t.Fatalf("published after undo")
-	}
-
-	// Post now, the timer and a page load at once: exactly one post.
-	s.Post(ctx, a, d1, 1)
 	var wg sync.WaitGroup
+	got := make(chan string, 5)
 	for range 5 {
 		wg.Add(1)
-		go func() { defer wg.Done(); s.PostNow(ctx, a, d1); s.PublishDue(ctx) }()
+		go func() { defer wg.Done(); id, _ := s.Post(ctx, a, d1, 1); got <- id; s.PublishDue(ctx) }()
 	}
 	wg.Wait()
+	close(got)
+	postID := ""
+	for id := range got {
+		if id != "" {
+			postID = id
+		}
+	}
 	var n int
 	pool.QueryRow(ctx, "SELECT count(*) FROM posts WHERE author_id = $1", a.UserID).Scan(&n)
-	if n != 1 {
-		t.Fatalf("%d posts from one draft", n)
+	if n != 1 || postID == "" {
+		t.Fatalf("%d posts from one draft, id %q", n, postID)
 	}
-	var pe *PostedError
-	if err := s.Undo(ctx, a, d1); !errors.As(err, &pe) || pe.PostID == "" {
-		t.Fatalf("undo after posting: %v", err)
+	if v, _ := s.Get(ctx, a, d1); v.Status != "posted" || v.PostID == nil || *v.PostID != postID {
+		t.Fatalf("posted draft: %+v", v)
+	}
+	if _, _, err := s.Save(ctx, a, d1, SaveInput{BaseRevision: 1, Content: text("edit after posting")}); !errors.Is(err, apperr.ErrConflict) {
+		t.Fatalf("save after posting: %v", err)
 	}
 	if left, _, _ := ps.Allowance(ctx, a); left != 2 {
 		t.Fatalf("published post not counted once: %d left", left)
 	}
 
-	// Two tabs with one place left: only one waits.
+	// Two tabs with one place left: only one posts.
 	pool.Exec(ctx, "UPDATE users SET probation = true WHERE id = $1", b.UserID)
 	tb, _ := ts.Create(ctx, b, tracks.CreateInput{Title: "B"})
 	x, y := ulid.Make().String(), ulid.Make().String()
@@ -164,8 +150,7 @@ func TestDrafts(t *testing.T) {
 	// A draft whose track was deleted can't post; a failed publish goes back to editing with a reason.
 	d2 := ulid.Make().String()
 	s.Save(ctx, a, d2, SaveInput{TrackID: &tr.ID, Content: text("ok")})
-	s.Post(ctx, a, d2, 1)
-	pool.Exec(ctx, "UPDATE drafts SET content = $2, publish_at = now() WHERE id = $1", d2, []byte(`{"v":1,"chunks":[{"id":"c1","text_md":" ","attachments":[]}]}`))
+	pool.Exec(ctx, "UPDATE drafts SET status = 'posting', content = $2, publish_at = now() WHERE id = $1", d2, []byte(`{"v":1,"chunks":[{"id":"c1","text_md":" ","attachments":[]}]}`))
 	s.PublishDue(ctx)
 	if v, _ := s.Get(ctx, a, d2); v.Status != "editing" || v.LastError == "" {
 		t.Fatalf("failed publish: %+v", v)

@@ -5,7 +5,7 @@ INSERT INTO posts (id, author_id, track_id, slug) VALUES ($1, $2, $3, post_slug(
 INSERT INTO chunks (post_id, position, body_md, body_html, content) VALUES ($1, $2, $3, $4, $5);
 
 -- name: CountPostsSince :one
--- Published posts (deleted ones too) plus drafts waiting to post: Undo frees the place.
+-- Published posts (deleted ones too) plus drafts being posted right now.
 SELECT ((SELECT count(*) FROM posts WHERE posts.author_id = sqlc.arg(author_id) AND posts.created_at > sqlc.arg(created_at))
       + (SELECT count(*) FROM drafts WHERE drafts.author_id = sqlc.arg(author_id) AND status = 'posting'))::bigint;
 
