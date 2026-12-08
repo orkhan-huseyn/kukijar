@@ -98,12 +98,17 @@ func run() error {
 		deps.Sharecard = sharecard.NewService(pool, store)
 		deps.Notifications = notifications.NewService(pool)
 		deps.Drafts = drafts.NewService(pool, deps.Users, deps.Posts)
-		// Old kukis get the editor's content; kukis whose 10-second wait ended while the app slept get posted.
+		// Old kukis get the editor's content, in the order they were written; kukis whose 10-second wait ended while the app slept get posted.
 		go func() {
 			if n, err := deps.Posts.Backfill(ctx); err != nil {
 				slog.Error("backfill chunk content", "err", err, "done", n)
 			} else if n > 0 {
 				slog.Info("chunk content backfilled", "chunks", n)
+			}
+			if n, fixed, err := deps.Posts.RepairOrder(ctx); err != nil {
+				slog.Error("repair chunk order", "err", err, "done", n)
+			} else if n > 0 {
+				slog.Info("chunks saved as blocks", "chunks", n, "order_repaired", fixed)
 			}
 			if _, err := deps.Drafts.PublishDue(ctx); err != nil {
 				slog.Error("publish due drafts", "err", err)

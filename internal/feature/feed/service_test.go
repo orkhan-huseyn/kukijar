@@ -33,7 +33,7 @@ func TestFeed(t *testing.T) {
 	aGo, _ := ts.Create(ctx, a, tracks.CreateInput{Title: "Go"})
 	bMath, _ := ts.Create(ctx, b, tracks.CreateInput{Title: "Measure theory", Topics: []string{"Mathematics"}})
 	post := func(who *auth.Actor, track, text string) string {
-		p, err := ps.Create(ctx, who, posts.CreateInput{TrackID: track, Content: posts.Content{Chunks: []posts.ChunkContent{{TextMD: text}, {TextMD: "more"}}}})
+		p, err := ps.Create(ctx, who, posts.CreateInput{TrackID: track, Content: posts.Content{Chunks: []posts.ChunkContent{posts.NewChunk("", text, nil), posts.NewChunk("", "more", nil)}}})
 		if err != nil {
 			t.Fatal(err)
 		}

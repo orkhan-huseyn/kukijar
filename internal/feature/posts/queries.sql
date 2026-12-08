@@ -23,6 +23,13 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = ANY(sqlc.arg(ids)::text[]) AND (pos
 -- name: ChunksWithoutContent :many
 SELECT post_id, position, body_md FROM chunks WHERE content IS NULL ORDER BY post_id, position LIMIT 500;
 
+-- name: ChunksInOldShape :many
+-- Chunks saved before blocks (text_md, then attachments).
+SELECT c.post_id, c.position, c.body_md, c.content
+FROM chunks c
+WHERE c.content IS NOT NULL AND c.content -> 'blocks' IS NULL
+ORDER BY c.post_id, c.position LIMIT 500;
+
 -- name: SetChunkContent :exec
 UPDATE chunks SET content = $3 WHERE post_id = $1 AND position = $2;
 

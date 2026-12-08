@@ -21,7 +21,8 @@ type WritePage struct {
 	PublishAt  time.Time
 	PostURL    string // set once posted
 	Content    posts.Content
-	HTML       []string          // each chunk's text rendered, for the editor to start from
+	HTML       []string          // each chunk rendered whole, for the read-only view while posting
+	TextHTML   [][]string        // each chunk's text blocks rendered ("" for other blocks), for the editor to start from
 	Images     map[string]string // picture id → URL
 	Left       int
 	Limit      int
@@ -68,7 +69,7 @@ func (w WritePage) editorData() map[string]any {
 	}
 	d := map[string]any{"uid": w.UserID, "post_id": w.PostID, "track_title": w.TrackTitle, "tracks": ts, "track_id": w.TrackID,
 		"draft_id": w.DraftID, "revision": w.Revision, "status": w.Status, "post_url": w.PostURL,
-		"content": w.Content, "html": w.HTML, "images": w.Images, "left": w.Left, "limit": w.Limit, "limit_msg": w.LimitMsg,
+		"content": w.Content, "html": w.TextHTML, "images": w.Images, "left": w.Left, "limit": w.Limit, "limit_msg": w.LimitMsg,
 		"error": w.Error, "last_error": w.LastError, "server_now": time.Now()}
 	if w.Status == "posting" {
 		d["publish_at"] = w.PublishAt
@@ -144,12 +145,11 @@ templ Write(p Page, w WritePage) {
 					</div>
 					if w.Status == "posting" || w.Status == "posted" {
 						<div class="cmp-body cmp-readonly">
-							for i, h := range w.HTML {
+							for _, h := range w.HTML {
 								<section class="cmp-chunk">
 									<div class="prose">
 										@templ.Raw(h)
 									</div>
-									@readonlyAttachments(w, i)
 								</section>
 							}
 						</div>
@@ -219,8 +219,8 @@ templ postButton(w WritePage) {
 templ plainChunk(w WritePage, i int, c posts.ChunkContent) {
 	<section class={ "cmp-chunk", templ.KV("multi", w.multi()) } aria-label={ fmt.Sprintf("Chunk %d", i+1) }>
 		<label class="sr-only" for={ fmt.Sprintf("cmp-chunk-%d", i) }>{ fmt.Sprintf("Chunk %d", i+1) }</label>
-		<textarea class="cmp-plain-text" id={ fmt.Sprintf("cmp-chunk-%d", i) } name="chunk" rows="5" placeholder={ chunkPlaceholder(i) }>{ c.TextMD }</textarea>
-		for j, a := range c.Attachments {
+		<textarea class="cmp-plain-text" id={ fmt.Sprintf("cmp-chunk-%d", i) } name="chunk" rows="5" placeholder={ chunkPlaceholder(i) }>{ c.Text() }</textarea>
+		for j, a := range c.Items() {
 			<fieldset class={ "cmp-att", "cmp-att-" + a.Type }>
 				<legend class="sr-only">{ attachLabels[a.Type] }</legend>
 				<input type="hidden" name="att_chunk" value={ fmt.Sprint(i) }/>
@@ -279,30 +279,6 @@ templ plainChunk(w WritePage, i int, c posts.ChunkContent) {
 			}
 		</div>
 	</section>
-}
-
-templ readonlyAttachments(w WritePage, i int) {
-	if i < len(w.Content.Chunks) {
-		for _, a := range w.Content.Chunks[i].Attachments {
-			switch a.Type {
-				case "code":
-					<pre class="cmp-ro-code"><code>{ a.Text }</code></pre>
-				case "quote":
-					<blockquote>
-						{ a.Text }
-						if a.Source != "" {
-							<cite>{ "— " + a.Source }</cite>
-						}
-					</blockquote>
-				case "formula":
-					<div class="cmp-ro-tex">{ "\\[" + a.Tex + "\\]" }</div>
-				case "picture":
-					if u := w.Images[a.ImageID]; u != "" {
-						<img src={ u } alt={ a.Alt }/>
-					}
-			}
-		}
-	}
 }
 
 templ trashIcon() {

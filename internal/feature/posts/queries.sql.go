@@ -38,6 +38,46 @@ func (q *Queries) AttachPostedImages(ctx context.Context) error {
 	return err
 }
 
+const chunksInOldShape = `-- name: ChunksInOldShape :many
+SELECT c.post_id, c.position, c.body_md, c.content
+FROM chunks c
+WHERE c.content IS NOT NULL AND c.content -> 'blocks' IS NULL
+ORDER BY c.post_id, c.position LIMIT 500
+`
+
+type ChunksInOldShapeRow struct {
+	PostID   string
+	Position int32
+	BodyMd   string
+	Content  []byte
+}
+
+// Chunks saved before blocks (text_md, then attachments).
+func (q *Queries) ChunksInOldShape(ctx context.Context) ([]ChunksInOldShapeRow, error) {
+	rows, err := q.db.Query(ctx, chunksInOldShape)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ChunksInOldShapeRow
+	for rows.Next() {
+		var i ChunksInOldShapeRow
+		if err := rows.Scan(
+			&i.PostID,
+			&i.Position,
+			&i.BodyMd,
+			&i.Content,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const chunksWithoutContent = `-- name: ChunksWithoutContent :many
 SELECT post_id, position, body_md FROM chunks WHERE content IS NULL ORDER BY post_id, position LIMIT 500
 `

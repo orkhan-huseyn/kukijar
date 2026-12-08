@@ -95,7 +95,7 @@ func summary(c posts.Content) (title string, chunks int) {
 		if title != "" {
 			continue
 		}
-		for _, line := range strings.Split(ch.TextMD, "\n") {
+		for _, line := range strings.Split(ch.Text(), "\n") {
 			line = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(line), "-*+ "))
 			if line = mdMarks.Replace(line); line != "" {
 				if r := []rune(line); len(r) > 80 {
@@ -105,8 +105,8 @@ func summary(c posts.Content) (title string, chunks int) {
 				break
 			}
 		}
-		if title == "" && len(ch.Attachments) > 0 {
-			title = kinds[ch.Attachments[0].Type]
+		if items := ch.Items(); title == "" && len(items) > 0 {
+			title = kinds[items[0].Type]
 		}
 	}
 	return title, chunks

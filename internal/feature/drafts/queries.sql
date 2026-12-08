@@ -68,4 +68,6 @@ DELETE FROM drafts
 WHERE (status = 'editing' AND deleted_at < now() - interval '24 hours')
    OR (status IN ('discarded', 'posted') AND coalesce(deleted_at, updated_at) < now() - interval '7 days')
    OR (status = 'editing' AND deleted_at IS NULL AND updated_at < now() - interval '24 hours'
-       AND NOT jsonb_path_exists(content, '$.chunks[*] ? (@.text_md like_regex "\\S" || @.attachments.size() > 0)'));
+       -- A chunk has content in blocks, or in text_md and attachments if it was saved before blocks.
+       AND NOT jsonb_path_exists(content, '$.chunks[*] ? (@.text_md like_regex "\\S" || @.attachments.size() > 0
+           || exists(@.blocks[*] ? (@.type != "text" || @.md like_regex "\\S")))'));
