@@ -187,7 +187,7 @@ func TestPrivateAndPrune(t *testing.T) {
 	// A week old and in a live draft: kept. In no draft: deleted, file first.
 	pool.Exec(ctx, "UPDATE post_images SET created_at = now() - interval '8 days'")
 	pool.Exec(ctx, `INSERT INTO drafts (id, author_id, content) VALUES ('D1', $1, $2)`, a.UserID,
-		`{"v":1,"chunks":[{"id":"c1","text_md":"","attachments":[{"id":"a1","type":"picture","image_id":"`+img.ID+`"}]}]}`)
+		`{"v":1,"chunks":[{"id":"c1","blocks":[{"id":"a1","type":"picture","image_id":"`+img.ID+`"}]}]}`)
 	if n, err := s.PruneImages(ctx); err != nil || n != 0 {
 		t.Fatalf("pruned a picture a draft uses: %d %v", n, err)
 	}

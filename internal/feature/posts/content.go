@@ -47,24 +47,6 @@ type Block struct {
 
 const MaxAlt = 300
 
-// UnmarshalJSON also reads chunks saved before blocks, as text_md then attachments.
-func (c *ChunkContent) UnmarshalJSON(b []byte) error {
-	var v struct {
-		ID          string  `json:"id"`
-		Blocks      []Block `json:"blocks"`
-		TextMD      string  `json:"text_md"`
-		Attachments []Block `json:"attachments"`
-	}
-	if err := json.Unmarshal(b, &v); err != nil {
-		return err
-	}
-	c.ID, c.Blocks = v.ID, v.Blocks
-	if c.Blocks == nil {
-		c.Blocks = NewChunk("", v.TextMD, v.Attachments).Blocks
-	}
-	return nil
-}
-
 // MarshalJSON writes no blocks as [] so readers never see null.
 func (c ChunkContent) MarshalJSON() ([]byte, error) {
 	type plain ChunkContent

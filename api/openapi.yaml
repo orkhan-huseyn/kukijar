@@ -867,7 +867,6 @@ components:
       description: >-
         A chunk top to bottom: text, code, quotes, pictures and formulas in the order they're written.
         Up to 1,000 characters of visible text, code, quote, source and formula.
-        The shape from before blocks (text_md, then attachments) is still accepted and read as text followed by the attachments.
       required: [id, blocks]
       properties:
         id: { type: string }
