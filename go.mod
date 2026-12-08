@@ -11,6 +11,7 @@ tool (
 require (
 	github.com/a-h/templ v0.3.1118
 	github.com/alecthomas/chroma/v2 v2.2.0
+	github.com/exaring/otelpgx v0.14.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/litao91/goldmark-mathjax v0.0.0-20210217064022-a43cf739a50f
