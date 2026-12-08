@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -210,75 +209,4 @@ func md(chunks ...string) Content {
 		c.Chunks = append(c.Chunks, NewChunk("", t, nil))
 	}
 	return c
-}
-
-func TestRepairOrder(t *testing.T) {
-	pool := dbtest.Pool(t)
-	ctx := context.Background()
-	us := users.NewService(pool)
-	ts := tracks.NewService(pool, us)
-	s := NewService(pool, us, markdown.New("/media/"))
-	a := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
-	us.Onboard(ctx, a, users.OnboardInput{Handle: "aaa", DisplayName: "A"})
-	pool.Exec(ctx, "UPDATE users SET can_post = true, probation = false")
-	tr, _ := ts.Create(ctx, a, tracks.CreateInput{Title: "T"})
-	p, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Content: md("one", "two", "three")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	set := func(pos int, body string, content string) {
-		h, _ := s.md.Render(body)
-		pool.Exec(ctx, "UPDATE chunks SET body_md = $3, body_html = $4, content = $5 WHERE post_id = $1 AND position = $2", p.ID, pos, body, h, []byte(content))
-	}
-	// 1. Written as Markdown before the editor, then backfilled with the code moved after the text.
-	vllm := "To see an example, I ran a model:\n\n```bash\nvllm serve facebook/opt-125m\n```\n\nSending a request gives the logprobs:\n\n```bash\ncurl http://localhost:8000/v1/completions\n```"
-	set(1, vllm, `{"id":"c1","text_md":"To see an example, I ran a model:\n\nSending a request gives the logprobs:","attachments":[{"id":"c1a1","type":"code","lang":"bash","text":"vllm serve facebook/opt-125m"},{"id":"c1a2","type":"code","lang":"bash","text":"curl http://localhost:8000/v1/completions"}]}`)
-	// 2. Written in the editor: its content already renders what readers see, so it's kept as it is.
-	pool.Exec(ctx, "INSERT INTO post_images (id, owner_id, storage_path, width, height) VALUES ('IMG1', $1, $2, 1, 1)", a.UserID, a.UserID+"/IMG1.png")
-	editor := `{"id":"c2","text_md":"A **picture**:","attachments":[{"id":"x1","type":"picture","image_id":"IMG1","alt":"a cat"},{"id":"x2","type":"code","lang":"go","lang_auto":true,"text":"x := 1"},{"id":"x3","type":"code","text":""}]}`
-	set(2, "A **picture**:\n\n![a cat](/media/"+a.UserID+"/IMG1.png)\n\n```go\nx := 1\n```", editor)
-	// 3. Already blocks: not touched.
-	blocks := `{"id": "c3", "blocks": [{"md": "three", "type": "text"}]}`
-	set(3, "three", blocks)
-
-	var before []string
-	rows, _ := pool.Query(ctx, "SELECT body_md || body_html FROM chunks WHERE post_id = $1 ORDER BY position", p.ID)
-	for rows.Next() {
-		var x string
-		rows.Scan(&x)
-		before = append(before, x)
-	}
-
-	n, fixed, err := s.RepairOrder(ctx)
-	if err != nil || n != 2 || fixed != 1 {
-		t.Fatalf("repaired %d, rebuilt %d: %v", n, fixed, err)
-	}
-	th, _ := s.Get(ctx, p.ID)
-	c := ContentOf(th.Chunks)
-	var order []string
-	for _, b := range c.Chunks[0].Blocks {
-		order = append(order, b.Type+":"+b.MD+b.Text)
-	}
-	if got := strings.Join(order, "|"); got != "text:To see an example, I ran a model:|code:vllm serve facebook/opt-125m|text:Sending a request gives the logprobs:|code:curl http://localhost:8000/v1/completions" {
-		t.Errorf("markdown-era chunk: %s", got)
-	}
-	want := NewChunk("c2", "A **picture**:", []Block{{ID: "x1", Type: "picture", ImageID: "IMG1", Alt: "a cat"}, {ID: "x2", Type: "code", Lang: "go", LangAuto: true, Text: "x := 1"}, {ID: "x3", Type: "code"}})
-	if !reflect.DeepEqual(c.Chunks[1], want) {
-		t.Errorf("editor chunk changed:\n%+v\nwant\n%+v", c.Chunks[1], want)
-	}
-	if string(th.Chunks[2].Content) != blocks {
-		t.Errorf("blocks chunk rewritten: %s", th.Chunks[2].Content)
-	}
-	for i, ch := range th.Chunks {
-		if ch.BodyMd+ch.BodyHtml != before[i] {
-			t.Errorf("chunk %d: what readers see changed", i+1)
-		}
-	}
-	// The rebuilt chunk posts back exactly what readers saw.
-	if got := toMarkdown(c.Chunks[0], nil); got != vllm {
-		t.Errorf("rebuilt chunk as Markdown:\n%s", got)
-	}
-	if n, _, _ := s.RepairOrder(ctx); n != 0 {
-		t.Errorf("second run rewrote %d", n)
-	}
 }

@@ -288,18 +288,6 @@ func FromMarkdown(md, id string) ChunkContent {
 	return c
 }
 
-var mdImage = regexp.MustCompile(`!\[[^\]]*\]\(<?([^)\s>]+)`)
-
-// imageDest is the address md uses for the picture FromMarkdown names id.
-func imageDest(md, id string) string {
-	for _, m := range mdImage.FindAllStringSubmatch(md, -1) {
-		if f := path.Base(m[1]); strings.TrimSuffix(f, path.Ext(f)) == id {
-			return m[1]
-		}
-	}
-	return ""
-}
-
 var mdEscape = regexp.MustCompile("\\\\([!-/:-@\\[-`{-~])")
 
 // unescape undoes escapeMD for text that goes back into a plain field.
