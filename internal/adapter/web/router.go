@@ -88,7 +88,6 @@ func NewRouter(d Deps) http.Handler {
 	if d.Users != nil { // a nil *users.Service in the interface would not be nil
 		prober, pruner = d.Users, d.Notifications
 		jobs = []cron.Job{
-			{Name: "publish due drafts", Run: d.Drafts.PublishDue},
 			{Name: "clean up drafts", Run: func(ctx context.Context) (int, error) { n, err := d.Drafts.Cleanup(ctx); return int(n), err }},
 			{Name: "prune unused pictures", Run: d.Media.PruneImages},
 		}
@@ -177,7 +176,6 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 
 // homeOut is the signed-out home: everyone's newest kukis, optionally one topic.
 func (s *Server) homeOut(w http.ResponseWriter, r *http.Request) {
-	s.publishDue(r)
 	ctx := r.Context()
 	h := templates.HomePage{Active: r.URL.Query().Get("topic")}
 	var err error

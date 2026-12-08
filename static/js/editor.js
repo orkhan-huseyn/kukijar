@@ -204,7 +204,7 @@
     clearLocal();
     dirtyLeave = false;
   };
-  if (D.status === "posting" || D.status === "posted") return; // the "posting" page reloads itself
+  if (D.status === "posted") return;
 
   // ---------- Build the editor ----------
   form.classList.add("js");

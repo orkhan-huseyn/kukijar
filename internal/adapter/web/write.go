@@ -38,7 +38,6 @@ func (s *Server) writeForm(w http.ResponseWriter, r *http.Request) {
 		s.renderNoInvite(w, r, http.StatusOK, templates.NoInvitePage{})
 		return
 	}
-	s.publishDue(r)
 	q := r.URL.Query()
 	wp := templates.WritePage{Content: posts.ParseContent(nil), TrackID: q.Get("track")}
 	if id := q.Get("draft"); id != "" {
@@ -47,7 +46,7 @@ func (s *Server) writeForm(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		wp.DraftID, wp.Revision, wp.Status, wp.Content, wp.LastError = d.ID, d.Revision, d.Status, d.Content, d.LastError
+		wp.DraftID, wp.Revision, wp.Status, wp.Content = d.ID, d.Revision, d.Status, d.Content
 		wp.TrackID = ""
 		if d.TrackID != nil {
 			wp.TrackID = *d.TrackID

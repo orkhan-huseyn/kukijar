@@ -10,7 +10,6 @@ import (
 
 // feedPage is the signed-in home: posts from followed tracks, newest first.
 func (s *Server) feedPage(w http.ResponseWriter, r *http.Request) {
-	s.publishDue(r)
 	ctx, actor := r.Context(), auth.ActorFrom(r.Context())
 	f := templates.FeedPage{Active: r.URL.Query().Get("track")}
 	var err error

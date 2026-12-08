@@ -16,17 +16,16 @@ type WritePage struct {
 	TrackID    string
 	DraftID    string
 	Revision   int
-	Status     string // the draft's: editing, posting or posted
+	Status     string // the draft's: editing or posted
 	PostURL    string // set once posted
 	Content    posts.Content
-	HTML       []string          // each chunk rendered whole, for the read-only view while posting
+	HTML       []string          // each chunk rendered whole, for the read-only view once posted
 	TextHTML   [][]string        // each chunk's text blocks rendered ("" for other blocks), for the editor to start from
 	Images     map[string]string // picture id → URL
 	Left       int
 	Limit      int
 	LimitMsg   string // no kukis left today
 	Error      string
-	LastError  string // why the last post failed
 	Saved      bool   // the no-JS Save draft button just saved
 	UserID     string // keys the browser's local copy
 }
@@ -68,7 +67,7 @@ func (w WritePage) editorData() map[string]any {
 	return map[string]any{"uid": w.UserID, "post_id": w.PostID, "track_title": w.TrackTitle, "tracks": ts, "track_id": w.TrackID,
 		"draft_id": w.DraftID, "revision": w.Revision, "status": w.Status, "post_url": w.PostURL,
 		"content": w.Content, "html": w.TextHTML, "images": w.Images, "left": w.Left, "limit": w.Limit, "limit_msg": w.LimitMsg,
-		"error": w.Error, "last_error": w.LastError}
+		"error": w.Error}
 }
 
 func (w WritePage) leftText() string {
@@ -110,7 +109,7 @@ templ Write(p Page, w WritePage) {
 							<input type="hidden" name="track_title" value={ w.TrackTitle }/>
 						} else {
 							<label class="muted d-only" for="cmp-track">Track</label>
-							<select id="cmp-track" name="track" disabled?={ w.Status == "posting" || w.Status == "posted" }>
+							<select id="cmp-track" name="track" disabled?={ w.Status == "posted" }>
 								if w.TrackID == "" {
 									<option value="" selected>Choose a track</option>
 								}
@@ -129,11 +128,9 @@ templ Write(p Page, w WritePage) {
 					<div class="cmp-alert" role="alert" data-alert>
 						if w.Error != "" {
 							<p class="form-error">{ w.Error }</p>
-						} else if w.LastError != "" {
-							<p class="form-error">{ "Not posted: " + w.LastError }</p>
 						}
 					</div>
-					if w.Status == "posting" || w.Status == "posted" {
+					if w.Status == "posted" {
 						<div class="cmp-body cmp-readonly">
 							for _, h := range w.HTML {
 								<section class="cmp-chunk">
@@ -156,9 +153,6 @@ templ Write(p Page, w WritePage) {
 					}
 					<footer class="cmp-foot" data-foot>
 						switch w.Status {
-							case "posting":
-								<meta http-equiv="refresh" content="2"/>
-								<span class="cmp-wait"><strong>Posting…</strong></span>
 							case "posted":
 								<span class="cmp-done" role="status">
 									<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"></path></svg>

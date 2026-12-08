@@ -42,7 +42,7 @@ func (q *Queries) DeleteOld(ctx context.Context) (int64, error) {
 
 const discardDraft = `-- name: DiscardDraft :execrows
 INSERT INTO drafts (id, author_id, content, status, deleted_at) VALUES ($1, $2, '{"v":1,"chunks":[]}', 'discarded', now())
-ON CONFLICT (id) DO UPDATE SET status = 'discarded', content = excluded.content, deleted_at = now(), publish_at = NULL, last_error = NULL
+ON CONFLICT (id) DO UPDATE SET status = 'discarded', content = excluded.content, deleted_at = now()
 WHERE drafts.author_id = excluded.author_id AND drafts.status IN ('editing', 'discarded')
 `
 
@@ -61,7 +61,7 @@ func (q *Queries) DiscardDraft(ctx context.Context, arg DiscardDraftParams) (int
 }
 
 const getDraft = `-- name: GetDraft :one
-SELECT id, author_id, track_id, content, revision, status, publish_at, post_id, last_error, created_at, updated_at, deleted_at FROM drafts WHERE id = $1
+SELECT id, author_id, track_id, content, revision, status, post_id, created_at, updated_at, deleted_at FROM drafts WHERE id = $1
 `
 
 func (q *Queries) GetDraft(ctx context.Context, id string) (Draft, error) {
@@ -74,9 +74,7 @@ func (q *Queries) GetDraft(ctx context.Context, id string) (Draft, error) {
 		&i.Content,
 		&i.Revision,
 		&i.Status,
-		&i.PublishAt,
 		&i.PostID,
-		&i.LastError,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -115,7 +113,7 @@ func (q *Queries) InsertDraft(ctx context.Context, arg InsertDraftParams) (Inser
 }
 
 const listDrafts = `-- name: ListDrafts :many
-SELECT d.id, d.content, d.updated_at, d.last_error, coalesce(t.title, '')::text AS track_title
+SELECT d.id, d.content, d.updated_at, coalesce(t.title, '')::text AS track_title
 FROM drafts d LEFT JOIN tracks t ON t.id = d.track_id
 WHERE d.author_id = $1 AND d.deleted_at IS NULL AND d.status = 'editing'
 ORDER BY d.updated_at DESC
@@ -126,7 +124,6 @@ type ListDraftsRow struct {
 	ID         string
 	Content    []byte
 	UpdatedAt  time.Time
-	LastError  *string
 	TrackTitle string
 }
 
@@ -143,7 +140,6 @@ func (q *Queries) ListDrafts(ctx context.Context, authorID string) ([]ListDrafts
 			&i.ID,
 			&i.Content,
 			&i.UpdatedAt,
-			&i.LastError,
 			&i.TrackTitle,
 		); err != nil {
 			return nil, err
@@ -157,7 +153,7 @@ func (q *Queries) ListDrafts(ctx context.Context, authorID string) ([]ListDrafts
 }
 
 const lockDraft = `-- name: LockDraft :one
-SELECT id, author_id, track_id, content, revision, status, publish_at, post_id, last_error, created_at, updated_at, deleted_at FROM drafts WHERE id = $1 FOR UPDATE
+SELECT id, author_id, track_id, content, revision, status, post_id, created_at, updated_at, deleted_at FROM drafts WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockDraft(ctx context.Context, id string) (Draft, error) {
@@ -170,9 +166,7 @@ func (q *Queries) LockDraft(ctx context.Context, id string) (Draft, error) {
 		&i.Content,
 		&i.Revision,
 		&i.Status,
-		&i.PublishAt,
 		&i.PostID,
-		&i.LastError,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -180,22 +174,8 @@ func (q *Queries) LockDraft(ctx context.Context, id string) (Draft, error) {
 	return i, err
 }
 
-const markFailed = `-- name: MarkFailed :exec
-UPDATE drafts SET status = 'editing', publish_at = NULL, last_error = $2, updated_at = now() WHERE id = $1
-`
-
-type MarkFailedParams struct {
-	ID        string
-	LastError *string
-}
-
-func (q *Queries) MarkFailed(ctx context.Context, arg MarkFailedParams) error {
-	_, err := q.db.Exec(ctx, markFailed, arg.ID, arg.LastError)
-	return err
-}
-
 const markPosted = `-- name: MarkPosted :exec
-UPDATE drafts SET status = 'posted', post_id = $2, publish_at = NULL, updated_at = now() WHERE id = $1
+UPDATE drafts SET status = 'posted', post_id = $2, updated_at = now() WHERE id = $1
 `
 
 type MarkPostedParams struct {
@@ -206,33 +186,6 @@ type MarkPostedParams struct {
 func (q *Queries) MarkPosted(ctx context.Context, arg MarkPostedParams) error {
 	_, err := q.db.Exec(ctx, markPosted, arg.ID, arg.PostID)
 	return err
-}
-
-const nextDue = `-- name: NextDue :one
-SELECT id, author_id, track_id, content FROM drafts
-WHERE status = 'posting' AND publish_at <= now()
-ORDER BY publish_at
-LIMIT 1
-FOR UPDATE SKIP LOCKED
-`
-
-type NextDueRow struct {
-	ID       string
-	AuthorID string
-	TrackID  *string
-	Content  []byte
-}
-
-func (q *Queries) NextDue(ctx context.Context) (NextDueRow, error) {
-	row := q.db.QueryRow(ctx, nextDue)
-	var i NextDueRow
-	err := row.Scan(
-		&i.ID,
-		&i.AuthorID,
-		&i.TrackID,
-		&i.Content,
-	)
-	return i, err
 }
 
 const restoreDraft = `-- name: RestoreDraft :execrows
@@ -253,16 +206,6 @@ func (q *Queries) RestoreDraft(ctx context.Context, arg RestoreDraftParams) (int
 	return result.RowsAffected(), nil
 }
 
-const setPosting = `-- name: SetPosting :exec
-UPDATE drafts SET status = 'posting', publish_at = now(), last_error = NULL, updated_at = now()
-WHERE id = $1
-`
-
-func (q *Queries) SetPosting(ctx context.Context, id string) error {
-	_, err := q.db.Exec(ctx, setPosting, id)
-	return err
-}
-
 const trashDraft = `-- name: TrashDraft :execrows
 UPDATE drafts SET deleted_at = now() WHERE id = $1 AND author_id = $2 AND status = 'editing' AND deleted_at IS NULL
 `
@@ -281,7 +224,7 @@ func (q *Queries) TrashDraft(ctx context.Context, arg TrashDraftParams) (int64, 
 }
 
 const updateDraft = `-- name: UpdateDraft :one
-UPDATE drafts SET content = $3, track_id = $4, revision = revision + 1, updated_at = now(), last_error = NULL
+UPDATE drafts SET content = $3, track_id = $4, revision = revision + 1, updated_at = now()
 WHERE id = $1 AND revision = $2 AND status = 'editing' AND deleted_at IS NULL
 RETURNING revision, updated_at
 `

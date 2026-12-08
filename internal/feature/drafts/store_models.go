@@ -15,9 +15,7 @@ type Draft struct {
 	Content   []byte
 	Revision  int32
 	Status    string
-	PublishAt *time.Time
 	PostID    *string
-	LastError *string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	DeletedAt *time.Time

@@ -40,16 +40,6 @@ func (s *Server) signedIn(w http.ResponseWriter, r *http.Request) bool {
 	return s.requireUser(w, r)
 }
 
-// publishDue posts drafts a restart left mid-post: pages that show kukis call it first.
-func (s *Server) publishDue(r *http.Request) {
-	if s.drafts == nil {
-		return
-	}
-	if _, err := s.drafts.PublishDue(r.Context()); err != nil {
-		logErr(r, "publish due drafts", err)
-	}
-}
-
 // limitMessage is what the editor says when today's kukis are used.
 func limitMessage(limit int) string {
 	if limit == 1 {
@@ -94,7 +84,6 @@ func (s *Server) draftList(w http.ResponseWriter, r *http.Request) {
 	if !s.signedIn(w, r) {
 		return
 	}
-	s.publishDue(r)
 	if !wantsJSON(r) { // the list lives on the profile's Drafts tab
 		s.profile(w, r, userFrom(r.Context()).Handle, "drafts")
 		return
