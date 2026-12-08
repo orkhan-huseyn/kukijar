@@ -147,8 +147,8 @@ func composerForm(r *http.Request) templates.WritePage {
 	}
 	wp.Revision, _ = strconv.Atoi(f.Get("revision"))
 	wp.Content.V = 1
-	texts := f["chunk"]
-	items := make([][]posts.Block, len(texts))
+	// Every block is one entry in the att_* fields, in order; att_chunk says which chunk it's in.
+	blocks := make([][]posts.Block, len(f["chunk"]))
 	at := func(k string, i int) string {
 		if v := f[k]; i < len(v) {
 			return v[i]
@@ -157,14 +157,18 @@ func composerForm(r *http.Request) templates.WritePage {
 	}
 	for i, c := range f["att_chunk"] {
 		n, err := strconv.Atoi(c)
-		if err != nil || n < 0 || n >= len(texts) {
+		if err != nil || n < 0 || n >= len(blocks) {
 			continue
 		}
-		items[n] = append(items[n], posts.Block{ID: at("att_id", i), Type: at("att_type", i), Lang: at("att_lang", i), LangAuto: at("att_auto", i) == "1",
-			Text: at("att_text", i), Source: at("att_source", i), ImageID: at("att_image", i), Alt: at("att_alt", i), Tex: at("att_tex", i)})
+		b := posts.Block{ID: at("att_id", i), Type: at("att_type", i), MD: at("att_md", i), Lang: at("att_lang", i), LangAuto: at("att_auto", i) == "1",
+			Text: at("att_text", i), Source: at("att_source", i), ImageID: at("att_image", i), Alt: at("att_alt", i), Tex: at("att_tex", i)}
+		if b.Type == "text" && strings.TrimSpace(b.MD) == "" {
+			continue // the empty boxes the form puts between blocks
+		}
+		blocks[n] = append(blocks[n], b)
 	}
-	for i, text := range texts {
-		wp.Content.Chunks = append(wp.Content.Chunks, posts.NewChunk("c"+strconv.Itoa(i+1), text, items[i]))
+	for i, b := range blocks {
+		wp.Content.Chunks = append(wp.Content.Chunks, posts.NewChunk("c"+strconv.Itoa(i+1), "", b))
 	}
 	if len(wp.Content.Chunks) == 0 {
 		wp.Content = posts.ParseContent(nil)
@@ -199,10 +203,28 @@ func editContent(c *posts.Content, action string) {
 		c.Chunks[i+1], c.Chunks[i] = c.Chunks[i], c.Chunks[i+1]
 	case (parts[0] == "code" || parts[0] == "quote" || parts[0] == "formula") && ok:
 		c.Chunks[i].Blocks = append(c.Chunks[i].Blocks, posts.Block{ID: ulid.Make().String(), Type: parts[0]})
-	case parts[0] == "rm" && ok && n(2) >= 0 && n(2) < len(c.Chunks[i].Items()):
-		items := slices.Delete(c.Chunks[i].Items(), n(2), n(2)+1)
-		c.Chunks[i] = posts.NewChunk(c.Chunks[i].ID, c.Chunks[i].Text(), items)
+	case parts[0] == "rm" && ok && n(2) >= 0:
+		c.Chunks[i].Blocks = removeItem(c.Chunks[i].Blocks, n(2))
 	}
+}
+
+// removeItem removes the m-th non-text block and joins the text on either side of it into one block.
+func removeItem(blocks []posts.Block, m int) []posts.Block {
+	for k, b := range blocks {
+		if b.Type == "text" {
+			continue
+		}
+		if m--; m >= 0 {
+			continue
+		}
+		blocks = slices.Delete(blocks, k, k+1)
+		if k > 0 && k < len(blocks) && blocks[k-1].Type == "text" && blocks[k].Type == "text" {
+			blocks[k-1].MD = strings.TrimSpace(blocks[k-1].MD) + "\n\n" + strings.TrimSpace(blocks[k].MD)
+			blocks = slices.Delete(blocks, k, k+1)
+		}
+		break
+	}
+	return blocks
 }
 
 func (s *Server) renderWrite(w http.ResponseWriter, r *http.Request, status int, wp templates.WritePage) {
