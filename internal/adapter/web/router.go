@@ -110,6 +110,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.HandleFunc("GET /og/p/{file}", s.shareCard)
 	mux.HandleFunc("GET /robots.txt", s.robots)
 	mux.HandleFunc("GET /sitemap.xml", s.sitemap)
+	mux.HandleFunc("GET /BingSiteAuth.xml", bingSiteAuth)
 	mux.HandleFunc("GET /rules", s.rules)
 	mux.HandleFunc("GET /privacy", s.privacy)
 	mux.HandleFunc("GET /explore", s.explore)
