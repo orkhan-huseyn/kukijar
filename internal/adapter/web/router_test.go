@@ -71,8 +71,9 @@ func TestServerErrorSkipsClosedClient(t *testing.T) {
 func TestRobotsAndSitemap(t *testing.T) {
 	h := NewRouter(Deps{Cfg: config.Config{AppURL: "http://x"}})
 	for path, want := range map[string]string{
-		"/robots.txt":  "Sitemap: http://x/sitemap.xml",
-		"/sitemap.xml": "<loc>http://x/rules</loc>",
+		"/robots.txt":       "Sitemap: http://x/sitemap.xml",
+		"/sitemap.xml":      "<loc>http://x/rules</loc>",
+		"/BingSiteAuth.xml": "<user>07D581470670AB053CA0FD7C8D1763C1</user>",
 	} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
