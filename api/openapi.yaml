@@ -884,6 +884,7 @@ components:
               image_id: { type: string, description: "picture: the id POST /api/v1/images returned. Up to 4 per kuki." }
               alt: { type: string, maxLength: 300, description: picture }
               tex: { type: string, description: formula (TeX) }
+              after: { type: integer, minimum: 0, description: "How many of text_md's blank-line-separated paragraphs come before it. Leave it out to place it after all of them." }
     Error:
       type: object
       required: [error]

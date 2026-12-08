@@ -66,3 +66,18 @@ func TestFromOldMarkdown(t *testing.T) {
 		t.Errorf("attachments: %+v", c.Attachments)
 	}
 }
+
+func TestAttachmentPlacement(t *testing.T) {
+	one, two, far := 1, 0, 9
+	c := ChunkContent{TextMD: "First.\n\nSecond.\n\nThird.", Attachments: []Attachment{
+		{Type: "formula", Tex: "a", After: &two},
+		{Type: "picture", ImageID: "P", After: &one},
+		{Type: "formula", Tex: "b"},
+		{Type: "formula", Tex: "c", After: &far},
+	}}
+	got := toMarkdown(c, func(id string) string { return "/m/" + id })
+	want := "$$\na\n$$\n\nFirst.\n\n![](/m/P)\n\nSecond.\n\nThird.\n\n$$\nb\n$$\n\n$$\nc\n$$"
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}

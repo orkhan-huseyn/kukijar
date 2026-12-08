@@ -62,7 +62,7 @@
     let out = "";
     node.childNodes.forEach((n) => {
       if (n.nodeType === 3) { out += escText(n.data.replace(/​/g, "")); return; }
-      if (n.nodeType !== 1) return;
+      if (n.nodeType !== 1 || n.classList.contains("cmp-att")) return;
       const tag = n.nodeName;
       if (tag === "BR") out += "\\\n";
       else if (tag === "STRONG" || tag === "B") out += wrapMark(inlineMD(n), "**");
@@ -80,7 +80,8 @@
     });
     return out;
   };
-  const toMD = (root) => {
+  // onAtt(box, after) gets each attachment box and how many paragraphs come before it, counted as the server splits text_md.
+  const toMD = (root, onAtt) => {
     const blocks = [];
     let line = null; // loose inline nodes collect into one paragraph
     const flush = () => { if (line) { const t = escLineStart(inlineMD(line)).trim(); if (t) blocks.push(t); line = null; } };
@@ -96,6 +97,11 @@
       return items.join("\n");
     };
     root.childNodes.forEach((n) => {
+      if (n.nodeType === 1 && n.classList.contains("cmp-att")) {
+        flush();
+        onAtt?.(n, blocks.length ? blocks.join("\n\n").split(/\n[ \t]*\n\s*/).length : 0);
+        return;
+      }
       if (n.nodeType === 1 && /^(UL|OL)$/.test(n.nodeName)) { flush(); const t = list(n); if (t) blocks.push(t); return; }
       if (n.nodeType === 1 && /^(P|DIV|H[1-6]|BLOCKQUOTE|PRE)$/.test(n.nodeName)) {
         flush();
@@ -302,7 +308,7 @@
     const pics = $$('.cmp-att[data-type="picture"]', chunksBox).length;
     menu.replaceChildren(...attachOrder().map((t) => h("button", { type: "button", role: "menuitem", class: "cmp-menu-item",
       disabled: t === "picture" && pics >= MAX_PICS, title: t === "picture" && pics >= MAX_PICS ? "Up to 4 pictures per kuki" : null,
-      onclick: () => { toggleMenu(false); addAttachment(active, { type: t }, true); } }, icon(I[t === "code" ? "codeblock" : t]), LABELS[t])));
+      onclick: () => { toggleMenu(false); if (t === "picture") pickPicture(); else addAttachment(active, { type: t }, true); } }, icon(I[t === "code" ? "codeblock" : t]), LABELS[t])));
     menu.querySelector("button:not([disabled])")?.focus();
   }
   menu.addEventListener("keydown", (e) => {
@@ -316,7 +322,7 @@
     const s = getSelection();
     if (!s.rangeCount || !active) return;
     const n = s.anchorNode, el = n && (n.nodeType === 1 ? n : n.parentElement);
-    if (!el || el.closest(".cmp-text") !== textOf(active)) return;
+    if (!el || el.closest(".cmp-text") !== textOf(active) || el.closest(".cmp-att")) return;
     range = s.getRangeAt(0).cloneRange();
     boldBtn.setAttribute("aria-pressed", String(document.queryCommandState("bold")));
     italicBtn.setAttribute("aria-pressed", String(document.queryCommandState("italic")));
@@ -373,13 +379,15 @@
   }
 
   // ---------- Chunks ----------
-  const isEmptyText = (t) => !t.textContent.replace(/​/g, "").trim() && !t.querySelector("li");
+  // The text box also holds attachment boxes; textIn reads only what was typed.
+  const textIn = (t) => [...t.childNodes].map((n) => n.nodeType === 3 ? n.data : n.nodeType === 1 && !n.classList.contains("cmp-att") ? n.innerText : "").join("");
+  const isEmptyText = (t) => !textIn(t).replace(/​/g, "").trim() && !t.querySelector("li");
   function makeChunk(content = {}, html = "") {
     const text = h("div", { class: "cmp-text", contenteditable: "true", role: "textbox", "aria-multiline": "true", spellcheck: "true" });
     text.innerHTML = (html || (content.text_md ? blocksHTML(content.text_md) : "")).replace(/>\s*\n\s*</g, "><").trim(); // newlines would show: the box keeps white space
     text.querySelectorAll("img").forEach((x) => x.remove()); // pictures are attachments
     const count = h("p", { class: "cmp-count" });
-    const sec = h("section", { class: "cmp-chunk", "data-id": content.id || "c" + Math.random().toString(36).slice(2, 8) }, text, count, h("div", { class: "cmp-atts" }));
+    const sec = h("section", { class: "cmp-chunk", "data-id": content.id || "c" + Math.random().toString(36).slice(2, 8) }, text, count);
     text.addEventListener("paste", onPaste);
     text.addEventListener("keydown", onTextKey);
     (content.attachments || []).forEach((a) => addAttachment(sec, a, false));
@@ -432,6 +440,7 @@
   addChunkBtn.addEventListener("click", () => { addChunk(); changed(); });
 
   function onTextKey(e) {
+    if (e.target.closest(".cmp-att")) return;
     const mod = e.metaKey || e.ctrlKey;
     if (mod && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); openLink(); }
     if (mod && !e.altKey && e.key.toLowerCase() === "b") { e.preventDefault(); exec("bold"); }
@@ -442,13 +451,51 @@
   // ---------- Attachments ----------
   const uid = () => Math.random().toString(36).slice(2, 10);
   function grow(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
-  function addAttachment(sec, a, focus) {
+  function pickPicture() {
+    const sec = active, file = h("input", { type: "file", accept: "image/jpeg,image/png,image/gif,image/webp" });
+    file.addEventListener("change", () => { if (file.files[0]) addAttachment(sec, { type: "picture" }, true, file.files[0]); });
+    file.click();
+  }
+  const isBlock = (n) => n.nodeType === 1 && /^(P|DIV|UL|OL|H[1-6]|BLOCKQUOTE|PRE)$/.test(n.nodeName);
+  const has = (r) => !!r.toString().replace(/​/g, "").trim();
+  // placeAtCursor puts the box where the writer's cursor is, splitting the paragraph there; no cursor puts it at the end.
+  function placeAtCursor(t, box) {
+    if (!range || !t.contains(range.startContainer) || range.startContainer.parentElement?.closest(".cmp-att")) return t.append(box);
+    const mark = h("span");
+    const r = range.cloneRange();
+    r.collapse(true);
+    r.insertNode(mark);
+    let line = null; // loose inline nodes become a paragraph, so there is a block to split
+    [...t.childNodes].forEach((n) => {
+      if (isBlock(n)) { line = null; return; }
+      line = line || t.insertBefore(h("p"), n);
+      line.append(n);
+    });
+    let blk = mark;
+    while (blk.parentNode !== t) blk = blk.parentNode;
+    if (blk.nodeName !== "P" && !(blk.nodeName === "DIV" && !blk.classList.contains("cmp-att"))) { mark.remove(); return blk.after(box); }
+    const head = document.createRange(), tail = document.createRange();
+    head.setStart(blk, 0); head.setEndBefore(mark);
+    tail.setStartAfter(mark); tail.setEnd(blk, blk.childNodes.length);
+    if (has(tail)) blk.after(h("p", {}, tail.extractContents()));
+    mark.remove();
+    if (has(head)) blk.after(box); else blk.replaceWith(box);
+  }
+  // placeAt puts a saved box after `after` paragraphs; none means at the end.
+  function placeAt(t, box, after) {
+    const paras = [...t.children].filter((n) => !n.classList.contains("cmp-att"));
+    t.insertBefore(box, after == null ? null : paras[after] || null);
+  }
+  // A box can't hold the cursor: keep a line after the last one to type on.
+  const keepLine = (t) => { if (!t.lastChild || t.lastChild.classList?.contains("cmp-att")) t.append(h("p", {}, h("br"))); };
+  function addAttachment(sec, a, focus, pickedFile) {
+    const after = a.after;
     a = { id: a.id || uid(), type: a.type, lang: a.lang || "", lang_auto: !!a.lang_auto || !a.lang, text: a.text || "", source: a.source || "", image_id: a.image_id || "", alt: a.alt || "", tex: a.tex || "" };
     const remove = (label) => h("button", { type: "button", class: "cmp-icon cmp-remove", "aria-label": "Remove " + label, title: "Remove " + label,
       onclick: (e) => {
-        const box = e.currentTarget.closest(".cmp-att");
+        const box = e.currentTarget.closest(".cmp-att"), t = box.closest(".cmp-text");
         box.remove();
-        textOf(sec).focus();
+        t.focus();
         announce(label[0].toUpperCase() + label.slice(1) + " removed");
         changed();
       } }, icon(I.trash));
@@ -494,32 +541,27 @@
       requestAnimationFrame(() => grow(ta));
       first = ta;
     } else if (a.type === "formula") {
-      const inp = h("input", { class: "cmp-tex", "aria-label": "Formula", placeholder: "Type a formula, like x^2 + y^2 = r^2", spellcheck: "false", autocapitalize: "off", autocomplete: "off", value: a.tex });
+      const inp = h("input", { class: "cmp-tex", "aria-label": "Formula", placeholder: "Type a formula, like x^2", spellcheck: "false", autocapitalize: "off", autocomplete: "off", value: a.tex });
       const view = h("div", { class: "cmp-tex-view", "aria-hidden": "true" });
       const draw = () => {
+        box.classList.toggle("is-empty", !inp.value.trim());
         if (!window.katex || !inp.value.trim()) { view.textContent = ""; return; }
         try { katex.render(inp.value, view, { throwOnError: false, displayMode: true, output: "html" }); } catch { view.textContent = inp.value; }
       };
       inp.addEventListener("input", draw);
-      const syms = [["∑", "Sum", "\\sum_{i=1}^{n} "], ["∫", "Integral", "\\int_{a}^{b} "], ["a⁄b", "Fraction", "\\frac{a}{b}"], ["√", "Square root", "\\sqrt{x}"],
-        ["π", "Pi", "\\pi "], ["μ", "Mu", "\\mu "], ["∞", "Infinity", "\\infty "], ["≤", "Less than or equal", "\\le "], ["∪", "Union", "\\cup "], ["x²", "Squared", "^2"], ["xₙ", "Subscript n", "_n"]];
-      const symBox = h("div", { class: "cmp-syms", role: "group", "aria-label": "Symbols" }, ...syms.map(([s, name, tex]) => h("button", { type: "button", class: "cmp-sym", "aria-label": name, title: name, text: s,
-        onclick: () => { const at = inp.selectionStart ?? inp.value.length; inp.setRangeText(tex, at, inp.selectionEnd ?? at, "end"); inp.focus(); draw(); changed(); } })));
-      box = h("div", { class: "cmp-att cmp-att-formula" }, inp, view, symBox, h("div", { class: "cmp-att-end" }, remove("formula")));
+      box = h("div", { class: "cmp-att cmp-att-formula" }, h("div", { class: "cmp-att-tools" }, inp, remove("formula")), view);
       if (window.katex) draw(); else addEventListener("load", draw, { once: true });
       first = inp;
     } else if (a.type === "picture") {
       const img = h("img", { alt: "", hidden: true });
-      const file = h("input", { type: "file", accept: "image/jpeg,image/png,image/gif,image/webp", class: "cmp-file" });
-      const pickLabel = h("span", { text: "Choose a picture" });
-      const pick = h("label", { class: "cmp-pick" }, icon(I.picture), pickLabel, file);
       const bar = h("progress", { class: "cmp-progress", max: "100", value: "0", hidden: true, "aria-label": "Uploading picture" });
       const err = h("p", { class: "form-error cmp-pic-error", role: "alert", hidden: true });
       const retry = h("button", { type: "button", class: "btn-text", text: "Try again", hidden: true });
-      const alt = h("input", { class: "cmp-alt", "aria-label": "Describe the picture", placeholder: "Describe it for people who can’t see it", maxlength: String(MAX_ALT), value: a.alt });
+      const alt = h("input", { class: "cmp-alt", placeholder: "Describe the picture", maxlength: String(MAX_ALT), value: a.alt });
       alt.addEventListener("input", () => { img.alt = alt.value; });
-      box = h("div", { class: "cmp-att cmp-att-picture", "data-image": a.image_id }, img, pick, bar, h("div", { class: "cmp-pic-err-row" }, err, retry), alt, h("div", { class: "cmp-att-end" }, remove("picture")));
-      const show = (url) => { img.src = url; img.hidden = false; img.alt = alt.value; pickLabel.textContent = "Change picture"; };
+      box = h("div", { class: "cmp-att cmp-att-picture", "data-image": a.image_id }, img, bar, h("div", { class: "cmp-pic-err-row" }, err, retry),
+        h("div", { class: "cmp-att-tools" }, h("label", { class: "cmp-alt-row" }, h("span", { text: "Alt text" }), alt), remove("picture")));
+      const show = (url) => { img.src = url; img.hidden = false; img.alt = alt.value; };
       if (a.image_id && D.images && D.images[a.image_id]) show(D.images[a.image_id]);
       let last = null;
       const upload = (f) => {
@@ -547,37 +589,40 @@
         x.onerror = () => { bar.hidden = true; err.textContent = "Upload failed. Check your connection."; err.hidden = retry.hidden = false; };
         x.send(fd);
       };
-      file.addEventListener("change", () => { if (file.files[0]) upload(file.files[0]); file.value = ""; });
       retry.addEventListener("click", () => last && upload(last));
-      first = file;
-      if (focus) setTimeout(() => file.click(), 0);
+      if (pickedFile) upload(pickedFile);
+      first = alt;
     } else return;
     box.dataset.type = a.type;
     box.dataset.id = a.id;
-    $(".cmp-atts", sec).append(box);
-    if (focus) (a.type === "picture" ? alt : first).focus?.();
+    box.contentEditable = "false";
+    const t = textOf(sec);
+    if (focus) placeAtCursor(t, box); else placeAt(t, box, after);
+    keepLine(t);
+    if (focus) first.focus?.();
     refresh();
     return box;
   }
 
   // ---------- Content, lengths, Post button ----------
   function content() {
-    return { v: 1, chunks: chunks().map((sec) => ({
-      id: sec.dataset.id,
-      text_md: toMD(textOf(sec)),
-      attachments: $$(".cmp-att", sec).map((b) => {
-        const t = b.dataset.type, a = { id: b.dataset.id, type: t };
-        if (t === "code") { a.lang = b.dataset.lang || ""; a.text = $(".cmp-code", b).value; if (b.dataset.auto) a.lang_auto = true; }
-        if (t === "quote") { a.text = $(".cmp-quote", b).value; a.source = $(".cmp-source", b).value; }
-        if (t === "formula") a.tex = $(".cmp-tex", b).value;
-        if (t === "picture") { a.image_id = b.dataset.image || ""; a.alt = $(".cmp-alt", b).value; }
-        return a;
-      }),
-    })) };
+    return { v: 1, chunks: chunks().map((sec) => {
+      const attachments = [];
+      const text_md = toMD(textOf(sec), (b, after) => attachments.push(attOf(b, after)));
+      return { id: sec.dataset.id, text_md, attachments };
+    }) };
+  }
+  function attOf(b, after) {
+    const t = b.dataset.type, a = { id: b.dataset.id, type: t, after };
+    if (t === "code") { a.lang = b.dataset.lang || ""; a.text = $(".cmp-code", b).value; if (b.dataset.auto) a.lang_auto = true; }
+    if (t === "quote") { a.text = $(".cmp-quote", b).value; a.source = $(".cmp-source", b).value; }
+    if (t === "formula") a.tex = $(".cmp-tex", b).value;
+    if (t === "picture") { a.image_id = b.dataset.image || ""; a.alt = $(".cmp-alt", b).value; }
+    return a;
   }
   const visible = (s) => [...(s || "").replace(/\n/g, "")].length;
   function lengthOf(sec) {
-    let n = visible(textOf(sec).innerText.replace(/​/g, ""));
+    let n = visible(textIn(textOf(sec)).replace(/​/g, ""));
     $$(".cmp-code,.cmp-quote,.cmp-source,.cmp-tex", sec).forEach((f) => (n += visible(f.value)));
     return n;
   }
@@ -592,7 +637,7 @@
       sec.setAttribute("aria-label", `Chunk ${i + 1}`);
       t.setAttribute("aria-label", `Chunk ${i + 1}`);
       t.dataset.ph = i === 0 ? "What did you learn or build today?" : "The detail, the source, or the mistake";
-      t.dataset.empty = isEmptyText(t) ? "1" : "0";
+      t.dataset.empty = isEmptyText(t) && !$(".cmp-att", t) ? "1" : "0";
       const left = MAX_LEN - lengthOf(sec), count = $(".cmp-count", sec);
       count.textContent = left < 0 ? `${-left} over the limit` : left <= SHOW_LEFT ? `${left} left` : "";
       count.classList.toggle("over", left < 0);
@@ -610,6 +655,7 @@
   // ---------- Paste ----------
   let splitBar = null;
   function onPaste(e) {
+    if (e.target.closest?.(".cmp-att")) return;
     const text = (e.clipboardData && e.clipboardData.getData("text/plain") || "").replace(/\r\n?/g, "\n");
     e.preventDefault();
     if (!text) return;
@@ -651,11 +697,13 @@
       h("span", { text: `That’s a long note. Split it into ${n} chunks?` }),
       h("button", { type: "button", class: "btn btn-primary", text: "Split", onclick: () => {
         const groups = paras.slice(0, n - 1).map((p) => [p]).concat([paras.slice(n - 1)]);
-        const atts = $(".cmp-atts", sec);
+        const atts = $$(".cmp-att", sec);
+        atts.forEach((x) => x.remove());
         textOf(sec).innerHTML = blocksHTML(groups[0].join("\n\n"));
         let cur = sec;
         groups.slice(1).forEach((g) => { cur = addChunk(cur, { text_md: g.join("\n\n") }, false) || cur; });
-        if (cur !== sec) $(".cmp-atts", cur).append(...atts.childNodes);
+        textOf(cur).append(...atts);
+        keepLine(textOf(cur));
         done();
         changed();
       } }),
