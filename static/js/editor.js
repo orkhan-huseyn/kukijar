@@ -80,16 +80,18 @@
     });
     return out;
   };
+  // A break at the end of a block is the browser's caret placeholder; as Markdown it would show as a stray "\".
+  const noTrailBR = (s) => s.replace(/(\\\n\s*)+$/, "").trim();
   const toMD = (root) => {
     const blocks = [];
     let line = null; // loose inline nodes collect into one paragraph
-    const flush = () => { if (line) { const t = escLineStart(inlineMD(line)).trim(); if (t) blocks.push(t); line = null; } };
+    const flush = () => { if (line) { const t = noTrailBR(escLineStart(inlineMD(line))); if (t) blocks.push(t); line = null; } };
     const list = (ul) => {
       const items = [];
       $$(":scope > li", ul).forEach((li) => {
         const inner = li.cloneNode(true);
         inner.querySelectorAll("ul,ol").forEach((x) => x.remove());
-        const t = inlineMD(inner).trim();
+        const t = noTrailBR(inlineMD(inner));
         if (t) items.push("- " + t.replace(/\n/g, "\n  "));
         $$(":scope > ul, :scope > ol", li).forEach((sub) => { const s = list(sub); if (s) items.push(s.replace(/^/gm, "  ")); });
       });
@@ -100,7 +102,7 @@
       if (n.nodeType === 1 && /^(P|DIV|H[1-6]|BLOCKQUOTE|PRE)$/.test(n.nodeName)) {
         flush();
         if (n.querySelector("ul,ol")) { blocks.push(toMD(n)); return; }
-        const t = escLineStart(inlineMD(n)).replace(/\\\n$/, "").trim();
+        const t = noTrailBR(escLineStart(inlineMD(n)));
         if (t) blocks.push(t);
         return;
       }
