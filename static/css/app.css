@@ -1515,7 +1515,8 @@ a.topic-chip:hover { background: var(--border); color: var(--text); }
 .cmp-chunk:not(.is-active) .cmp-att-picture .cmp-att-tools, .cmp-chunk:not(.is-active) .cmp-att-formula:not(.is-empty) .cmp-att-tools { display: none; }
 .cmp-att-tools .cmp-remove { width: 28px; height: 28px; color: var(--text-3); }
 .cmp-att-tools .cmp-remove svg { width: 16px; height: 16px; }
-.cmp-tex { flex: 1 1 180px; min-width: 0; height: 28px; border: 0; padding: 0; background: transparent; color: var(--text-3); font: 400 13px var(--mono); }
+.cmp-tex { min-width: 0; height: 28px; border: 0; padding: 0; background: transparent; color: var(--text-3); font: 400 13px var(--mono); }
+.cmp-att-tools .cmp-tex { flex: 1 1 180px; }
 .cmp-tex-view { overflow-x: auto; color: var(--text); font: 400 20px/1.6 var(--serif); }
 .cmp-att-formula.is-empty .cmp-tex-view { display: none; }
 .cmp-tex-view .katex-display { margin: 0; text-align: left; }
@@ -1523,11 +1524,12 @@ a.topic-chip:hover { background: var(--border); color: var(--text); }
 .cmp-att-picture img { display: block; align-self: flex-start; max-width: 100%; max-height: 200px; border-radius: 8px; }
 .cmp-alt-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font: 500 13px var(--sans); color: var(--text-muted); }
 .cmp-alt-row span { flex: none; }
+.cmp-alt-row .cmp-alt { flex: 1; }
 .cmp-progress { width: 100%; height: 6px; accent-color: var(--ink); }
 .cmp-pic-err-row { display: flex; align-items: center; gap: 8px; }
 .cmp-pic-err-row:has(> [hidden] + [hidden]) { display: none; }
 .cmp-pic-error { margin: 0; flex: 1; }
-.cmp-alt { flex: 1; min-width: 0; height: 28px; border: 0; border-radius: 6px; padding: 0 4px; background: transparent; color: var(--text-2); font: 400 13px var(--sans); text-overflow: ellipsis; }
+.cmp-alt { min-width: 0; height: 28px; border: 0; border-radius: 6px; padding: 0 4px; background: transparent; color: var(--text-2); font: 400 13px var(--sans); text-overflow: ellipsis; }
 .cmp-quote::placeholder, .cmp-source::placeholder, .cmp-tex::placeholder, .cmp-alt::placeholder { color: var(--text-muted); opacity: 1; }
 .cmp-toolbar { display: flex; align-items: center; gap: 2px; margin-top: 2px; min-width: 0; }
 .cmp-plus-wrap { position: relative; flex: none; }
