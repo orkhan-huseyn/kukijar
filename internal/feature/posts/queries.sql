@@ -19,25 +19,6 @@ SELECT id, storage_path FROM post_images WHERE owner_id = $1 AND id = ANY(sqlc.a
 UPDATE post_images SET post_id = sqlc.arg(post_id)
 WHERE owner_id = sqlc.arg(owner_id) AND id = ANY(sqlc.arg(ids)::text[]) AND (post_id IS NULL OR post_id = sqlc.arg(post_id));
 
--- name: ChunksWithoutContent :many
-SELECT post_id, position, body_md FROM chunks WHERE content IS NULL ORDER BY post_id, position LIMIT 500;
-
--- name: ChunksInOldShape :many
--- Chunks saved before blocks (text_md, then attachments).
-SELECT c.post_id, c.position, c.body_md, c.content
-FROM chunks c
-WHERE c.content IS NOT NULL AND c.content -> 'blocks' IS NULL
-ORDER BY c.post_id, c.position LIMIT 500;
-
--- name: SetChunkContent :exec
-UPDATE chunks SET content = $3 WHERE post_id = $1 AND position = $2;
-
--- name: AttachPostedImages :exec
--- Images in posts written before the editor tracked them: they belong to the post whose text names them.
-UPDATE post_images pi SET post_id = c.post_id
-FROM chunks c
-WHERE pi.post_id IS NULL AND strpos(c.body_md, '/media/' || pi.storage_path) > 0;
-
 -- name: GetPost :one
 SELECT sqlc.embed(posts), sqlc.embed(users), sqlc.embed(tracks),
        (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id AND p2.created_at <= posts.created_at)::int AS number,

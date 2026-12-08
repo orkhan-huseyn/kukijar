@@ -1,5 +1,5 @@
 -- +goose Up
--- One chunk in the editor's format; old chunks are converted by the app at start (posts.Backfill).
+-- One chunk in the editor's format; chunks without it are read from body_md (posts.ContentOf).
 ALTER TABLE chunks ADD COLUMN content jsonb;
 
 -- +goose Down

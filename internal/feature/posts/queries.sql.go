@@ -26,88 +26,6 @@ func (q *Queries) AttachImages(ctx context.Context, arg AttachImagesParams) erro
 	return err
 }
 
-const attachPostedImages = `-- name: AttachPostedImages :exec
-UPDATE post_images pi SET post_id = c.post_id
-FROM chunks c
-WHERE pi.post_id IS NULL AND strpos(c.body_md, '/media/' || pi.storage_path) > 0
-`
-
-// Images in posts written before the editor tracked them: they belong to the post whose text names them.
-func (q *Queries) AttachPostedImages(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, attachPostedImages)
-	return err
-}
-
-const chunksInOldShape = `-- name: ChunksInOldShape :many
-SELECT c.post_id, c.position, c.body_md, c.content
-FROM chunks c
-WHERE c.content IS NOT NULL AND c.content -> 'blocks' IS NULL
-ORDER BY c.post_id, c.position LIMIT 500
-`
-
-type ChunksInOldShapeRow struct {
-	PostID   string
-	Position int32
-	BodyMd   string
-	Content  []byte
-}
-
-// Chunks saved before blocks (text_md, then attachments).
-func (q *Queries) ChunksInOldShape(ctx context.Context) ([]ChunksInOldShapeRow, error) {
-	rows, err := q.db.Query(ctx, chunksInOldShape)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ChunksInOldShapeRow
-	for rows.Next() {
-		var i ChunksInOldShapeRow
-		if err := rows.Scan(
-			&i.PostID,
-			&i.Position,
-			&i.BodyMd,
-			&i.Content,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const chunksWithoutContent = `-- name: ChunksWithoutContent :many
-SELECT post_id, position, body_md FROM chunks WHERE content IS NULL ORDER BY post_id, position LIMIT 500
-`
-
-type ChunksWithoutContentRow struct {
-	PostID   string
-	Position int32
-	BodyMd   string
-}
-
-func (q *Queries) ChunksWithoutContent(ctx context.Context) ([]ChunksWithoutContentRow, error) {
-	rows, err := q.db.Query(ctx, chunksWithoutContent)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ChunksWithoutContentRow
-	for rows.Next() {
-		var i ChunksWithoutContentRow
-		if err := rows.Scan(&i.PostID, &i.Position, &i.BodyMd); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const countPostsSince = `-- name: CountPostsSince :one
 SELECT count(*) FROM posts WHERE posts.author_id = $1 AND posts.created_at > $2
 `
@@ -551,21 +469,6 @@ func (q *Queries) Reopen(ctx context.Context, id string) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const setChunkContent = `-- name: SetChunkContent :exec
-UPDATE chunks SET content = $3 WHERE post_id = $1 AND position = $2
-`
-
-type SetChunkContentParams struct {
-	PostID   string
-	Position int32
-	Content  []byte
-}
-
-func (q *Queries) SetChunkContent(ctx context.Context, arg SetChunkContentParams) error {
-	_, err := q.db.Exec(ctx, setChunkContent, arg.PostID, arg.Position, arg.Content)
-	return err
 }
 
 const touchPost = `-- name: TouchPost :exec
