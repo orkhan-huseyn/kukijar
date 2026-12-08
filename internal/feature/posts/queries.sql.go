@@ -118,7 +118,7 @@ type CountPostsSinceParams struct {
 	CreatedAt time.Time
 }
 
-// Published posts (deleted ones too) plus drafts waiting to post: Undo frees the place.
+// Published posts (deleted ones too) plus drafts being posted right now.
 func (q *Queries) CountPostsSince(ctx context.Context, arg CountPostsSinceParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countPostsSince, arg.AuthorID, arg.CreatedAt)
 	var column_1 int64

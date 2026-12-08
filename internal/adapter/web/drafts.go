@@ -22,8 +22,6 @@ func (s *Server) draftRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /drafts/{id}/restore", s.draftRestore)
 	mux.HandleFunc("POST /drafts/{id}/discard", s.draftDiscard)
 	mux.HandleFunc("POST /drafts/{id}/post", s.draftPost)
-	mux.HandleFunc("POST /drafts/{id}/undo-post", s.draftUndo)
-	mux.HandleFunc("POST /drafts/{id}/post-now", s.draftPostNow)
 }
 
 func wantsJSON(r *http.Request) bool {
@@ -42,7 +40,7 @@ func (s *Server) signedIn(w http.ResponseWriter, r *http.Request) bool {
 	return s.requireUser(w, r)
 }
 
-// publishDue posts drafts whose wait ended while nothing was running: pages that show kukis call it first.
+// publishDue posts drafts a restart left mid-post: pages that show kukis call it first.
 func (s *Server) publishDue(r *http.Request) {
 	if s.drafts == nil {
 		return
@@ -71,11 +69,8 @@ func (s *Server) draftFail(w http.ResponseWriter, r *http.Request, err error) {
 		s.fail(w, r, err)
 		return
 	}
-	var pe *drafts.PostedError
 	var ve *apperr.ValidationError
 	switch {
-	case errors.As(err, &pe):
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "Already posted", "post_url": "/p/" + pe.PostID})
 	case errors.Is(err, apperr.ErrConflict):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "This draft was also changed somewhere else."})
 	case errors.Is(err, apperr.ErrGone):
@@ -177,41 +172,7 @@ func (s *Server) draftPost(w http.ResponseWriter, r *http.Request) {
 	} else {
 		in.Revision, _ = strconv.Atoi(r.PostFormValue("revision"))
 	}
-	id := r.PathValue("id")
-	p, err := s.drafts.Post(r.Context(), auth.ActorFrom(r.Context()), id, in.Revision)
-	if err != nil {
-		s.draftFail(w, r, err)
-		return
-	}
-	if wantsJSON(r) {
-		writeJSON(w, http.StatusOK, p)
-		return
-	}
-	http.Redirect(w, r, "/write?draft="+id, http.StatusSeeOther)
-}
-
-func (s *Server) draftUndo(w http.ResponseWriter, r *http.Request) {
-	if !s.signedIn(w, r) {
-		return
-	}
-	id := r.PathValue("id")
-	if err := s.drafts.Undo(r.Context(), auth.ActorFrom(r.Context()), id); err != nil {
-		var pe *drafts.PostedError
-		if !wantsJSON(r) && errors.As(err, &pe) {
-			http.Redirect(w, r, "/write?draft="+id, http.StatusSeeOther) // the page says "Posted"
-			return
-		}
-		s.draftFail(w, r, err)
-		return
-	}
-	s.draftDone(w, r, "/write?draft="+id)
-}
-
-func (s *Server) draftPostNow(w http.ResponseWriter, r *http.Request) {
-	if !s.signedIn(w, r) {
-		return
-	}
-	postID, err := s.drafts.PostNow(r.Context(), auth.ActorFrom(r.Context()), r.PathValue("id"))
+	postID, err := s.drafts.Post(r.Context(), auth.ActorFrom(r.Context()), r.PathValue("id"), in.Revision)
 	if err != nil {
 		s.draftFail(w, r, err)
 		return

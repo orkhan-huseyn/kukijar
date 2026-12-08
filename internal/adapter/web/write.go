@@ -52,9 +52,6 @@ func (s *Server) writeForm(w http.ResponseWriter, r *http.Request) {
 		if d.TrackID != nil {
 			wp.TrackID = *d.TrackID
 		}
-		if d.PublishAt != nil {
-			wp.PublishAt = *d.PublishAt
-		}
 		if d.PostID != nil {
 			wp.PostURL = "/p/" + *d.PostID
 		}
@@ -101,10 +98,12 @@ func (s *Server) writeSubmit(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/tracks/new?next="+url.QueryEscape(next), http.StatusSeeOther)
 		return
 	case action == "post":
-		if _, err := s.drafts.Post(r.Context(), actor, wp.DraftID, rev); err != nil {
+		postID, err := s.drafts.Post(r.Context(), actor, wp.DraftID, rev)
+		if err != nil {
 			s.writeError(w, r, wp, err)
 			return
 		}
+		next, kept = "/p/"+postID, ""
 	case action == "save":
 		next += "&saved=1"
 	}

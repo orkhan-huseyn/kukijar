@@ -1,5 +1,5 @@
 // "Post a kuki" editor. The page works without this file (plain text boxes and buttons that post the form);
-// this replaces those fields with formatted text, attachments, autosave and the 10-second Undo.
+// this replaces those fields with formatted text, attachments, and autosave.
 (() => {
   const form = document.querySelector("[data-compose]");
   const dataEl = document.getElementById("compose-data");
@@ -167,7 +167,7 @@
   const langLabel = (id) => id === "text" ? "Plain text" : (PICK.find((l) => l[0] === id) || [])[1] || (id ? id[0].toUpperCase() + id.slice(1) : "Code");
   const detectLang = (code) => (LANGS.find((l) => l[2].test(code)) || [""])[0];
 
-  // ---------- Posting state on load: the server rendered the read-only kuki; we run the countdown ----------
+  // ---------- Messages and the server ----------
   const alertBox = $("[data-alert]");
   const live = h("div", { class: "sr-only", "aria-live": "polite" });
   form.append(live);
@@ -196,10 +196,7 @@
   const LKEY = (id) => `kk-draft:${D.uid}:${id}`;
   function clearLocal(id = draftId) { if (id) try { localStorage.removeItem(LKEY(id)); } catch { /* ignore */ } }
   const foot = $("[data-foot]");
-  const footSaved = foot ? [...foot.childNodes] : [];
-  let waitTimer = 0;
   const showDone = (url) => {
-    clearInterval(waitTimer);
     foot.replaceChildren(
       h("span", { class: "cmp-done", role: "status" }, icon(I.check), "Posted"),
       h("a", { class: "cmp-see", href: url, text: "See your kuki" }));
@@ -207,43 +204,7 @@
     clearLocal();
     dirtyLeave = false;
   };
-  const postNow = async () => {
-    const r = await api("POST", `/drafts/${draftId}/post-now`);
-    if (r.ok) return showDone(r.data.post_url);
-    if (r.status === 409 && r.data.post_url) return showDone(r.data.post_url);
-    showError(r.data.error || "Something went wrong. Try again.");
-  };
-  const startWait = (publishAt, serverNow, onUndo) => {
-    const end = performance.now() + (Date.parse(publishAt) - Date.parse(serverNow));
-    const secs = h("strong");
-    const undo = h("button", { type: "button", class: "btn btn-primary", text: "Undo", onclick: async () => {
-      clearInterval(waitTimer);
-      const r = await api("POST", `/drafts/${draftId}/undo-post`);
-      if (r.ok) return onUndo();
-      if (r.status === 409 && r.data.post_url) { showDone(r.data.post_url); return showError("Already posted.", { href: r.data.post_url, text: "See your kuki" }); }
-      showError(r.data.error || "Couldn’t undo. Try again.");
-    } });
-    foot.replaceChildren(
-      h("span", { class: "cmp-wait" }, secs, h("span", { class: "muted", text: "Undo doesn’t use up a kuki." })),
-      h("button", { type: "button", class: "btn-text", text: "Post now", onclick: () => { clearInterval(waitTimer); postNow(); } }),
-      undo);
-    const tick = () => {
-      const left = Math.ceil((end - performance.now()) / 1000);
-      if (left <= 0) { clearInterval(waitTimer); secs.textContent = "Posting…"; postNow(); return; }
-      secs.textContent = `Posting in ${left} ${left === 1 ? "second" : "seconds"}`;
-    };
-    clearInterval(waitTimer);
-    waitTimer = setInterval(tick, 250);
-    tick();
-    announce("Posting in a few seconds. Undo is available.");
-    undo.focus();
-  };
-
-  if (D.status === "posting") {
-    startWait(D.publish_at, D.server_now, () => location.reload());
-    return;
-  }
-  if (D.status === "posted") return;
+  if (D.status === "posting" || D.status === "posted") return; // the "posting" page reloads itself
 
   // ---------- Build the editor ----------
   form.classList.add("js");
@@ -983,18 +944,11 @@
     const r = await api("POST", `/drafts/${draftId}/post`, { revision });
     if (!r.ok) {
       refresh();
-      if (r.status === 409 && r.data.post_url) return showDone(r.data.post_url);
       return showError(r.data.error || "Couldn’t post. Try again.");
     }
     readOnly(true);
-    $$("[data-post]").forEach((x) => (x.hidden = true));
-    startWait(r.data.publish_at, r.data.server_now, () => {
-      foot.replaceChildren(...footSaved);
-      $$("[data-post]").forEach((x) => (x.hidden = false));
-      readOnly(false);
-      announce("Back to editing. No kuki was used.");
-      textOf(active).focus();
-    });
+    showDone(r.data.post_url);
+    announce("Posted.");
   }));
 
   // Phones: keep the toolbar above the on-screen keyboard.

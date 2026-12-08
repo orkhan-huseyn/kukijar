@@ -37,17 +37,9 @@ INSERT INTO drafts (id, author_id, content, status, deleted_at) VALUES ($1, $2, 
 ON CONFLICT (id) DO UPDATE SET status = 'discarded', content = excluded.content, deleted_at = now(), publish_at = NULL, last_error = NULL
 WHERE drafts.author_id = excluded.author_id AND drafts.status IN ('editing', 'discarded');
 
--- name: SetPosting :one
-UPDATE drafts SET status = 'posting', publish_at = now() + interval '10 seconds', last_error = NULL, updated_at = now()
-WHERE id = $1
-RETURNING publish_at::timestamptz, now()::timestamptz AS server_now;
-
--- name: UndoPosting :execrows
-UPDATE drafts SET status = 'editing', publish_at = NULL, updated_at = now()
-WHERE id = $1 AND author_id = $2 AND status = 'posting';
-
--- name: PublishNow :execrows
-UPDATE drafts SET publish_at = now() WHERE id = $1 AND author_id = $2 AND status = 'posting';
+-- name: SetPosting :exec
+UPDATE drafts SET status = 'posting', publish_at = now(), last_error = NULL, updated_at = now()
+WHERE id = $1;
 
 -- name: NextDue :one
 SELECT id, author_id, track_id, content FROM drafts
