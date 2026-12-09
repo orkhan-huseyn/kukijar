@@ -296,6 +296,11 @@ templ searchResults(p Page, q string, res discover.Results) {
 						<span class="chip">{ k.TrackTitle }</span>
 					</div>
 					<span class="kuki-result-meta m-only"><strong>{ k.DisplayName }</strong>{ " · " + k.TrackTitle + " · " + Ago(k.CreatedAt) }</span>
+					if k.Title != "" {
+						<h3 class="kuki-result-title">
+							@marked(k.Title, q)
+						</h3>
+					}
 					<p>
 						@marked(snippet(k.BodyHtml, q), q)
 					</p>

@@ -157,13 +157,14 @@ func (q *Queries) GetTopic(ctx context.Context, slug string) (Topic, error) {
 }
 
 const searchKukis = `-- name: SearchKukis :many
-SELECT p.id, p.slug, p.created_at, u.handle, u.display_name, u.color, u.avatar_path,
+SELECT p.id, p.slug, p.title, p.created_at, u.handle, u.display_name, u.color, u.avatar_path,
        t.title AS track_title, t.slug AS track_slug, c.position, c.body_html
 FROM posts p
 JOIN users u ON u.id = p.author_id
 JOIN tracks t ON t.id = p.track_id
 JOIN LATERAL (SELECT ch.position, ch.body_html FROM chunks ch
-              WHERE ch.post_id = p.id AND strpos(lower(ch.body_md), lower($1::text)) > 0
+              WHERE ch.post_id = p.id AND (strpos(lower(ch.body_md), lower($1::text)) > 0
+                    OR (ch.position = 1 AND strpos(lower(p.title), lower($1::text)) > 0))
               ORDER BY ch.position LIMIT 1) c ON true
 WHERE NOT u.probation AND NOT p.folded
 ORDER BY p.created_at DESC, p.id DESC
@@ -178,6 +179,7 @@ type SearchKukisParams struct {
 type SearchKukisRow struct {
 	ID          string
 	Slug        string
+	Title       string
 	CreatedAt   time.Time
 	Handle      string
 	DisplayName string
@@ -189,8 +191,8 @@ type SearchKukisRow struct {
 	BodyHtml    string
 }
 
-// Kukis with a chunk containing q, newest first; the row carries the first matching chunk.
-// Like the public feed: authors on probation stay off, and so do folded kukis.
+// Kukis whose title or a chunk contains q, newest first; the row carries the first matching chunk
+// (chunk 1 when the title matches). Like the public feed: authors on probation stay off, and so do folded kukis.
 // shortcut: substring scan over every chunk, no index; move to full-text search (tsvector + GIN) when it gets slow.
 func (q *Queries) SearchKukis(ctx context.Context, arg SearchKukisParams) ([]SearchKukisRow, error) {
 	rows, err := q.db.Query(ctx, searchKukis, arg.Q, arg.Lim)
@@ -204,6 +206,7 @@ func (q *Queries) SearchKukis(ctx context.Context, arg SearchKukisParams) ([]Sea
 		if err := rows.Scan(
 			&i.ID,
 			&i.Slug,
+			&i.Title,
 			&i.CreatedAt,
 			&i.Handle,
 			&i.DisplayName,

@@ -21,6 +21,7 @@ import (
 // Content is a kuki as the editor writes it: what drafts store and what each chunk keeps in chunks.content.
 type Content struct {
 	V      int            `json:"v"`
+	Title  string         `json:"title,omitempty"` // optional, one line, up to MaxTitle characters
 	Chunks []ChunkContent `json:"chunks"`
 }
 
@@ -121,6 +122,10 @@ var blockTypes = map[string]bool{"text": true, "code": true, "quote": true, "pic
 
 // Check is the shape every saved content must have; posting asks for more (see prepare).
 func (c *Content) Check() error {
+	c.Title = strings.Join(strings.Fields(c.Title), " ") // one line, as the editor keeps it
+	if utf8.RuneCountInString(c.Title) > MaxTitle {
+		return apperr.Invalid("title", "A title can be up to 100 characters")
+	}
 	if len(c.Chunks) > MaxChunks {
 		return apperr.Invalid("chunks", "A kuki can have up to 10 chunks")
 	}

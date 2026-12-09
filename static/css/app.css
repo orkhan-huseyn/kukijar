@@ -252,6 +252,7 @@ label, legend { font-size: 14px; font-weight: 600; }
 .card-link { position: absolute; inset: 0; border-radius: var(--r-card); z-index: 0; }
 .post-card .above, .post-card button { position: relative; z-index: 1; }
 .post-card-body { padding: 16px 20px 14px; display: flex; flex-direction: column; gap: 12px; }
+.post-title { margin: 0; font-size: 18px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; color: var(--text); overflow-wrap: anywhere; }
 .post-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .avatar-sm { width: 34px; height: 34px; font-size: 12px; }
 .who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; flex: 1; font-size: 14px; color: var(--text-muted); }
@@ -385,6 +386,7 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .back { font-size: 14px; font-weight: 500; color: var(--text-secondary); text-decoration: none; }
 .thread { background: var(--bg-card); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; }
 .thread-head { border-bottom: 1px solid var(--border-soft); padding: 22px 28px; display: flex; flex-direction: column; gap: 14px; }
+.thread-title { margin: 2px 0 0; font-size: 28px; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em; color: var(--text); text-wrap: balance; overflow-wrap: anywhere; }
 .thread-track { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .thread-track a { font-size: 15px; font-weight: 600; color: var(--text-body); text-decoration: none; }
 .thread-author { display: flex; align-items: center; gap: 12px; }
@@ -400,6 +402,7 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 @media (max-width: 760px) {
   .thread-chunk { gap: 12px; padding: 16px 0; }
   .thread-chunk .prose { font-size: 16px; line-height: 1.6; }
+  .thread-title { font-size: 24px; }
 }
 .neighbors { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .neighbors a { flex: 1 1 240px; padding: 14px 16px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; text-decoration: none; color: var(--text); display: flex; flex-direction: column; gap: 4px; }
@@ -686,6 +689,7 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .kuki-result-head .muted { font-size: 13px; }
 .kuki-result-head .chip { margin-left: auto; font-size: 12px; }
 .kuki-result p { margin: 0; font-size: 15px; line-height: 1.6; }
+.kuki-result-title { margin: 0; font-size: 18px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .kuki-chunk { font-size: 13px; color: var(--text-secondary); }
 .kuki-result .card-link { position: absolute; inset: 0; border-radius: var(--r-card); }
 /* phone, from the mobile design: search bar + Cancel and the tabs form the header; cards stack */
@@ -1505,6 +1509,8 @@ a.topic-chip:hover { background: var(--border); color: var(--text); }
 .pcard .icon-btn[aria-pressed="true"] { color: var(--text); }
 .pcard .icon-btn:hover { background: var(--bg-soft); }
 /* every card is the same height: three lines of text, then a 26px row */
+.pcard-title { margin: 0; align-self: stretch; font-size: 16px; line-height: 1.35; font-weight: 700; overflow-wrap: anywhere; }
+.pcard-title + .pcard-body { -webkit-line-clamp: 2; line-clamp: 2; max-height: 46px; }
 .pcard-body { flex: 1; margin: 0; align-self: stretch; font-size: 15px; line-height: 23px; max-height: 69px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .pcard-when { font-size: 13px; color: var(--text-secondary); }
 .pcard-foot { height: 26px; margin-top: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -1538,6 +1544,14 @@ a.topic-chip:hover { background: var(--border); color: var(--text); }
 .cmp-alert:empty { display: none; }
 .cmp-alert { padding: 12px 20px 0; }
 .cmp-alert p { margin: 0; }
+.cmp-title { padding: 20px 20px 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cmp-title-input { display: block; width: 100%; box-sizing: border-box; border: 0; resize: none; overflow: hidden; padding: 0; margin: 0; background: transparent; color: var(--text); font: 700 28px/1.25 var(--sans); letter-spacing: -0.02em; }
+.cmp-title-input::placeholder { color: var(--text-faint); opacity: 1; }
+.cmp-title-input:focus-visible { outline: none; }
+.cmp-title-left { align-self: flex-end; font-size: 13px; color: var(--text-secondary); }
+.cmp-title-left:empty { display: none; }
+h2.cmp-title { margin: 0; font-size: 28px; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.cmp-title + .cmp-body { padding-top: 8px; }
 .cmp-body { padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 12px; }
 .cmp-chunks { display: flex; flex-direction: column; gap: 20px; }
 .cmp-chunk { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -1687,6 +1701,9 @@ fieldset.cmp-att .cmp-icon { align-self: flex-end; }
   .cmp-top select { height: 44px; max-width: 238px; }
   .cmp-alert { padding: 4px 16px 0; }
   .cmp-body { padding: 2px 16px 12px; }
+  .cmp-title { padding: 6px 16px 0; }
+  .cmp-title-input, h2.cmp-title { font-size: 24px; }
+  .cmp-title + .cmp-body { padding-top: 8px; }
   .cmp-chunk.multi { padding-left: 12px; }
   .cmp-chunk > .cmp-ctrls { align-self: flex-end; margin: -6px -10px -10px 0; }
   .cmp-ctrls .cmp-icon, .cmp-lang-pick { min-height: 44px; }

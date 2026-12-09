@@ -74,7 +74,7 @@ func (s *Server) writeSubmit(w http.ResponseWriter, r *http.Request) {
 	wp := composerForm(r)
 	action := r.PostFormValue("action")
 	editContent(&wp.Content, action)
-	empty := !slices.ContainsFunc(wp.Content.Chunks, func(c posts.ChunkContent) bool { return !c.Empty() })
+	empty := strings.TrimSpace(wp.Content.Title) == "" && !slices.ContainsFunc(wp.Content.Chunks, func(c posts.ChunkContent) bool { return !c.Empty() })
 	if wp.DraftID == "" && empty && action != "post" {
 		http.Redirect(w, r, "/write", http.StatusSeeOther)
 		return
@@ -173,6 +173,7 @@ func composerForm(r *http.Request) templates.WritePage {
 	if len(wp.Content.Chunks) == 0 {
 		wp.Content = posts.ParseContent(nil)
 	}
+	wp.Content.Title = f.Get("title")
 	return wp
 }
 
@@ -357,7 +358,9 @@ func (s *Server) editForm(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, apperr.ErrForbidden)
 		return
 	}
-	s.renderWrite(w, r, http.StatusOK, templates.WritePage{PostID: t.Post.ID, TrackTitle: t.Track.Title, Content: posts.ContentOf(t.Chunks)})
+	c := posts.ContentOf(t.Chunks)
+	c.Title = t.Post.Title
+	s.renderWrite(w, r, http.StatusOK, templates.WritePage{PostID: t.Post.ID, TrackTitle: t.Track.Title, Content: c})
 }
 
 // editSubmit saves a posted kuki: JSON {content} from editor.js, or the plain form.

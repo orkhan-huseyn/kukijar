@@ -220,6 +220,31 @@
   const trackID = () => (trackSel && trackSel.value !== "new" ? trackSel.value : "") || "";
   document.execCommand("defaultParagraphSeparator", false, "p");
 
+  // Title: optional, one line, up to 100 characters. Enter goes to the first chunk.
+  const titleBox = $(".cmp-title-input"), titleLeft = $("[data-title-left]");
+  const fitTitle = () => { if (!titleBox) return; titleBox.style.height = "auto"; titleBox.style.height = titleBox.scrollHeight + "px"; };
+  if (titleBox) {
+    titleBox.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      const t = textOf(chunks()[0]);
+      setActive(chunks()[0]);
+      t.focus();
+      const r = document.createRange();
+      r.selectNodeContents(t);
+      r.collapse(true);
+      getSelection().removeAllRanges();
+      getSelection().addRange(r);
+    });
+    titleBox.addEventListener("input", () => {
+      const one = titleBox.value.replace(/\s*\n+\s*/g, " ");
+      if (one !== titleBox.value) titleBox.value = one; // pasted lines become one
+      fitTitle();
+    });
+    addEventListener("resize", fitTitle);
+    document.fonts?.ready.then(fitTitle);
+  }
+
   let active = null; // the chunk section being edited
   const chunks = () => $$(".cmp-chunk", chunksBox);
   const textOf = (sec) => $(".cmp-text", sec);
@@ -611,7 +636,7 @@
 
   // ---------- Content, lengths, Post button ----------
   function content() {
-    return { v: 1, chunks: chunks().map((sec) => ({ id: sec.dataset.id, blocks: blocksOf(textOf(sec)) })) };
+    return { v: 1, title: titleBox ? titleBox.value.trim() : "", chunks: chunks().map((sec) => ({ id: sec.dataset.id, blocks: blocksOf(textOf(sec)) })) };
   }
   // blocksOf reads the text box top to bottom: the text between boxes, and each box.
   function blocksOf(t) {
@@ -640,6 +665,7 @@
     return n;
   }
   const hasContent = (c) => c.chunks.some((ch) => ch.blocks.some((b) => (b.md || b.text || b.source || b.tex || b.image_id || "").trim()));
+  const hasAny = (c) => !!c.title || hasContent(c); // a title alone is worth keeping as a draft, not posting
   function refresh() {
     const all = chunks(), multi = all.length > 1;
     let over = false;
@@ -658,6 +684,7 @@
       if (sec === active) { upBtn.disabled = i === 0; downBtn.disabled = i === all.length - 1; }
     });
     ctrls.hidden = !multi;
+    if (titleLeft) { const n = 100 - [...titleBox.value].length; titleLeft.textContent = n <= 20 ? `${n} left` : ""; }
     addChunkBtn.disabled = all.length >= MAX_CHUNKS;
     const c = content();
     const can = hasContent(c) && !over && !waiting && (editingPost || (trackID() && !D.limit_msg));
@@ -743,7 +770,7 @@
   function changed() {
     const c = refresh();
     if (editingPost) { dirtyLeave = true; return; }
-    if (!draftId && !hasContent(c)) return; // a draft starts with the first real content
+    if (!draftId && !hasAny(c)) return; // a draft starts with the first real content
     if (!draftId) draftId = ulid();
     dirtyLeave = true;
     const snap = snapshot();
@@ -906,11 +933,11 @@
         { text: "Keep editing" },
       ] });
     }
-    if (!draftId && !hasContent(content())) return go(url); // nothing written: just go
+    if (!draftId && !hasAny(content())) return go(url); // nothing written: just go
     asking = true;
     const d = dialog({ title: "Keep this as a draft?", text: "You can finish it later, on any device. If you discard it, it’s gone for good.", onclose: () => (asking = false), buttons: [
       { text: "Keep draft", class: "primary", run: async () => {
-        if (!hasContent(content()) && draftId && !lastSaved) { clearLocal(); return go(url); }
+        if (!hasAny(content()) && draftId && !lastSaved) { clearLocal(); return go(url); }
         if (stopped === "auth") return d.err("Sign in again to save. Your text is kept on this device.");
         if (!(await flush())) return d.err("Not saved. Check your connection and try again.");
         go(url);
@@ -955,6 +982,7 @@
     $$(".cmp-text", chunksBox).forEach((t) => (t.contentEditable = on ? "false" : "true"));
     $$("input,textarea,select,button", body).forEach((x) => { x.disabled = on; });
     if (trackSel) trackSel.disabled = on;
+    if (titleBox) titleBox.readOnly = on;
     toolbar.hidden = on;
     if (!on) refresh();
   }
@@ -996,6 +1024,8 @@
   const start = local && local.content ? local.content : D.content;
   start.chunks.forEach((c, i) => chunksBox.append(makeChunk(c, local ? [] : (D.html || [])[i])));
   if (!chunks().length) chunksBox.append(makeChunk({}));
+  if (titleBox && local) titleBox.value = local.content.title || "";
+  fitTitle();
   if (local && trackSel && local.track_id && [...trackSel.options].some((o) => o.value === local.track_id)) trackSel.value = local.track_id;
   setActive(chunks()[0]);
   lastSaved = local ? "" : snapshot();
@@ -1004,5 +1034,5 @@
   if (!editingPost && D.status === "editing" && D.draft_id && !local) setStatus("Draft saved");
   flushOrphans();
   refresh();
-  if (!D.draft_id && !editingPost) textOf(chunks()[0]).focus();
+  if (!D.draft_id && !editingPost) (titleBox || textOf(chunks()[0])).focus();
 })();

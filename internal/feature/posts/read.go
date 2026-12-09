@@ -32,12 +32,20 @@ type Thread struct {
 type Link struct {
 	ID      string
 	Slug    string
-	Excerpt string
+	Excerpt string // the title, or the start of the first chunk
 }
 
-// Get finds a post by its ID or its slug.
+// Get finds a post by its ID or its slug, current or old: a renamed kuki keeps its ULID tail.
+// Callers that show the post at a slug URL redirect when idOrSlug isn't t.Post.Slug.
 func (s *Service) Get(ctx context.Context, idOrSlug string) (*Thread, error) {
 	row, err := s.q.GetPost(ctx, idOrSlug)
+	if errors.Is(err, pgx.ErrNoRows) && len(idOrSlug) >= 6 && idOrSlug == strings.ToLower(idOrSlug) {
+		if ids, e := s.q.PostIDsByTail(ctx, idOrSlug); e != nil {
+			return nil, e
+		} else if len(ids) == 1 {
+			row, err = s.q.GetPost(ctx, ids[0])
+		}
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, apperr.ErrNotFound
 	} else if err != nil {
@@ -63,7 +71,15 @@ func (s *Service) neighbor(ctx context.Context, p Post, dir int32) (*Link, error
 	if err != nil {
 		return nil, err
 	}
-	return &Link{ID: n.ID, Slug: n.Slug, Excerpt: markdown.Excerpt(n.BodyHtml, 80)}, nil
+	return &Link{ID: n.ID, Slug: n.Slug, Excerpt: Label(n.Title, n.BodyHtml, 80)}, nil
+}
+
+// Label names a kuki in one line: its title, or its first chunk's text cut to n characters.
+func Label(title, firstHTML string, n int) string {
+	if title != "" {
+		return title
+	}
+	return markdown.Excerpt(firstHTML, n)
 }
 
 type Card struct {

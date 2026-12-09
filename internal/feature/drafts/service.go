@@ -59,6 +59,9 @@ func (s *Service) List(ctx context.Context, actor *auth.Actor) ([]Item, error) {
 	for _, r := range rows {
 		c := posts.ParseContent(r.Content)
 		title, n := summary(c)
+		if c.Title != "" {
+			title = c.Title
+		}
 		if title == "" {
 			continue
 		}

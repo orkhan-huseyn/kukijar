@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/orkhan-huseyn/kukijar/internal/adapter/web/templates"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/sharecard"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/markdown"
@@ -26,8 +27,8 @@ func (s *Server) postPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.posts.Opened(r.Context(), auth.ActorFrom(r.Context()), t)
-	excerpt := markdown.Excerpt(t.Chunks[0].BodyHtml, 70)
-	p := s.page(r, excerpt+" · "+t.Author.DisplayName+" · kukijar", "")
+	label := posts.Label(t.Post.Title, t.Chunks[0].BodyHtml, 70)
+	p := s.page(r, label+" · "+t.Author.DisplayName+" · kukijar", "")
 	p.Content = true
 	p.Description = markdown.Excerpt(t.Chunks[0].BodyHtml, 200)
 	p.Canonical = s.cfg.AppURL + "/p/" + t.Post.Slug
@@ -58,7 +59,7 @@ func (s *Server) postPage(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		soc.Reactors, soc.Excerpt = &rx, markdown.Excerpt(t.Chunks[0].BodyHtml, 60)
+		soc.Reactors, soc.Excerpt = &rx, posts.Label(t.Post.Title, t.Chunks[0].BodyHtml, 60)
 		fold.Reopened = r.URL.Query().Get("reopened") == "1"
 		if t.Post.Folded {
 			if fold.Reasons, err = s.reactions.SlopReasons(r.Context(), auth.ActorFrom(r.Context()), t.Post.ID); err != nil {

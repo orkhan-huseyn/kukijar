@@ -1,5 +1,16 @@
 -- name: CreatePost :one
-INSERT INTO posts (id, author_id, track_id, slug) VALUES ($1, $2, $3, post_slug($1, sqlc.arg(first_chunk)::text)) RETURNING *;
+-- slug_from is the title, or the first chunk's Markdown for an untitled kuki.
+INSERT INTO posts (id, author_id, track_id, title, slug) VALUES ($1, $2, $3, $4, post_slug($1, sqlc.arg(slug_from)::text)) RETURNING *;
+
+-- name: SetTitle :exec
+-- A new title makes a new slug; the same title keeps the old one, so editing the text never moves the URL.
+UPDATE posts SET title = sqlc.arg(title),
+    slug = CASE WHEN title = sqlc.arg(title) THEN slug ELSE post_slug(id, sqlc.arg(slug_from)::text) END
+WHERE id = sqlc.arg(id);
+
+-- name: PostIDsByTail :many
+-- Kukis whose ULID ends like this slug: an old slug of a renamed kuki. Two rows means the tail is ambiguous.
+SELECT id FROM posts WHERE lower(right(id, 6)) = right(sqlc.arg(slug)::text, 6) LIMIT 2;
 
 -- name: InsertChunk :exec
 INSERT INTO chunks (post_id, position, body_md, body_html, content) VALUES ($1, $2, $3, $4, $5);
@@ -40,7 +51,7 @@ SELECT * FROM chunks WHERE post_id = $1 ORDER BY position;
 
 -- name: Neighbor :one
 -- The post right before (dir = -1) or after (dir = 1) this one in its track.
-SELECT p.id, p.slug, c.body_html
+SELECT p.id, p.slug, p.title, c.body_html
 FROM posts p JOIN chunks c ON c.post_id = p.id AND c.position = 1
 WHERE p.track_id = sqlc.arg(track_id)
   AND CASE WHEN sqlc.arg(dir)::int < 0 THEN (p.created_at, p.id) < (sqlc.arg(created_at)::timestamptz, sqlc.arg(id)::text)
@@ -74,7 +85,7 @@ UPDATE posts SET updated_at = now() WHERE id = $1;
 
 -- name: ListTrackFeed :many
 -- A track's newest posts with every chunk's HTML joined, for RSS.
-SELECT p.id, p.slug, p.created_at, p.updated_at, string_agg(c.body_html, E'\n' ORDER BY c.position)::text AS body_html
+SELECT p.id, p.slug, p.title, p.created_at, p.updated_at, string_agg(c.body_html, E'\n' ORDER BY c.position)::text AS body_html
 FROM posts p
 JOIN chunks c ON c.post_id = p.id
 WHERE p.track_id = $1

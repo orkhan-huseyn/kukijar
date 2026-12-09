@@ -24,6 +24,7 @@ import (
 
 const (
 	MaxChunks     = 10
+	MaxTitle      = 100
 	MaxChunkRunes = 1000
 	MaxImages     = 4
 	dailyLimit    = 3
@@ -174,12 +175,12 @@ func (s *Service) Publish(ctx context.Context, tx pgx.Tx, authorID, trackID stri
 	if err := s.checkTrack(ctx, q, authorID, trackID); err != nil {
 		return Post{}, err
 	}
-	chunks, images, err := s.prepare(ctx, q, authorID, c)
+	chunks, images, err := s.prepare(ctx, q, authorID, &c)
 	if err != nil {
 		return Post{}, err
 	}
 	id := ulid.Make().String()
-	p, err := q.CreatePost(ctx, CreatePostParams{ID: id, AuthorID: authorID, TrackID: trackID, FirstChunk: chunks[0].md})
+	p, err := q.CreatePost(ctx, CreatePostParams{ID: id, AuthorID: authorID, TrackID: trackID, Title: c.Title, SlugFrom: slugFrom(c.Title, chunks)})
 	if err != nil {
 		return Post{}, err
 	}
@@ -198,14 +199,22 @@ func (s *Service) checkTrack(ctx context.Context, q *Queries, authorID, trackID 
 	return err
 }
 
+// slugFrom is what a kuki's slug is made from: its title, or its first chunk when it has none.
+func slugFrom(title string, chunks []prepared) string {
+	if title != "" {
+		return title
+	}
+	return chunks[0].md
+}
+
 type prepared struct {
 	md, html string
 	content  []byte
 }
 
-// prepare drops empty chunks, checks the limits, and turns each chunk into Markdown and sanitized HTML.
+// prepare tidies the title, drops empty chunks, checks the limits, and turns each chunk into Markdown and sanitized HTML.
 // HTML is always made here from the content; the browser's is never trusted.
-func (s *Service) prepare(ctx context.Context, q *Queries, authorID string, c Content) ([]prepared, []string, error) {
+func (s *Service) prepare(ctx context.Context, q *Queries, authorID string, c *Content) ([]prepared, []string, error) {
 	if err := c.Check(); err != nil {
 		return nil, nil, err
 	}
@@ -296,7 +305,7 @@ func (s *Service) Update(ctx context.Context, actor *auth.Actor, id string, c Co
 		if author != actor.UserID {
 			return apperr.ErrForbidden
 		}
-		chunks, images, err := s.prepare(ctx, q, author, c)
+		chunks, images, err := s.prepare(ctx, q, author, &c)
 		if err != nil {
 			return err
 		}
@@ -304,6 +313,9 @@ func (s *Service) Update(ctx context.Context, actor *auth.Actor, id string, c Co
 			return err
 		}
 		if err := s.insertChunks(ctx, q, id, author, chunks, images); err != nil {
+			return err
+		}
+		if err := q.SetTitle(ctx, SetTitleParams{ID: id, Title: c.Title, SlugFrom: slugFrom(c.Title, chunks)}); err != nil {
 			return err
 		}
 		n, err := q.Reopen(ctx, id)

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/orkhan-huseyn/kukijar/internal/platform/markdown"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
 )
 
 type rssFeed struct {
@@ -68,7 +68,7 @@ func (s *Server) trackRSS(w http.ResponseWriter, r *http.Request, handle, slug s
 	for _, p := range rows {
 		link := s.cfg.AppURL + "/p/" + p.Slug
 		f.Channel.Items = append(f.Channel.Items, rssItem{
-			Title:       markdown.Excerpt(p.BodyHtml, 80),
+			Title:       posts.Label(p.Title, p.BodyHtml, 80),
 			Link:        link,
 			GUID:        link,
 			PubDate:     p.CreatedAt.UTC().Format(time.RFC1123Z),
