@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"image/jpeg"
 	"io"
 	"log/slog"
 	"time"
@@ -35,15 +34,7 @@ func NewService(pool *pgxpool.Pool, store Store) *Service {
 
 // Version changes whenever a post's card would look different; put it in card URLs so sites refetch.
 func Version(postUpdated, profileUpdated time.Time) string {
-	return fmt.Sprintf("j%d-%d", postUpdated.Unix(), profileUpdated.Unix()) // "j": kukijar logo, redraws older cards
-}
-
-// cardText is the card's big words: the title, or the opening of the first chunk.
-func cardText(title, firstHTML string) string {
-	if title != "" {
-		return title
-	}
-	return markdown.Excerpt(firstHTML, 220)
+	return fmt.Sprintf("k%d-%d", postUpdated.Unix(), profileUpdated.Unix()) // "k": title and @handle, redraws older cards
 }
 
 // PNG returns a post's share card, drawing and caching it on first use.
@@ -59,12 +50,7 @@ func (s *Service) PNG(ctx context.Context, postID string) ([]byte, error) {
 	if b, err := s.store.Get(ctx, path); err == nil {
 		return b, nil
 	}
-	c := card{Track: d.TrackTitle, Number: int(d.Number), Text: cardText(d.Title, d.BodyHtml), Name: d.DisplayName, Color: d.Color}
-	if d.AvatarPath != nil {
-		if b, err := s.store.Get(ctx, *d.AvatarPath); err == nil {
-			c.Photo, _ = jpeg.Decode(bytes.NewReader(b)) // undecodable: initials instead
-		}
-	}
+	c := card{Track: d.TrackTitle, Number: int(d.Number), Title: d.Title, Text: markdown.Excerpt(d.BodyHtml, 220), Handle: d.Handle, Color: d.Color}
 	png, err := render(c)
 	if err != nil {
 		return nil, err

@@ -12,7 +12,6 @@ import (
 	"strings"
 	"unicode"
 
-	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
@@ -20,6 +19,8 @@ import (
 
 // Inter, from the official release (OFL, see fonts/OFL.txt). Go can't read the site's woff2.
 var (
+	//go:embed fonts/Inter-Regular.ttf
+	interRegular []byte
 	//go:embed fonts/Inter-SemiBold.ttf
 	interSemiBold []byte
 	//go:embed fonts/Inter-ExtraBold.ttf
@@ -29,17 +30,16 @@ var (
 const (
 	width, height = 1200, 630
 	pad           = 72
-	maxLines      = 4
 )
 
-// Author colors (solid, avatar bg, avatar fg), by the names stored on users.
-var colors = map[string][3]color.RGBA{
-	"violet": {rgb(0x6d5bd0), rgb(0xefecfb), rgb(0x4b3bb0)},
-	"teal":   {rgb(0x0e8a7e), rgb(0xe2f4f1), rgb(0x0a5f57)},
-	"orange": {rgb(0xe0662d), rgb(0xfcebe1), rgb(0x9a3f14)},
-	"blue":   {rgb(0x3b6fd4), rgb(0xe6eefb), rgb(0x234ea0)},
-	"pink":   {rgb(0xc2417a), rgb(0xfae6ef), rgb(0x8c2b59)},
-	"green":  {rgb(0x3f7d20), rgb(0xe8f3e0), rgb(0x2d5a17)},
+// Author colors by the names stored on users.
+var colors = map[string]color.RGBA{
+	"violet": rgb(0x6d5bd0),
+	"teal":   rgb(0x0e8a7e),
+	"orange": rgb(0xe0662d),
+	"blue":   rgb(0x3b6fd4),
+	"pink":   rgb(0xc2417a),
+	"green":  rgb(0x3f7d20),
 }
 
 func rgb(v uint32) color.RGBA { return color.RGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 255} }
@@ -47,6 +47,8 @@ func rgb(v uint32) color.RGBA { return color.RGBA{uint8(v >> 16), uint8(v >> 8),
 var (
 	white = image.NewUniform(color.White)
 	soft  = image.NewUniform(color.NRGBA{255, 255, 255, 220}) // labels: a little quieter than the text
+	dim   = image.NewUniform(color.NRGBA{255, 255, 255, 224}) // the excerpt under a title
+	reg   = mustFont(interRegular)
 	semi  = mustFont(interSemiBold)
 	extra = mustFont(interExtraBold)
 )
@@ -67,42 +69,78 @@ func face(f *opentype.Font, size float64) font.Face {
 	return ff
 }
 
-// card is what the image shows. Photo is nil when the author has none.
+// card is what the image shows.
 type card struct {
 	Track  string
 	Number int
-	Text   string // the title, or the first chunk as plain text
-	Name   string
+	Title  string // "" when the post has none
+	Text   string // the first chunk as plain text
+	Handle string
 	Color  string
-	Photo  image.Image
+}
+
+// block is a run of wrapped lines in one face.
+type block struct {
+	face  font.Face
+	src   image.Image
+	lines []string
+	lh    int // line height
+}
+
+// blocks picks the middle of the card, as on the design canvas: title and two lines of excerpt,
+// a bigger title alone, or without a title the excerpt big as before.
+func blocks(c card) []block {
+	mk := func(f font.Face, src image.Image, s string, n, lh int) block {
+		return block{f, src, wrap(f, s, width-2*pad, n), lh}
+	}
+	switch {
+	case c.Title != "" && c.Text != "":
+		return []block{mk(face(semi, 64), white, c.Title, 2, 78), mk(face(reg, 44), dim, c.Text, 2, 60)}
+	case c.Title != "":
+		return []block{mk(face(semi, 84), white, c.Title, 3, 100)}
+	default:
+		return []block{mk(face(semi, 60), white, c.Text, 4, 76)}
+	}
 }
 
 // render draws the 1200×630 share card from the design canvas: the author's color, the track and
-// post number at the top, the opening words in white, the author bottom left and the logo bottom right.
+// post number at the top, the title and opening words in white, @handle bottom left, the logo bottom right.
 func render(c card) ([]byte, error) {
-	pal, ok := colors[c.Color]
+	bg, ok := colors[c.Color]
 	if !ok {
-		pal = colors["violet"]
+		bg = colors["violet"]
 	}
 	img := image.NewRGBA(image.Rect(0, 0, width, height))
-	draw.Draw(img, img.Bounds(), image.NewUniform(pal[0]), image.Point{}, draw.Src)
+	draw.Draw(img, img.Bounds(), image.NewUniform(bg), image.Point{}, draw.Src)
 
 	label := face(semi, 32)
 	text(img, label, soft, pad, pad+32, fit(label, c.Track+" · #"+strconv.Itoa(c.Number), width-2*pad))
 
-	body := face(semi, 60)
-	for i, line := range wrap(body, c.Text, width-2*pad, maxLines) {
-		text(img, body, white, pad, 210+i*76, line)
+	// The middle, centered between the label and the bottom row (y 140–470).
+	const gap = 20
+	bs := blocks(c)
+	h := gap * (len(bs) - 1)
+	for _, b := range bs {
+		h += len(b.lines) * b.lh
+	}
+	y := 140 + (330-h)/2
+	for _, b := range bs {
+		m := b.face.Metrics()
+		base := (b.lh + m.Ascent.Ceil() - m.Descent.Ceil()) / 2
+		for _, line := range b.lines {
+			text(img, b.face, b.src, pad, y+base, line)
+			y += b.lh
+		}
+		y += gap
 	}
 
 	// Bottom row, centered on y = 522.
-	const av, cy = 72, 522
-	avatar(img, pad, cy-av/2, av, c, pal)
+	const cy = 522
 	name := face(semi, 34)
 	wm := face(extra, 44)
 	wmWidth := tracked(wm, "kukijar", -0.045*44)
 	logoX := width - pad - wmWidth - 12 - 46
-	text(img, name, white, pad+av+20, cy+12, fit(name, c.Name, logoX-(pad+av+20)-24))
+	text(img, name, white, pad, cy+12, fit(name, "@"+c.Handle, logoX-pad-24))
 	logo(img, logoX, cy-23, 46)
 	drawTracked(img, wm, white, width-pad-wmWidth, cy+15, "kukijar", -0.045*44)
 
@@ -185,38 +223,6 @@ func drawTracked(dst draw.Image, f font.Face, src image.Image, x, y int, s strin
 		d.DrawString(string(r))
 		d.Dot.X += fixed.Int26_6(spacing * 64)
 	}
-}
-
-// avatar draws the author's photo in a white-ringed circle, or their initials on their avatar colors.
-func avatar(dst *image.RGBA, x, y, size int, c card, pal [3]color.RGBA) {
-	at := image.Rect(x, y, x+size, y+size)
-	if c.Photo == nil {
-		draw.DrawMask(dst, at, image.NewUniform(pal[1]), image.Point{}, circle(size, float64(size)/2), image.Point{}, draw.Over)
-		f := face(semi, 28)
-		in := initials(c.Name)
-		text(dst, f, image.NewUniform(pal[2]), x+(size-measure(f, in))/2, y+size/2+10, in)
-		return
-	}
-	draw.DrawMask(dst, at, white, image.Point{}, circle(size, float64(size)/2), image.Point{}, draw.Over)
-	const ring = 4
-	inner := size - 2*ring
-	scaled := image.NewRGBA(image.Rect(0, 0, inner, inner))
-	xdraw.CatmullRom.Scale(scaled, scaled.Bounds(), c.Photo, c.Photo.Bounds(), draw.Src, nil)
-	draw.DrawMask(dst, at.Inset(ring), scaled, image.Point{}, circle(inner, float64(inner)/2), image.Point{}, draw.Over)
-}
-
-func initials(name string) string {
-	var out []rune
-	for _, w := range strings.Fields(name) {
-		out = append(out, unicode.ToUpper([]rune(w)[0]))
-		if len(out) == 2 {
-			break
-		}
-	}
-	if len(out) == 0 {
-		return "?"
-	}
-	return string(out)
 }
 
 // coverage antialiases a shape by sampling each pixel 4×4 times.

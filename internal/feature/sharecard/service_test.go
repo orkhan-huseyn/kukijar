@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"image"
 	"image/color"
-	"image/jpeg"
 	"image/png"
 	"io"
 	"os"
@@ -30,6 +28,31 @@ func TestWrap(t *testing.T) {
 	}
 	if got := wrap(f, "KV cache 🔥 was eating memory", 1056, 4); len(got) != 1 || strings.Contains(got[0], "🔥") {
 		t.Errorf("emoji kept or wrapped: %q", got)
+	}
+}
+
+func TestBlocks(t *testing.T) {
+	for _, tc := range []struct {
+		c     card
+		sizes []int // lines per block
+	}{
+		{card{Title: "Paged attention", Text: "KV cache was eating memory"}, []int{1, 1}},
+		{card{Title: "Paged attention"}, []int{1}},
+		{card{Text: "KV cache was eating memory"}, []int{1}},
+	} {
+		bs := blocks(tc.c)
+		if len(bs) != len(tc.sizes) {
+			t.Errorf("%+v: %d blocks", tc.c, len(bs))
+			continue
+		}
+		for i, b := range bs {
+			if len(b.lines) != tc.sizes[i] {
+				t.Errorf("%+v block %d: %q", tc.c, i, b.lines)
+			}
+		}
+	}
+	if bs := blocks(card{Title: "T", Text: "x"}); bs[1].src != dim {
+		t.Errorf("excerpt under a title should be the quieter white")
 	}
 }
 
@@ -68,10 +91,8 @@ func TestPNG(t *testing.T) {
 		exec(`INSERT INTO chunks (post_id, position, body_md, body_html) VALUES ($1, 1, 'x', $2)`, id,
 			"<p>KV cache was eating my GPU memory. Dropping <code>max_model_len</code> from 32k to 8k freed 11 GB and throughput went up, not down.</p>")
 	}
-	photo := image.NewRGBA(image.Rect(0, 0, 40, 40))
-	var jb bytes.Buffer
-	jpeg.Encode(&jb, photo, nil)
-	store := &fakeStore{files: map[string][]byte{"avatars/o/1.jpg": jb.Bytes()}}
+	exec(`UPDATE posts SET title = 'Paged attention fixed my KV cache OOMs' WHERE id = 'p1'`)
+	store := &fakeStore{files: map[string][]byte{}}
 	s := NewService(pool, store)
 
 	b, err := s.PNG(ctx, "p2")
@@ -82,7 +103,7 @@ func TestPNG(t *testing.T) {
 	if err != nil || img.Bounds().Dx() != 1200 || img.Bounds().Dy() != 630 {
 		t.Fatalf("png: %v %v", img.Bounds(), err)
 	}
-	if got := color.RGBAModel.Convert(img.At(5, 5)); got != colors["teal"][0] {
+	if got := color.RGBAModel.Convert(img.At(5, 5)); got != colors["teal"] {
 		t.Errorf("background %v, want the author's teal", got)
 	}
 	white := 0
@@ -94,15 +115,20 @@ func TestPNG(t *testing.T) {
 	if white < 20 {
 		t.Errorf("no white text on the first body line")
 	}
+	titled, err := s.PNG(ctx, "p1")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if dir := os.Getenv("SHARECARD_OUT"); dir != "" {
 		os.WriteFile(dir+"/card.png", b, 0o644)
+		os.WriteFile(dir+"/card-titled.png", titled, 0o644)
 	}
 
-	if _, err := s.PNG(ctx, "p2"); err != nil || store.puts != 1 {
+	if _, err := s.PNG(ctx, "p2"); err != nil || store.puts != 2 {
 		t.Errorf("second request redrew the card: %d puts, %v", store.puts, err)
 	}
 	exec(`UPDATE users SET color = 'orange', profile_updated_at = now() + interval '1 second'`)
-	if _, err := s.PNG(ctx, "p2"); err != nil || store.puts != 2 {
+	if _, err := s.PNG(ctx, "p2"); err != nil || store.puts != 3 {
 		t.Errorf("profile change kept the old card: %d puts", store.puts)
 	}
 	if _, err := s.PNG(ctx, "nope"); !errors.Is(err, apperr.ErrNotFound) {

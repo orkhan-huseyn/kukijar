@@ -14,7 +14,7 @@ const cardData = `-- name: CardData :one
 SELECT p.id, p.updated_at, p.title, t.title AS track_title,
        (SELECT count(*) FROM posts p2 WHERE p2.track_id = p.track_id
           AND (p2.created_at, p2.id) <= (p.created_at, p.id))::int AS number,
-       u.display_name, u.color, u.avatar_path, u.profile_updated_at, c.body_html
+       u.handle::text AS handle, u.color, u.profile_updated_at, c.body_html
 FROM posts p
 JOIN tracks t ON t.id = p.track_id
 JOIN users u ON u.id = p.author_id
@@ -28,9 +28,8 @@ type CardDataRow struct {
 	Title            string
 	TrackTitle       string
 	Number           int32
-	DisplayName      string
+	Handle           string
 	Color            string
-	AvatarPath       *string
 	ProfileUpdatedAt time.Time
 	BodyHtml         string
 }
@@ -45,9 +44,8 @@ func (q *Queries) CardData(ctx context.Context, id string) (CardDataRow, error) 
 		&i.Title,
 		&i.TrackTitle,
 		&i.Number,
-		&i.DisplayName,
+		&i.Handle,
 		&i.Color,
-		&i.AvatarPath,
 		&i.ProfileUpdatedAt,
 		&i.BodyHtml,
 	)
