@@ -12,6 +12,8 @@ type ProfileForm struct {
 	Host        string  // APP_URL's host, for the profile link
 	Provider    string  // how the viewer signed in: github, google or email
 	Saved       bool    // just saved: show the confirmation
+	Theme       string  // light | dark | system
+	ThemeSaved  bool    // the colour mode was just saved without JS
 	Errors      map[string]string
 }
 
@@ -24,7 +26,84 @@ const (
 	photoHelpOn = "Shown on your profile, kukis and in the top bar."
 	colorHelp   = "Used for your initials avatar, your share cards and the dot next to your tracks."
 	colorHelpOn = "Used for your share cards and the dot next to your tracks. Your photo replaces the initials."
+	themeHelp   = "System follows your phone or computer and switches with it, for example dark after sunset."
+	themeHelpOn = "Applies on every device where you’re signed in. Pick System to follow each device instead."
 )
+
+type themeOption struct{ Value, Name, Note string }
+
+var themeOptions = []themeOption{{"light", "Light", "Warm off-white"}, {"dark", "Dark", "Easier at night"}, {"system", "System", "Matches your device"}}
+
+// themeSavedMsg is the confirmation after a pick; app.js shows the same words.
+func themeSavedMsg(t string) string {
+	switch t {
+	case "light":
+		return "Saved. Light on all your devices."
+	case "dark":
+		return "Saved. Dark on all your devices."
+	}
+	return "Saved. Following your device."
+}
+
+func themeHelpFor(t string) string {
+	if t == "system" {
+		return themeHelp
+	}
+	return themeHelpOn
+}
+
+templ themeThumb(mode string) {
+	<span class={ "theme-thumb", "theme-thumb-" + mode } aria-hidden="true">
+		<span class="tt-bar"><span class="tt-logo"></span><span class="tt-line"></span><span class="tt-btn"></span></span>
+		<span class="tt-card">
+			<span class="tt-who"><span class="tt-dot"></span><span class="tt-name"></span></span>
+			<span class="tt-text"></span>
+			<span class="tt-text tt-short"></span>
+		</span>
+	</span>
+}
+
+// Appearance is its own form: a pick applies and saves at once (app.js), or with Save when JS is off.
+templ appearance(p Page, f ProfileForm) {
+	<form
+		class="settings-card appearance"
+		id="appearance"
+		method="post"
+		action="/settings/appearance"
+		aria-labelledby="ap-h"
+		data-appearance
+		data-help={ themeHelp }
+		data-help-on={ themeHelpOn }
+	>
+		<input type="hidden" name="csrf" value={ p.CSRF }/>
+		<h2 id="ap-h">Appearance</h2>
+		<p id="ap-d" class="muted">Choose how kukijar looks. It changes right away and is saved to your account.</p>
+		<div class="theme-options" role="radiogroup" aria-labelledby="ap-h" aria-describedby="ap-d">
+			for _, o := range themeOptions {
+				<label class="theme-option">
+					<input class="sr-only" type="radio" name="theme" value={ o.Value } checked?={ o.Value == f.Theme } data-saved-msg={ themeSavedMsg(o.Value) }/>
+					if o.Value == "system" {
+						<span class="theme-split">
+							@themeThumb("light")
+							@themeThumb("dark")
+						</span>
+					} else {
+						@themeThumb(o.Value)
+					}
+					<span class="theme-label"><span class="theme-radio" aria-hidden="true"></span><strong>{ o.Name }</strong></span>
+					<span class="theme-note">{ o.Note }</span>
+				</label>
+			}
+		</div>
+		<span class="hint" data-theme-help>{ themeHelpFor(f.Theme) }</span>
+		<span class="success" role="status" aria-live="polite" data-theme-status>
+			if f.ThemeSaved {
+				{ "✓ " + themeSavedMsg(f.Theme) }
+			}
+		</span>
+		<button class="btn btn-dark theme-save" type="submit" data-theme-save>Save</button>
+	</form>
+}
 
 // EditProfile is one form so it works without JS; app.js adds the live preview, Cancel and the dirty state.
 templ EditProfile(p Page, f ProfileForm) {
@@ -178,6 +257,7 @@ templ EditProfile(p Page, f ProfileForm) {
 					</span>
 				</div>
 			</form>
+			@appearance(p, f)
 			<div class="settings-signout">
 				<span class="muted">{ providerLine(f.Provider) }</span>
 				<form method="post" action="/logout">

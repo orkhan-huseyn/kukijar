@@ -8,7 +8,8 @@ type Viewer struct {
 	Name   string
 	Color  string
 	Photo  *string
-	Unread bool // the dot on the bell
+	Unread bool   // the dot on the bell
+	Theme  string // light | dark | system
 }
 
 type Page struct {
@@ -45,6 +46,17 @@ var AssetVersion = "dev"
 
 // PostHogKey and PostHogHost are set by the web package from config; an empty key loads no analytics.
 var PostHogKey, PostHogHost string
+
+// pick is the viewer's colour mode; signed out follows the device.
+func pick(p Page) string {
+	if p.Viewer == nil || p.Viewer.Theme == "" {
+		return "system"
+	}
+	return p.Viewer.Theme
+}
+
+// themeScript runs before the stylesheet so a System page paints in the device's mode, and follows it when it changes.
+const themeScript = `<script>(function(){var h=document.documentElement,m=matchMedia("(prefers-color-scheme: dark)"),f=function(){if(h.dataset.pick==="system")h.dataset.theme=m.matches?"dark":"light"};f();m.addEventListener("change",f)})()</script>`
 
 func asset(path string) string { return path + "?v=" + AssetVersion }
 
@@ -98,8 +110,9 @@ templ Logo(size, id string) {
 
 templ document(p Page) {
 	<!DOCTYPE html>
-	<html lang="en">
+	<html lang="en" data-pick={ pick(p) } if pick(p) != "system" { data-theme={ pick(p) } }>
 		<head>
+			@templ.Raw(themeScript)
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<meta name="msvalidate.01" content="07D581470670AB053CA0FD7C8D1763C1"/>
