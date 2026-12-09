@@ -437,3 +437,13 @@ document.querySelectorAll("details.reactors").forEach((d) => {
     d.querySelectorAll("[data-rx]").forEach((r) => { r.hidden = !!t.dataset.rxKind && r.dataset.rx !== t.dataset.rxKind; });
   }));
 });
+
+// Roadmap: a #step-N link opens that step. The current step is open without this.
+(() => {
+  const open = () => {
+    const d = location.hash.startsWith("#step-") && document.getElementById(location.hash.slice(1));
+    if (d instanceof HTMLDetailsElement) d.open = true;
+  };
+  open();
+  addEventListener("hashchange", open);
+})();

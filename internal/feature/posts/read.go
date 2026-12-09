@@ -112,14 +112,14 @@ func (s *Service) ByTrack(ctx context.Context, trackID, cursor string) (cards []
 	return cards, next, nil
 }
 
-// ByStep lists the kukis on a roadmap step, newest first, with the same rows as ByTrack.
-func (s *Service) ByStep(ctx context.Context, stepID string) ([]Card, error) {
-	rows, err := s.q.ListStepPosts(ctx, stepID)
-	cards := make([]Card, len(rows))
-	for i, r := range rows {
-		cards[i] = Card{Post: r.Post, Author: r.User, FirstHTML: r.BodyHtml}
+// ByStep is a track's kukis on roadmap steps, keyed by step ID, oldest first, with the same rows as ByTrack.
+func (s *Service) ByStep(ctx context.Context, trackID string) (map[string][]Card, error) {
+	rows, err := s.q.ListStepPosts(ctx, trackID)
+	out := map[string][]Card{}
+	for _, r := range rows {
+		out[*r.Post.StepID] = append(out[*r.Post.StepID], Card{Post: r.Post, Author: r.User, FirstHTML: r.BodyHtml})
 	}
-	return cards, err
+	return out, err
 }
 
 func EncodeCursor(at time.Time, id string) string {

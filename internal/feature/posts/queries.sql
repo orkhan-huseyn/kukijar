@@ -72,14 +72,15 @@ ORDER BY posts.created_at DESC, posts.id DESC
 LIMIT sqlc.arg(lim);
 
 -- name: ListStepPosts :many
--- A roadmap step's kukis, same rows as the track's Kukis tab.
+-- A track's kukis that sit on a roadmap step, oldest first, same rows as the track's Kukis tab.
+-- shortcut: first 500 only; page per step if a roadmap ever holds more kukis than that.
 SELECT sqlc.embed(posts), sqlc.embed(users), c.body_html
 FROM posts
 JOIN users ON users.id = posts.author_id
 JOIN chunks c ON c.post_id = posts.id AND c.position = 1
-WHERE posts.step_id = sqlc.arg(step_id)::text
-ORDER BY posts.created_at DESC, posts.id DESC
-LIMIT 100;
+WHERE posts.track_id = sqlc.arg(track_id) AND posts.step_id IS NOT NULL
+ORDER BY posts.created_at, posts.id
+LIMIT 500;
 
 -- name: GetTrackOwner :one
 SELECT owner_id FROM tracks WHERE id = $1;
