@@ -142,7 +142,7 @@ func withZone(next http.Handler) http.Handler {
 	})
 }
 
-// healthz stays cheap; ?db=1 also pings Postgres so the daily cron checks the database.
+// healthz stays cheap; ?db=1 also pings Postgres so the cron checks the database.
 // X-App-Version tells the deploy workflow when the new commit is the one answering.
 func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-App-Version", s.cfg.Version)

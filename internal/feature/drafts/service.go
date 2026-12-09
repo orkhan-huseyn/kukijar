@@ -233,7 +233,7 @@ func jsonEqual(a, b []byte) bool {
 
 func ptrEq(a, b *string) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
 
-// Trash hides a draft; Restore brings it back (Undo). The daily cleanup removes trash after a day.
+// Trash hides a draft; Restore brings it back (Undo). The cron cleanup removes trash after a day.
 func (s *Service) Trash(ctx context.Context, actor *auth.Actor, id string) error {
 	return s.one(actor, func(uid string) (int64, error) {
 		return s.q.TrashDraft(ctx, TrashDraftParams{ID: id, AuthorID: uid})
@@ -307,7 +307,7 @@ func (s *Service) Post(ctx context.Context, actor *auth.Actor, id string, revisi
 	return postID, err
 }
 
-// Cleanup is the daily sweep of old trash, discarded and posted rows, and empty drafts.
+// Cleanup is the scheduled sweep of old trash, discarded and posted rows, and empty drafts.
 func (s *Service) Cleanup(ctx context.Context) (int64, error) {
 	return s.q.DeleteOld(ctx)
 }

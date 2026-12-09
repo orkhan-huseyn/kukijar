@@ -266,7 +266,7 @@ func (s *Service) UpdateSettings(ctx context.Context, actor *auth.Actor, p Prefs
 	return s.q.SetPrefs(ctx, SetPrefsParams{ID: actor.UserID, NotifyReactions: p.Reactions, NotifyFollows: p.Follows, NotifyNewTracks: p.NewTracks})
 }
 
-// Prune deletes notifications older than the cutoff (the daily cron passes 90 days).
+// Prune deletes notifications older than the cutoff (the cron passes 90 days).
 func (s *Service) Prune(ctx context.Context, olderThan time.Duration) (int64, error) {
 	return s.q.Prune(ctx, time.Now().Add(-olderThan))
 }
