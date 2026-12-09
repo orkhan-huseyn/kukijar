@@ -3,5 +3,5 @@ package static
 
 import "embed"
 
-//go:embed css js fonts img katex
+//go:embed css js fonts img katex mermaid
 var FS embed.FS

@@ -71,7 +71,7 @@ var mdMarks = strings.NewReplacer("**", "", "__", "", "`", "", "\\", "", "*", ""
 
 // summary is a draft's first line of text (or "Picture", "Code"…) and how many chunks have something in them.
 func summary(c posts.Content) (title string, chunks int) {
-	kinds := map[string]string{"code": "Code", "quote": "Quote", "picture": "Picture", "formula": "Formula"}
+	kinds := map[string]string{"code": "Code", "quote": "Quote", "picture": "Picture", "formula": "Formula", "diagram": "Diagram"}
 	for _, ch := range c.Chunks {
 		if ch.Empty() {
 			continue

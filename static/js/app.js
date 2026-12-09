@@ -50,7 +50,47 @@ function enhance(root) {
       throwOnError: false,
     });
   }
+  // A diagram that can't be drawn stays as its source, readable like code.
+  root.querySelectorAll('.code[data-lang="mermaid"]:not([data-drawn])').forEach((block) => {
+    block.dataset.drawn = "1";
+    drawDiagram(block.querySelector("pre").textContent).then((svg) => block.replaceWith(svg), () => {});
+  });
 }
+
+// Diagrams are Mermaid source. Mermaid is big, so it loads the first time a page draws one.
+const mermaidURL = document.currentScript.src.replace("/js/app.js", "/mermaid/mermaid.min.js");
+let mermaidLoad = null, diagramN = 0;
+// drawDiagram resolves to a figure holding the drawing, or rejects with { line } (1-based, when Mermaid says).
+window.drawDiagram = async (src) => {
+  mermaidLoad ||= new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = mermaidURL;
+    s.onload = ok;
+    s.onerror = () => { mermaidLoad = null; fail({}); };
+    document.head.append(s);
+  });
+  await mermaidLoad;
+  const css = getComputedStyle(document.documentElement), v = (k) => css.getPropertyValue(k).trim();
+  mermaid.initialize({ startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true, theme: "base", fontFamily: v("--sans"),
+    themeVariables: { background: v("--bg-card"), primaryColor: v("--bg-card"), primaryBorderColor: v("--border-dashed"), primaryTextColor: v("--text"),
+      secondaryColor: v("--bg-soft"), tertiaryColor: v("--bg-subtle"), lineColor: v("--text-faint"), textColor: v("--text"),
+      edgeLabelBackground: v("--bg-card"), fontSize: "13px" } });
+  // "A --> B" alone is a flowchart, as the composer's placeholder promises.
+  let head = 0;
+  try { mermaid.detectType(src); } catch { src = "flowchart TD\n" + src; head = 1; }
+  let svg;
+  try { ({ svg } = await mermaid.render("kd" + ++diagramN, src)); } catch (e) {
+    const line = e?.hash?.loc?.first_line ?? +(/line (\d+)/i.exec(e?.message || "")?.[1] || 0);
+    throw { line: line > head ? line - head : 0 };
+  }
+  const fig = document.createElement("figure");
+  fig.className = "diagram";
+  fig.innerHTML = svg; // securityLevel "strict" has Mermaid sanitize labels
+  const labels = [...new Set([...fig.querySelectorAll(".nodeLabel, .edgeLabel")].map((n) => n.textContent.trim()).filter(Boolean))];
+  fig.setAttribute("role", "img");
+  fig.setAttribute("aria-label", labels.length ? "Diagram: " + labels.join(", ") : "Diagram");
+  return fig;
+};
 document.addEventListener("DOMContentLoaded", () => enhance(document.body));
 document.addEventListener("htmx:afterSwap", (e) => enhance(e.target));
 

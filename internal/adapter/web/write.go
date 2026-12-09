@@ -176,7 +176,7 @@ func composerForm(r *http.Request) templates.WritePage {
 	return wp
 }
 
-// editContent applies the no-JavaScript buttons: add, del-N, up-N, down-N, code-N, quote-N, formula-N
+// editContent applies the no-JavaScript buttons: add, del-N, up-N, down-N, code-N, quote-N, formula-N, diagram-N
 // (add that attachment to chunk N) and rm-N-M (remove attachment M of chunk N).
 func editContent(c *posts.Content, action string) {
 	parts := strings.Split(action, "-")
@@ -201,7 +201,7 @@ func editContent(c *posts.Content, action string) {
 		c.Chunks[i-1], c.Chunks[i] = c.Chunks[i], c.Chunks[i-1]
 	case parts[0] == "down" && ok && i < len(c.Chunks)-1:
 		c.Chunks[i+1], c.Chunks[i] = c.Chunks[i], c.Chunks[i+1]
-	case (parts[0] == "code" || parts[0] == "quote" || parts[0] == "formula") && ok:
+	case (parts[0] == "code" || parts[0] == "quote" || parts[0] == "formula" || parts[0] == "diagram") && ok:
 		c.Chunks[i].Blocks = append(c.Chunks[i].Blocks, posts.Block{ID: ulid.Make().String(), Type: parts[0]})
 	case parts[0] == "rm" && ok && n(2) >= 0:
 		c.Chunks[i].Blocks = removeItem(c.Chunks[i].Blocks, n(2))

@@ -24,7 +24,7 @@ type Content struct {
 	Chunks []ChunkContent `json:"chunks"`
 }
 
-// ChunkContent is a chunk top to bottom: text, code, quotes, pictures and formulas in the order they're written.
+// ChunkContent is a chunk top to bottom: text, code, quotes, pictures, formulas and diagrams in the order they're written.
 type ChunkContent struct {
 	ID     string  `json:"id"`
 	Blocks []Block `json:"blocks"`
@@ -33,12 +33,12 @@ type ChunkContent struct {
 // Block is one piece of a chunk.
 type Block struct {
 	ID   string `json:"id,omitempty"`
-	Type string `json:"type"`         // text, code, quote, picture or formula
+	Type string `json:"type"`         // text, code, quote, picture, formula or diagram
 	MD   string `json:"md,omitempty"` // text: bold, italic, links, bulleted lists and inline code only
 	Lang string `json:"lang,omitempty"`
 	// LangAuto: the editor detected Lang; the writer didn't pick it, so detection may still change it.
 	LangAuto bool   `json:"lang_auto,omitempty"`
-	Text     string `json:"text,omitempty"`   // code or quote
+	Text     string `json:"text,omitempty"`   // code, quote or diagram (Mermaid source)
 	Source   string `json:"source,omitempty"` // quote
 	ImageID  string `json:"image_id,omitempty"`
 	Alt      string `json:"alt,omitempty"` // picture, up to 300 characters
@@ -117,7 +117,7 @@ func visible(s string) int {
 	return utf8.RuneCountInString(s) - strings.Count(s, "\n") - strings.Count(s, "\r")
 }
 
-var blockTypes = map[string]bool{"text": true, "code": true, "quote": true, "picture": true, "formula": true}
+var blockTypes = map[string]bool{"text": true, "code": true, "quote": true, "picture": true, "formula": true, "diagram": true}
 
 // Check is the shape every saved content must have; posting asks for more (see prepare).
 func (c *Content) Check() error {
@@ -144,7 +144,7 @@ func toMarkdown(c ChunkContent, imageURL func(id string) string) string {
 			if t := strings.TrimSpace(a.MD); t != "" {
 				parts = append(parts, t)
 			}
-		case "code":
+		case "code", "diagram":
 			if strings.TrimSpace(a.Text) == "" {
 				continue
 			}
@@ -152,7 +152,11 @@ func toMarkdown(c ChunkContent, imageURL func(id string) string) string {
 			for strings.Contains(a.Text, fence) {
 				fence += "`"
 			}
-			parts = append(parts, fence+langWord(a.Lang)+"\n"+strings.TrimRight(a.Text, "\n")+"\n"+fence)
+			lang := langWord(a.Lang)
+			if a.Type == "diagram" {
+				lang = "mermaid" // app.js draws these; without JavaScript they read as code
+			}
+			parts = append(parts, fence+lang+"\n"+strings.TrimRight(a.Text, "\n")+"\n"+fence)
 		case "quote":
 			if strings.TrimSpace(a.Text) == "" {
 				continue
@@ -211,7 +215,7 @@ func escapeMD(s string) string {
 
 var oldParser = goldmark.New(goldmark.WithExtensions(extension.GFM, mathjax.MathJax)).Parser()
 
-// FromMarkdown converts a chunk written as Markdown: code blocks, quotes, lone pictures and display formulas
+// FromMarkdown converts a chunk written as Markdown: code blocks, Mermaid diagrams, quotes, lone pictures and display formulas
 // become their own blocks; the rest is text. Everything stays in the order it was written.
 func FromMarkdown(md, id string) ChunkContent {
 	src := []byte(md)
@@ -234,7 +238,11 @@ func FromMarkdown(md, id string) ChunkContent {
 	for b := doc.FirstChild(); b != nil; b = b.NextSibling() {
 		switch v := b.(type) {
 		case *ast.FencedCodeBlock:
-			att(Block{Type: "code", Lang: string(v.Language(src)), Text: strings.TrimRight(lines(v, src), "\n")})
+			if lang := string(v.Language(src)); lang == "mermaid" {
+				att(Block{Type: "diagram", Text: strings.TrimRight(lines(v, src), "\n")})
+			} else {
+				att(Block{Type: "code", Lang: lang, Text: strings.TrimRight(lines(v, src), "\n")})
+			}
 			continue
 		case *ast.CodeBlock:
 			att(Block{Type: "code", Text: strings.TrimRight(lines(v, src), "\n")})

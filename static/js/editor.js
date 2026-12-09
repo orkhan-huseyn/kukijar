@@ -33,17 +33,18 @@
     codeblock: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m9 10-2 2 2 2M15 10l2 2-2 2"/>', 18, 1.8),
     picture: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-9 9"/>', 18, 1.8),
     quote: svg('<path d="M6 7h4v4c0 3-1.5 5-4 6M14 7h4v4c0 3-1.5 5-4 6"/>', 18, 1.8), formula: svg('<path d="M17 7V5H7l6 7-6 7h10v-2"/>', 18, 1.8),
+    diagram: svg('<rect x="3" y="4" width="7" height="5" rx="1.3"/><rect x="14" y="15" width="7" height="5" rx="1.3"/><path d="M6.5 9v3.5a2 2 0 0 0 2 2h5.5"/><path d="m12 12.5 2 2-2 2"/>', 18, 1.8),
     check: svg('<path d="m5 12 5 5 9-10"/>', 18, 2.4), chev: svg('<path d="m6 9 6 6 6-6"/>', 12, 2.2),
   };
 
   // The + menu follows the track's topic. This is the only place that knows the mapping.
   const ATTACH_ORDER = [
-    [/math|measure|algebra|calculus|geometr|topolog|statistic|probabilit|physic|analysis|number theory/i, ["formula", "picture", "quote", "code"]],
-    [/program|software|cod(e|ing)|web|database|system|gpu|inference|rust|golang|\bgo\b|python|javascript|typescript|machine learning|\bml\b|\bai\b|llm|devops|engineer|algorithm|comput|backend|frontend|security/i, ["code", "picture", "quote", "formula"]],
-    [/histor|language|linguist|literat|paleograph|philosoph|archiv|turkish|arabic|persian|latin|greek|japanese|chinese|french|german|spanish|reading|writing|poetry|religio/i, ["quote", "picture", "formula", "code"]],
+    [/math|measure|algebra|calculus|geometr|topolog|statistic|probabilit|physic|analysis|number theory/i, ["formula", "picture", "quote", "code", "diagram"]],
+    [/program|software|cod(e|ing)|web|database|system|gpu|inference|rust|golang|\bgo\b|python|javascript|typescript|machine learning|\bml\b|\bai\b|llm|devops|engineer|algorithm|comput|backend|frontend|security/i, ["code", "picture", "quote", "formula", "diagram"]],
+    [/histor|language|linguist|literat|paleograph|philosoph|archiv|turkish|arabic|persian|latin|greek|japanese|chinese|french|german|spanish|reading|writing|poetry|religio/i, ["quote", "picture", "formula", "code", "diagram"]],
   ];
-  const DEFAULT_ORDER = ["picture", "quote", "code", "formula"];
-  const LABELS = { code: "Code", quote: "Quote", picture: "Picture", formula: "Formula" };
+  const DEFAULT_ORDER = ["picture", "quote", "code", "formula", "diagram"];
+  const LABELS = { code: "Code", quote: "Quote", picture: "Picture", formula: "Formula", diagram: "Diagram" };
   const attachOrder = () => {
     const t = (D.tracks || []).find((t) => t.id === trackID());
     const topics = (t && t.topics) || "";
@@ -225,7 +226,7 @@
 
   // Toolbar: + menu, B, I, link, list, inline code. One element, under the active chunk (fixed at the bottom on phones).
   const menu = h("div", { class: "cmp-menu", role: "menu", "aria-label": "Add to this chunk", hidden: true });
-  const plusBtn = h("button", { type: "button", class: "cmp-plus", "aria-label": "Add a quote, picture, formula or code", title: "Add",
+  const plusBtn = h("button", { type: "button", class: "cmp-plus", "aria-label": "Add a quote, picture, formula, code or diagram", title: "Add",
     "aria-haspopup": "menu", "aria-expanded": "false", onclick: () => toggleMenu() }, icon(I.plus));
   const fmtBtn = (label, html, cmd, extra = {}) => h("button", { type: "button", class: "cmp-tool", "aria-label": label, title: label, onclick: cmd, ...extra },
     typeof html === "string" && html.startsWith("<") ? icon(html) : h("span", { "aria-hidden": "true", text: html }));
@@ -339,7 +340,7 @@
   // The text box also holds attachment boxes; textIn reads only what was typed.
   const textIn = (t) => [...t.childNodes].map((n) => n.nodeType === 3 ? n.data : n.nodeType === 1 && !n.classList.contains("cmp-att") ? n.innerText : "").join("");
   const isEmptyText = (t) => !textIn(t).replace(/​/g, "").trim() && !t.querySelector("li");
-  // A chunk is blocks top to bottom: text, and code, quotes, pictures and formulas as boxes inside the text.
+  // A chunk is blocks top to bottom: text, and code, quotes, pictures, formulas and diagrams as boxes inside the text.
   // htmls are the server's renderings of its text blocks; drafts kept in this browser before blocks have text_md and attachments.
   function makeChunk(content = {}, htmls = []) {
     const text = h("div", { class: "cmp-text", contenteditable: "true", role: "textbox", "aria-multiline": "true", spellcheck: "true" });
@@ -511,6 +512,36 @@
       box = h("div", { class: "cmp-att cmp-att-formula" }, h("div", { class: "cmp-att-tools" }, inp, remove("formula")), view);
       if (window.katex) draw(); else addEventListener("load", draw, { once: true });
       first = inp;
+    } else if (a.type === "diagram") {
+      // Draws as you type; a line Mermaid can't read keeps the last drawing, faded, until it can.
+      const ta = h("textarea", { class: "cmp-dia", "aria-label": "Diagram", placeholder: "Type a diagram, like A --> B", rows: "1", spellcheck: "false", wrap: "off", autocapitalize: "off", autocomplete: "off" });
+      ta.value = a.text;
+      const msg = h("p", { class: "cmp-dia-err", role: "status", hidden: true });
+      const view = h("div", { class: "cmp-dia-view" });
+      let n = 0, timer = 0;
+      const draw = async () => {
+        const src = ta.value, my = ++n;
+        box.classList.toggle("is-empty", !src.trim());
+        if (!src.trim()) { view.replaceChildren(); msg.hidden = true; box.classList.remove("is-stale"); return; }
+        try {
+          const fig = await drawDiagram(src);
+          if (my !== n) return;
+          view.replaceChildren(fig);
+          msg.hidden = true;
+          box.classList.remove("is-stale");
+        } catch (e) {
+          if (my !== n) return;
+          const had = view.childElementCount > 0;
+          msg.textContent = (e.line ? `Can’t draw line ${e.line} yet.` : "Can’t draw this yet.") + (had ? " The last drawing stays until it works." : "");
+          msg.hidden = false;
+          box.classList.toggle("is-stale", had);
+        }
+      };
+      ta.addEventListener("input", () => { grow(ta); clearTimeout(timer); timer = setTimeout(draw, 300); });
+      box = h("div", { class: "cmp-att cmp-att-diagram" }, h("div", { class: "cmp-att-tools" }, ta, remove("diagram")), msg, view);
+      requestAnimationFrame(() => grow(ta));
+      draw();
+      first = ta;
     } else if (a.type === "picture") {
       const img = h("img", { alt: "", hidden: true });
       const bar = h("progress", { class: "cmp-progress", max: "100", value: "0", hidden: true, "aria-label": "Uploading picture" });
@@ -598,13 +629,14 @@
     if (t === "code") { a.lang = b.dataset.lang || ""; a.text = $(".cmp-code", b).value; if (b.dataset.auto) a.lang_auto = true; }
     if (t === "quote") { a.text = $(".cmp-quote", b).value; a.source = $(".cmp-source", b).value; }
     if (t === "formula") a.tex = $(".cmp-tex", b).value;
+    if (t === "diagram") a.text = $(".cmp-dia", b).value;
     if (t === "picture") { a.image_id = b.dataset.image || ""; a.alt = $(".cmp-alt", b).value; }
     return a;
   }
   const visible = (s) => [...(s || "").replace(/\n/g, "")].length;
   function lengthOf(sec) {
     let n = visible(textIn(textOf(sec)).replace(/​/g, ""));
-    $$(".cmp-code,.cmp-quote,.cmp-source,.cmp-tex", sec).forEach((f) => (n += visible(f.value)));
+    $$(".cmp-code,.cmp-quote,.cmp-source,.cmp-tex,.cmp-dia", sec).forEach((f) => (n += visible(f.value)));
     return n;
   }
   const hasContent = (c) => c.chunks.some((ch) => ch.blocks.some((b) => (b.md || b.text || b.source || b.tex || b.image_id || "").trim()));
@@ -646,7 +678,7 @@
     let cur = sec, first = true;
     for (const p of parts) {
       if (p.type === "code") {
-        addAttachment(cur, { type: "code", lang: p.lang, text: p.text }, false);
+        addAttachment(cur, p.lang === "mermaid" ? { type: "diagram", text: p.text } : { type: "code", lang: p.lang, text: p.text }, false);
         first = false;
         continue;
       }
