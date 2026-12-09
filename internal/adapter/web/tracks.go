@@ -29,7 +29,8 @@ func (s *Server) people(w http.ResponseWriter, r *http.Request) {
 		s.trackRSS(w, r, parts[0][1:], parts[1])
 		return
 	}
-	if r.Method != http.MethodGet || !strings.HasPrefix(parts[0], "@") || len(parts) > 2 || s.users == nil {
+	roadmap := len(parts) == 3 && parts[2] == "roadmap"
+	if r.Method != http.MethodGet || !strings.HasPrefix(parts[0], "@") || (len(parts) > 2 && !roadmap) || s.users == nil {
 		s.notFound(w, r)
 		return
 	}
@@ -37,7 +38,7 @@ func (s *Server) people(w http.ResponseWriter, r *http.Request) {
 		s.profile(w, r, parts[0][1:], "")
 		return
 	}
-	s.trackPage(w, r, parts[0][1:], parts[1])
+	s.trackPage(w, r, parts[0][1:], parts[1], roadmap)
 }
 
 // profile renders /@handle; tab "saved" or "drafts" shows the viewer's own tab (/saved, /drafts).
@@ -113,7 +114,8 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, handle, tab str
 	s.render(w, r, http.StatusOK, templates.Profile(p, pr))
 }
 
-func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, handle, slug string) {
+// trackPage renders a track's Kukis tab, or its Roadmap tab when roadmap is true.
+func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, handle, slug string, roadmap bool) {
 	t, err := s.tracks.BySlug(r.Context(), handle, slug)
 	if err != nil {
 		s.fail(w, r, err)
@@ -124,14 +126,27 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, handle, slug 
 		s.fail(w, r, err)
 		return
 	}
-	cards, next, err := s.posts.ByTrack(r.Context(), t.ID, r.URL.Query().Get("cursor"))
+	tp := templates.TrackPage{Track: *t, OwnerName: owner.DisplayName, OwnerHandle: owner.Handle,
+		OwnerColor: owner.Color, OwnerPhoto: owner.AvatarPath, RoadmapTab: roadmap}
+	me := userFrom(r.Context())
+	isOwner := me != nil && me.ID == owner.ID
+	var cards []posts.Card
+	if roadmap {
+		err = s.loadRoadmap(r, &tp)
+	} else {
+		cards, tp.Next, err = s.posts.ByTrack(r.Context(), t.ID, r.URL.Query().Get("cursor"))
+		if err == nil && !isOwner { // the owner always sees the tab, to make a roadmap
+			tp.HasRoadmap, err = s.roadmaps.Exists(r.Context(), t.ID)
+		}
+	}
+	if err == nil && roadmap && tp.Roadmap == nil && !isOwner {
+		err = apperr.ErrNotFound // readers get no empty Roadmap tab
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	tp := templates.TrackPage{Track: *t, OwnerName: owner.DisplayName, OwnerHandle: owner.Handle,
-		OwnerColor: owner.Color, OwnerPhoto: owner.AvatarPath, Next: next}
-	if me := userFrom(r.Context()); me != nil && me.ID == owner.ID {
+	if isOwner {
 		tp.IsOwner = true
 		tp.Saved = r.URL.Query().Get("saved") == "1"
 		if err := s.loadFollowers(r, &tp); err != nil {
@@ -145,19 +160,40 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, handle, slug 
 		return
 	}
 	tp.Following = st.Follows(t.ID)
-	url := "/@" + owner.Handle + "/" + t.Slug
 	for _, c := range cards {
-		tp.Cards = append(tp.Cards, cardView(c, t.Title, url))
+		tp.Cards = append(tp.Cards, cardView(c, t.Title, tp.TrackURL()))
 	}
 	if err := s.decorate(r, tp.Cards); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	p := s.page(r, t.Title+" · "+owner.DisplayName+" · kukijar", "")
-	p.Content, p.Description, p.Canonical = true, t.Description, s.cfg.AppURL+url
-	p.RSS = s.cfg.AppURL + url + "/rss.xml"
+	title, canonical := t.Title+" · "+owner.DisplayName+" · kukijar", tp.TrackURL()
+	if roadmap {
+		title, canonical = "Roadmap · "+title, canonical+"/roadmap"
+	}
+	p := s.page(r, title, "")
+	p.Content, p.Description, p.Canonical = true, t.Description, s.cfg.AppURL+canonical
+	p.RSS = s.cfg.AppURL + tp.TrackURL() + "/rss.xml"
 	p.NoIndex = owner.Probation
 	s.render(w, r, http.StatusOK, templates.Track(p, tp))
+}
+
+// loadRoadmap fills the Roadmap tab: the roadmap, or nothing when the track has none, and each step's kukis.
+func (s *Server) loadRoadmap(r *http.Request, tp *templates.TrackPage) error {
+	rm, err := s.roadmaps.Get(r.Context(), tp.Track.ID)
+	if errors.Is(err, apperr.ErrNotFound) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	byStep, err := s.posts.ByStep(r.Context(), tp.Track.ID)
+	tp.Roadmap, tp.HasRoadmap, tp.StepCards = rm, true, map[string][]templates.Card{}
+	for id, cards := range byStep {
+		for _, c := range cards {
+			tp.StepCards[id] = append(tp.StepCards[id], cardView(c, tp.Track.Title, tp.TrackURL()))
+		}
+	}
+	return err
 }
 
 // loadFollowers fills the owner's followers list; ?followers opens it. Search, filters and

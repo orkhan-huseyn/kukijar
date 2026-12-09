@@ -301,9 +301,9 @@ SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.update
 FROM posts
 JOIN users ON users.id = posts.author_id
 JOIN chunks c ON c.post_id = posts.id AND c.position = 1
-WHERE posts.step_id = $1::text
-ORDER BY posts.created_at DESC, posts.id DESC
-LIMIT 100
+WHERE posts.track_id = $1 AND posts.step_id IS NOT NULL
+ORDER BY posts.created_at, posts.id
+LIMIT 500
 `
 
 type ListStepPostsRow struct {
@@ -312,9 +312,10 @@ type ListStepPostsRow struct {
 	BodyHtml string
 }
 
-// A roadmap step's kukis, same rows as the track's Kukis tab.
-func (q *Queries) ListStepPosts(ctx context.Context, stepID string) ([]ListStepPostsRow, error) {
-	rows, err := q.db.Query(ctx, listStepPosts, stepID)
+// A track's kukis that sit on a roadmap step, oldest first, same rows as the track's Kukis tab.
+// shortcut: first 500 only; page per step if a roadmap ever holds more kukis than that.
+func (q *Queries) ListStepPosts(ctx context.Context, trackID string) ([]ListStepPostsRow, error) {
+	rows, err := q.db.Query(ctx, listStepPosts, trackID)
 	if err != nil {
 		return nil, err
 	}

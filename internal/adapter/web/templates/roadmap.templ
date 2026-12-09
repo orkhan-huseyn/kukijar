@@ -1,0 +1,174 @@
+package templates
+
+import (
+	"fmt"
+	"strconv"
+
+	"github.com/orkhan-huseyn/kukijar/internal/feature/roadmaps"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/markdown"
+)
+
+// stepView is one row of the timeline.
+type stepView struct {
+	roadmaps.Step
+	N           int
+	Done, Faint bool
+	Current     bool
+	Top, Bottom string // the timeline line above and below the box: "solid", "dashed" or "none"
+	Cards       []Card
+}
+
+func (tp TrackPage) steps() []stepView {
+	steps := tp.Roadmap.Steps
+	lastDone := -1
+	for i, s := range steps {
+		if s.CheckedAt != nil {
+			lastDone = i
+		}
+	}
+	cur := roadmaps.Current(steps)
+	out := make([]stepView, len(steps))
+	for i, s := range steps {
+		v := stepView{Step: s, N: i + 1, Done: s.CheckedAt != nil, Faint: roadmaps.Faint(s), Current: cur != nil && cur.ID == s.ID,
+			Top: "dashed", Bottom: "dashed", Cards: tp.StepCards[s.ID]}
+		// The line is solid up to the last checked step, so a plan done out of order still reads as progress.
+		switch {
+		case i == 0:
+			v.Top = "none"
+		case i <= lastDone:
+			v.Top = "solid"
+		}
+		switch {
+		case i == len(steps)-1:
+			v.Bottom = "none"
+		case i < lastDone:
+			v.Bottom = "solid"
+		}
+		out[i] = v
+	}
+	return out
+}
+
+func (tp TrackPage) done() int {
+	n := 0
+	for _, s := range tp.Roadmap.Steps {
+		if s.CheckedAt != nil {
+			n++
+		}
+	}
+	return n
+}
+
+func (tp TrackPage) progress() string {
+	return fmt.Sprintf("%d of %d steps done", tp.done(), len(tp.Roadmap.Steps))
+}
+
+func (v stepView) meta() string {
+	switch n := len(v.Cards); {
+	case v.Faint:
+		return "Checked, no kuki yet"
+	case n > 0:
+		return strconv.Itoa(n) + " " + plural(n, "kuki", "kukis")
+	}
+	return ""
+}
+
+func (v stepView) checkLabel() string {
+	if v.Done {
+		return "Done: " + v.Title
+	}
+	return "Not done: " + v.Title
+}
+
+// stepKukiLabel is the kuki's title, or the start of its text. A folded kuki shows no text.
+func stepKukiLabel(c Card) string {
+	switch {
+	case c.Folded:
+		return "Folded by readers"
+	case c.Title != "":
+		return c.Title
+	}
+	return markdown.Excerpt(c.HTML, 70)
+}
+
+// RoadmapSteps is the Roadmap tab's list; it renders alone too, so a check can swap it in place.
+templ RoadmapSteps(tp TrackPage) {
+	<section id="roadmap" class={ "card", "rm", templ.KV("rm-owner", tp.IsOwner) } aria-labelledby="rm-h">
+		<div class="rm-head">
+			<h2 id="rm-h">Roadmap</h2>
+			<span class="rm-progress">{ tp.progress() }</span>
+			if tp.IsOwner {
+				<a class="new-post rm-edit" href={ templ.SafeURL("/tracks/" + tp.Track.ID + "/roadmap/edit") }>
+					<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"></path><path d="m14 8 3 3"></path></svg>
+					<span class="d-only">Edit roadmap</span><span class="m-only">Edit</span>
+				</a>
+			}
+		</div>
+		<progress class="rm-bar" max={ strconv.Itoa(len(tp.Roadmap.Steps)) } value={ strconv.Itoa(tp.done()) } aria-label="Roadmap progress">{ tp.progress() }</progress>
+		<ol class="rm-steps" aria-label="Steps">
+			for _, s := range tp.steps() {
+				<li class={ "rm-step", templ.KV("is-done", s.Done), templ.KV("is-faint", s.Faint) }>
+					<div class="rm-rail">
+						<span class={ "rm-line", "rm-top", "is-" + s.Top } aria-hidden="true"></span>
+						<span class={ "rm-line", "rm-bottom", "is-" + s.Bottom } aria-hidden="true"></span>
+						<span class="rm-box" role="img" aria-label={ s.checkLabel() }>
+							<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"></path></svg>
+						</span>
+					</div>
+					<details class="rm-body" id={ "step-" + strconv.Itoa(s.N) } open?={ s.Current }>
+						<summary class="rm-sum">
+							<span class="rm-sum-text">
+								<span class="rm-title">{ s.Title }</span>
+								if m := s.meta(); m != "" {
+									<span class="rm-meta">{ m }</span>
+								}
+							</span>
+							<svg class="rm-chev" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
+						</summary>
+						<div class="rm-open">
+							if s.BodyHTML != "" {
+								<div class="rm-text">
+									@templ.Raw(s.BodyHTML)
+								</div>
+							}
+							<div class="rm-kukis">
+								<h3>Kukis on this step</h3>
+								for _, c := range s.Cards {
+									<a href={ templ.SafeURL(c.URL) }>{ stepKukiLabel(c) }<span>{ " · " + c.At.Format("Jan 2") }</span></a>
+								}
+								if len(s.Cards) == 0 {
+									<span class="rm-none">None yet.</span>
+								}
+								if tp.IsOwner {
+									<a class="rm-post" href={ templ.SafeURL("/write?track=" + tp.Track.ID + "&step=" + s.ID) }>
+										<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+										Post a kuki to this step
+									</a>
+								}
+							</div>
+						</div>
+					</details>
+				</li>
+			}
+		</ol>
+	</section>
+}
+
+// roadmapEmpty is the owner's Roadmap tab before there is a roadmap; readers get a 404 instead.
+templ roadmapEmpty(tp TrackPage) {
+	<section class="card rm-empty" aria-labelledby="rm-empty-h">
+		<span class="rm-empty-icon" aria-hidden="true">
+			<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1.5"></rect><path d="m5.5 7 1.2 1.2L9 6"></path><path d="M13 7h7M13 17h7"></path><rect x="4" y="14" width="6" height="6" rx="1.5"></rect></svg>
+		</span>
+		<h2 id="rm-empty-h">Plan this track as steps</h2>
+		<p>
+			Each step says what to learn and what to read. Paste them from a doc or an AI chat, then check steps off as you go.
+			<span class="d-only">Your kukis show up under each step.</span>
+		</p>
+		<a class="btn btn-primary" href={ templ.SafeURL("/tracks/" + tp.Track.ID + "/roadmap/edit") }>
+			<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+			Create roadmap
+		</a>
+		<span class="rm-empty-note">Optional. A track works fine without one.</span>
+	</section>
+}

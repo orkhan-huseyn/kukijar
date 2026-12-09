@@ -99,6 +99,15 @@ func (s *Service) Get(ctx context.Context, trackID string) (*Roadmap, error) {
 	return &Roadmap{TrackID: trackID, Version: int(v), Steps: steps}, nil
 }
 
+// Exists says whether a track has a roadmap.
+func (s *Service) Exists(ctx context.Context, trackID string) (bool, error) {
+	_, err := s.q.GetRoadmap(ctx, trackID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // Steps lists a track's steps in order, without rendering; empty when it has no roadmap.
 func (s *Service) Steps(ctx context.Context, trackID string) ([]Step, error) {
 	rows, err := s.q.ListSteps(ctx, trackID)

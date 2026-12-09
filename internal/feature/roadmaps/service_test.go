@@ -43,6 +43,9 @@ func TestRoadmap(t *testing.T) {
 	if _, err := s.Get(ctx, "t1"); !errors.Is(err, apperr.ErrNotFound) {
 		t.Fatalf("no roadmap yet: %v", err)
 	}
+	if ok, err := s.Exists(ctx, "t1"); ok || err != nil {
+		t.Fatalf("exists before create: %v %v", ok, err)
+	}
 	if st, err := s.Steps(ctx, "t1"); err != nil || len(st) != 0 {
 		t.Fatalf("steps without roadmap: %v %v", st, err)
 	}
@@ -55,6 +58,9 @@ func TestRoadmap(t *testing.T) {
 	rm, err := s.Get(ctx, "t1")
 	if err != nil || len(rm.Steps) != 3 || rm.Steps[0].Title != "Read the paper" || rm.Steps[0].BodyHTML != "<p><strong>now</strong></p>\n" || rm.Version != v {
 		t.Fatalf("get: %+v %v", rm, err)
+	}
+	if ok, err := s.Exists(ctx, "t1"); !ok || err != nil {
+		t.Fatalf("exists after create: %v %v", ok, err)
 	}
 	a, b, c := rm.Steps[0], rm.Steps[1], rm.Steps[2]
 	if err := s.SetChecked(ctx, owner, "t1", b.ID, true); err != nil {
@@ -74,9 +80,9 @@ func TestRoadmap(t *testing.T) {
 	if len(st) != 4 || st[0].ID != c.ID || st[0].Title != "Ship it" || st[1].ID != b.ID || st[1].CheckedAt == nil || st[1].Kukis != 1 || st[1].Position != 2 || st[3].ID == "made-up" {
 		t.Fatalf("after reorder: %+v", st)
 	}
-	cards, err := posts.NewService(pool, us, markdown.New("")).ByStep(ctx, b.ID)
-	if err != nil || len(cards) != 1 || cards[0].Post.ID != "k1" {
-		t.Fatalf("kukis on step: %+v %v", cards, err)
+	byStep, err := posts.NewService(pool, us, markdown.New("")).ByStep(ctx, "t1")
+	if err != nil || len(byStep) != 1 || len(byStep[b.ID]) != 1 || byStep[b.ID][0].Post.ID != "k1" {
+		t.Fatalf("kukis on step: %+v %v", byStep, err)
 	}
 
 	// A stale version conflicts.
