@@ -968,7 +968,7 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .note-sys { width: 40px; height: 40px; border-radius: 50%; background: var(--divider); color: var(--text-2); display: flex; align-items: center; justify-content: center; font-size: 18px; }
 .note-slop { background: #efede8; }
 .note-ok { background: #e3f4e8; color: var(--success); }
-.note-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.note-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-top: 9px; } /* centres the first line on the 40px avatar */
 .note-body p { margin: 0; font-size: 15px; line-height: 1.5; }
 .note-body strong { font-weight: 600; }
 .note-name { font-weight: 600; text-decoration: none; }
@@ -981,7 +981,7 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .note-emojis span + span { margin-left: -6px; }
 .note-muted, .note-when, .note-meta { font-size: 13px; color: var(--text-muted); }
 .note-meta { color: var(--text-3); }
-.note-when { flex: none; }
+.note-when { flex: none; padding-top: 9px; line-height: 22px; }
 .note-quote { display: block; padding: 10px 12px; border-radius: 10px; background: var(--bg-header); border: 1px solid var(--divider);
   font: italic 16px/1.45 var(--serif); color: var(--text-2); }
 .note-lock { display: inline-flex; align-items: center; gap: 6px; }
@@ -1026,7 +1026,7 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
   .note-sys svg { width: 18px; height: 18px; }
   .note-stack .avatar { width: 25px; height: 25px; font-size: 9px; }
   .note-stack .avatar:last-child { left: 11px; top: 11px; }
-  .note-body { gap: 6px; }
+  .note-body { gap: 6px; padding-top: 8px; }
   .note-body p { font-size: 14px; line-height: 1.45; }
   .note-quote { font-size: 15px; line-height: 1.4; padding: 0; background: none; border: 0; }
   .note-lock { font-size: 12px; }
