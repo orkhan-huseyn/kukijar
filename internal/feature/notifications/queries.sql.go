@@ -48,6 +48,20 @@ func (q *Queries) Actors(ctx context.Context, ids []string) ([]ActorsRow, error)
 	return items, nil
 }
 
+const deleteEmpty = `-- name: DeleteEmpty :exec
+DELETE FROM notifications WHERE recipient_id = $1 AND kind = $2 AND actor_ids = '{}' AND NOT has_more
+`
+
+type DeleteEmptyParams struct {
+	RecipientID string
+	Kind        string
+}
+
+func (q *Queries) DeleteEmpty(ctx context.Context, arg DeleteEmptyParams) error {
+	_, err := q.db.Exec(ctx, deleteEmpty, arg.RecipientID, arg.Kind)
+	return err
+}
+
 const exists = `-- name: Exists :one
 SELECT EXISTS (SELECT 1 FROM notifications WHERE recipient_id = $1 AND kind = $2 AND post_id = $3)
 `
@@ -253,6 +267,29 @@ type RegroupParams struct {
 
 func (q *Queries) Regroup(ctx context.Context, arg RegroupParams) error {
 	_, err := q.db.Exec(ctx, regroup, arg.ID, arg.ActorIds, arg.HasMore)
+	return err
+}
+
+const removeActor = `-- name: RemoveActor :exec
+UPDATE notifications SET actor_ids = array_remove(actor_ids, $3::uuid)
+WHERE recipient_id = $1 AND kind = $2 AND group_key = ANY($4::text[]) AND $3::uuid = ANY(actor_ids)
+`
+
+type RemoveActorParams struct {
+	RecipientID string
+	Kind        string
+	Actor       string
+	Groups      []string
+}
+
+// Takes a follower back out of the follow rows they're named in; updated_at stays, so nothing resurfaces.
+func (q *Queries) RemoveActor(ctx context.Context, arg RemoveActorParams) error {
+	_, err := q.db.Exec(ctx, removeActor,
+		arg.RecipientID,
+		arg.Kind,
+		arg.Actor,
+		arg.Groups,
+	)
 	return err
 }
 
