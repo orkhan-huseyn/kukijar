@@ -19,6 +19,7 @@ import (
 	"github.com/orkhan-huseyn/kukijar/internal/feature/notifications"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/reactions"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/roadmaps"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/saves"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/sharecard"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/tracks"
@@ -39,6 +40,7 @@ type Deps struct {
 	Apple         *auth.Apple // nil without APPLE_BUNDLE_ID: Sign in with Apple is off
 	Users         *users.Service
 	Tracks        *tracks.Service
+	Roadmaps      *roadmaps.Service
 	Posts         *posts.Service
 	Media         *media.Service
 	Follows       *follows.Service
@@ -59,6 +61,7 @@ type Server struct {
 	verifier  *auth.Verifier
 	users     *users.Service
 	tracks    *tracks.Service
+	roadmaps  *roadmaps.Service
 	posts     *posts.Service
 	media     *media.Service
 	follows   *follows.Service
@@ -73,7 +76,7 @@ type Server struct {
 }
 
 func NewRouter(d Deps) http.Handler {
-	s := &Server{cfg: d.Cfg, pool: d.Pool, auth: d.Auth, verifier: d.Verifier, users: d.Users, tracks: d.Tracks, posts: d.Posts, media: d.Media,
+	s := &Server{cfg: d.Cfg, pool: d.Pool, auth: d.Auth, verifier: d.Verifier, users: d.Users, tracks: d.Tracks, roadmaps: d.Roadmaps, posts: d.Posts, media: d.Media,
 		follows: d.Follows, feed: d.Feed, reactions: d.Reactions, saves: d.Saves, discover: d.Discover, sharecard: d.Sharecard,
 		notes: d.Notifications, drafts: d.Drafts, store: d.Store}
 	templates.PostHogKey, templates.PostHogHost = d.Cfg.PostHogKey, d.Cfg.PostHogHost

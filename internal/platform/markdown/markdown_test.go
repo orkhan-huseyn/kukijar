@@ -71,3 +71,41 @@ func TestExcerpt(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestStep(t *testing.T) {
+	r := NewStep()
+	cases := map[string]struct{ want, not []string }{
+		"**b** _i_ [x](https://a.com)":    {want: []string{"<strong>b</strong>", "<em>i</em>", `href="https://a.com"`, `rel="nofollow noopener"`}},
+		"## Week 1":                       {want: []string{"<p><strong>Week 1</strong></p>"}, not: []string{"<h2"}},
+		"![x](/media/a.png) after":        {want: []string{"after"}, not: []string{"<img"}},
+		"```\ncode\n```":                  {want: []string{"code"}, not: []string{"<pre", "<code"}},
+		"> quoted":                        {want: []string{"<p>quoted</p>"}, not: []string{"<blockquote"}},
+		"| a | b |\n|---|---|\n| 1 | 2 |": {not: []string{"<table", "<td"}},
+		"[x](javascript:alert(1))":        {not: []string{"javascript"}},
+		"<script>alert(1)</script>":       {not: []string{"<script", "alert"}},
+		`<img src=x onerror="alert(1)">`:  {not: []string{"onerror", "<img"}},
+		"- a\n  - b\n    - c\n      - d":  {want: []string{"<li>b</li>\n<li>c</li>\n<li>d</li>"}},
+	}
+	for src, c := range cases {
+		out, err := r.Render(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range c.want {
+			if !strings.Contains(out, w) {
+				t.Errorf("%q\n got: %s\nwant: %s", src, out, w)
+			}
+		}
+		for _, n := range c.not {
+			if strings.Contains(out, n) {
+				t.Errorf("%q\n got: %s\nmust not have: %s", src, out, n)
+			}
+		}
+		if strings.Count(out, "<ul>") > 2 {
+			t.Errorf("%q: more than one sub-level: %s", src, out)
+		}
+	}
+	if n := VisibleLen("Read [the paper](https://example.com/very/long/link) **now**"); n != len("Read the paper now") {
+		t.Errorf("VisibleLen = %d", n)
+	}
+}
