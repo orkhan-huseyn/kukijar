@@ -187,6 +187,29 @@ document.addEventListener("keydown", (e) => {
   render();
 })();
 
+// Appearance: a pick applies at once and saves in the background; without JS, Save posts the form.
+(() => {
+  const form = document.querySelector("[data-appearance]");
+  if (!form) return;
+  form.querySelector("[data-theme-save]").hidden = true;
+  const help = form.querySelector("[data-theme-help]");
+  const status = form.querySelector("[data-theme-status]");
+  const csrf = JSON.parse(document.body.getAttribute("hx-headers") || "{}")["X-CSRF-Token"];
+  form.addEventListener("change", async (e) => {
+    const v = e.target.value;
+    const h = document.documentElement;
+    h.dataset.pick = v;
+    h.dataset.theme = v === "system" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : v;
+    help.textContent = v === "system" ? form.dataset.help : form.dataset.helpOn;
+    status.textContent = "";
+    try {
+      const res = await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)), headers: { "X-CSRF-Token": csrf, "HX-Request": "true" }, redirect: "manual" });
+      if (!res.ok) throw new Error(res.status);
+      status.textContent = "✓ " + e.target.dataset.savedMsg;
+    } catch { form.submit(); }
+  });
+})();
+
 // Saved tab: unsaving leaves "Removed from saved · Undo" until the next page load.
 document.addEventListener("submit", async (e) => {
   const form = e.target.closest("form[data-unsave]");

@@ -14,6 +14,27 @@ import (
 func (s *Server) settingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /settings/profile", s.settingsPage)
 	mux.HandleFunc("POST /settings/profile", s.saveSettings)
+	mux.HandleFunc("POST /settings/appearance", s.saveTheme)
+}
+
+// saveTheme works as a plain form; app.js applies the pick at once and posts it in the background.
+func (s *Server) saveTheme(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	err := s.users.SetTheme(r.Context(), auth.ActorFrom(r.Context()), r.PostFormValue("theme"))
+	if ve := (*apperr.ValidationError)(nil); errors.As(err, &ve) {
+		http.Error(w, ve.Msg, http.StatusBadRequest) // only a hand-made request gets here: the radios send a valid value
+		return
+	} else if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if r.Header.Get("HX-Request") == "true" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	http.Redirect(w, r, "/settings/profile?theme=saved#appearance", http.StatusSeeOther)
 }
 
 func (s *Server) profileForm(r *http.Request) templates.ProfileForm {
@@ -23,7 +44,7 @@ func (s *Server) profileForm(r *http.Request) templates.ProfileForm {
 		host = u.Host
 	}
 	f := templates.ProfileForm{Handle: me.Handle, DisplayName: me.DisplayName, Bio: me.Bio, Color: me.Color,
-		Colors: users.Colors, Photo: me.AvatarPath, Host: host}
+		Colors: users.Colors, Photo: me.AvatarPath, Host: host, Theme: me.Theme}
 	if a := auth.ActorFrom(r.Context()); a != nil {
 		f.Provider = a.Provider
 	}
@@ -36,6 +57,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	f := s.profileForm(r)
 	f.Saved = r.URL.Query().Get("saved") == "1"
+	f.ThemeSaved = r.URL.Query().Get("theme") == "saved"
 	s.render(w, r, http.StatusOK, templates.EditProfile(s.page(r, "Edit profile · kukijar", "me"), f))
 }
 

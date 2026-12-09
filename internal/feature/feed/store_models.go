@@ -38,4 +38,5 @@ type User struct {
 	NotifyReactions     bool
 	NotifyFollows       bool
 	NotifyNewTracks     bool
+	Theme               string
 }

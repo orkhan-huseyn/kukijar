@@ -165,6 +165,20 @@ func (s *Service) UpdateProfile(ctx context.Context, actor *auth.Actor, in Profi
 	return &u, err
 }
 
+// Themes are the colour modes Appearance offers; system follows the device.
+var Themes = []string{"light", "dark", "system"}
+
+// SetTheme saves the actor's colour mode.
+func (s *Service) SetTheme(ctx context.Context, actor *auth.Actor, theme string) error {
+	if actor == nil {
+		return apperr.ErrForbidden
+	}
+	if !slices.Contains(Themes, theme) {
+		return apperr.Invalid("theme", "Pick Light, Dark or System")
+	}
+	return s.q.SetTheme(ctx, SetThemeParams{ID: actor.UserID, Theme: theme})
+}
+
 // SetAvatar points the actor's profile at a photo in the media bucket, or back to initials when path
 // is nil. It returns the previous path so the caller can delete that file.
 func (s *Service) SetAvatar(ctx context.Context, actor *auth.Actor, path *string) (previous *string, err error) {
