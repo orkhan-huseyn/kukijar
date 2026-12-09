@@ -17,6 +17,7 @@ type Post struct {
 	Folded    bool
 	Slug      string
 	Title     string
+	StepID    *string
 }
 
 type User struct {

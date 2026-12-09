@@ -44,7 +44,7 @@ func (q *Queries) CountPostsSince(ctx context.Context, arg CountPostsSinceParams
 }
 
 const createPost = `-- name: CreatePost :one
-INSERT INTO posts (id, author_id, track_id, title, slug) VALUES ($1, $2, $3, $4, post_slug($1, $5::text)) RETURNING id, author_id, track_id, created_at, updated_at, folded, slug, title
+INSERT INTO posts (id, author_id, track_id, title, slug) VALUES ($1, $2, $3, $4, post_slug($1, $5::text)) RETURNING id, author_id, track_id, created_at, updated_at, folded, slug, title, step_id
 `
 
 type CreatePostParams struct {
@@ -74,6 +74,7 @@ func (q *Queries) CreatePost(ctx context.Context, arg CreatePostParams) (Post, e
 		&i.Folded,
 		&i.Slug,
 		&i.Title,
+		&i.StepID,
 	)
 	return i, err
 }
@@ -97,7 +98,7 @@ func (q *Queries) DeleteSlop(ctx context.Context, postID string) error {
 }
 
 const getPost = `-- name: GetPost :one
-SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, posts.slug, posts.title, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, users.theme, tracks.id, tracks.owner_id, tracks.slug, tracks.title, tracks.description, tracks.status, tracks.created_at,
+SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, posts.slug, posts.title, posts.step_id, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, users.theme, tracks.id, tracks.owner_id, tracks.slug, tracks.title, tracks.description, tracks.status, tracks.created_at,
        (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id AND p2.created_at <= posts.created_at)::int AS number,
        (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id)::int AS total,
        coalesce(tp.slug, '')::text AS topic_slug, coalesce(tp.name, '')::text AS topic_name,
@@ -136,6 +137,7 @@ func (q *Queries) GetPost(ctx context.Context, id string) (GetPostRow, error) {
 		&i.Post.Folded,
 		&i.Post.Slug,
 		&i.Post.Title,
+		&i.Post.StepID,
 		&i.User.ID,
 		&i.User.Handle,
 		&i.User.DisplayName,
@@ -294,6 +296,74 @@ func (q *Queries) ListChunks(ctx context.Context, postID string) ([]Chunk, error
 	return items, nil
 }
 
+const listStepPosts = `-- name: ListStepPosts :many
+SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, posts.slug, posts.title, posts.step_id, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, users.theme, c.body_html
+FROM posts
+JOIN users ON users.id = posts.author_id
+JOIN chunks c ON c.post_id = posts.id AND c.position = 1
+WHERE posts.step_id = $1::text
+ORDER BY posts.created_at DESC, posts.id DESC
+LIMIT 100
+`
+
+type ListStepPostsRow struct {
+	Post     Post
+	User     User
+	BodyHtml string
+}
+
+// A roadmap step's kukis, same rows as the track's Kukis tab.
+func (q *Queries) ListStepPosts(ctx context.Context, stepID string) ([]ListStepPostsRow, error) {
+	rows, err := q.db.Query(ctx, listStepPosts, stepID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListStepPostsRow
+	for rows.Next() {
+		var i ListStepPostsRow
+		if err := rows.Scan(
+			&i.Post.ID,
+			&i.Post.AuthorID,
+			&i.Post.TrackID,
+			&i.Post.CreatedAt,
+			&i.Post.UpdatedAt,
+			&i.Post.Folded,
+			&i.Post.Slug,
+			&i.Post.Title,
+			&i.Post.StepID,
+			&i.User.ID,
+			&i.User.Handle,
+			&i.User.DisplayName,
+			&i.User.Bio,
+			&i.User.Color,
+			&i.User.InvitedBy,
+			&i.User.Trust,
+			&i.User.CanPost,
+			&i.User.Probation,
+			&i.User.InvitesLeft,
+			&i.User.IsModerator,
+			&i.User.CreatedAt,
+			&i.User.AvatarPath,
+			&i.User.ProfileUpdatedAt,
+			&i.User.ProbationEndedAt,
+			&i.User.NotificationsSeenAt,
+			&i.User.NotifyReactions,
+			&i.User.NotifyFollows,
+			&i.User.NotifyNewTracks,
+			&i.User.Theme,
+			&i.BodyHtml,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTrackFeed = `-- name: ListTrackFeed :many
 SELECT p.id, p.slug, p.title, p.created_at, p.updated_at, string_agg(c.body_html, E'\n' ORDER BY c.position)::text AS body_html
 FROM posts p
@@ -342,7 +412,7 @@ func (q *Queries) ListTrackFeed(ctx context.Context, trackID string) ([]ListTrac
 }
 
 const listTrackPosts = `-- name: ListTrackPosts :many
-SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, posts.slug, posts.title, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, users.theme, c.body_html
+SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, posts.slug, posts.title, posts.step_id, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, users.theme, c.body_html
 FROM posts
 JOIN users ON users.id = posts.author_id
 JOIN chunks c ON c.post_id = posts.id AND c.position = 1
@@ -389,6 +459,7 @@ func (q *Queries) ListTrackPosts(ctx context.Context, arg ListTrackPostsParams) 
 			&i.Post.Folded,
 			&i.Post.Slug,
 			&i.Post.Title,
+			&i.Post.StepID,
 			&i.User.ID,
 			&i.User.Handle,
 			&i.User.DisplayName,

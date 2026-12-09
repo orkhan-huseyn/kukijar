@@ -112,6 +112,16 @@ func (s *Service) ByTrack(ctx context.Context, trackID, cursor string) (cards []
 	return cards, next, nil
 }
 
+// ByStep lists the kukis on a roadmap step, newest first, with the same rows as ByTrack.
+func (s *Service) ByStep(ctx context.Context, stepID string) ([]Card, error) {
+	rows, err := s.q.ListStepPosts(ctx, stepID)
+	cards := make([]Card, len(rows))
+	for i, r := range rows {
+		cards[i] = Card{Post: r.Post, Author: r.User, FirstHTML: r.BodyHtml}
+	}
+	return cards, err
+}
+
 func EncodeCursor(at time.Time, id string) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatInt(at.UnixMicro(), 10) + "." + id))
 }
