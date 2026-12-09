@@ -35,7 +35,7 @@ templ Rules(p Page) {
 			</section>
 			<div class="rules-grid">
 				<section class="rule rule-wide rule-row" aria-labelledby="r-prob">
-					@ruleHead("r-prob", "🌱", "Probation", "#e8f5e9")
+					@ruleHead("r-prob", "🌱", "Probation", "var(--success-bg)")
 					<p>Everyone new starts here, even with an invite. A small trial run.</p>
 					<ul class="rule-pills">
 						<li>👥 Only your followers see you</li>
@@ -44,7 +44,7 @@ templ Rules(p Page) {
 					</ul>
 				</section>
 				<section class="rule" aria-labelledby="r-grad">
-					@ruleHead("r-grad", "🎓", "Leaving probation", "#fdf1cf")
+					@ruleHead("r-grad", "🎓", "Leaving probation", "var(--warning-bg)")
 					<p>You’re in when all four are true:</p>
 					<ul class="rule-list">
 						<li>👥 <strong>3 different members</strong> value your kukis: any good reaction, or a save</li>
@@ -59,7 +59,7 @@ templ Rules(p Page) {
 					</div>
 				</section>
 				<section class="rule" aria-labelledby="r-react">
-					@ruleHead("r-react", "✨", "Reactions", "#efecfb")
+					@ruleHead("r-react", "✨", "Reactions", "var(--tint-violet)")
 					<p>No likes. Pick what the kuki is:</p>
 					<ul class="rule-kinds">
 						<li>🍪 Sweet</li><li>💡 Insightful</li><li>🔥 Dope</li><li>👀 Interesting</li><li>🧠 Learned this</li><li>🗑️ Slop</li>
@@ -67,27 +67,27 @@ templ Rules(p Page) {
 					<p class="rule-note">The five good ones count the same; pick the one that fits. No counts, ever. A kuki just shows its top 3 and “Mostly insightful”.</p>
 				</section>
 				<section class="rule" aria-labelledby="r-weight">
-					@ruleHead("r-weight", "⚖️", "Reaction weight", "#e2f4f1")
+					@ruleHead("r-weight", "⚖️", "Reaction weight", "var(--tint-teal)")
 					<p>Not every reaction weighs the same. Yours counts as much as your trust.</p>
 					<ul class="rule-bars">
-						<li><span>🌧️ Rebuilding</span><span class="bar" style="--w: 50px; --c: #b9b2a4" aria-hidden="true"></span><span class="rule-note">less than 1×</span></li>
-						<li><span>🌤️ Steady</span><span class="bar" style="--w: 100px; --c: #6b665c" aria-hidden="true"></span><span class="rule-note">1×</span></li>
-						<li><span>☀️ Trusted</span><span class="bar" style="--w: 180px; --c: #16161a" aria-hidden="true"></span><span class="rule-note">up to 2×</span></li>
+						<li><span>🌧️ Rebuilding</span><span class="bar" style="--w: 50px; --c: var(--border-heavy)" aria-hidden="true"></span><span class="rule-note">less than 1×</span></li>
+						<li><span>🌤️ Steady</span><span class="bar" style="--w: 100px; --c: var(--text-muted)" aria-hidden="true"></span><span class="rule-note">1×</span></li>
+						<li><span>☀️ Trusted</span><span class="bar" style="--w: 180px; --c: var(--ink)" aria-hidden="true"></span><span class="rule-note">up to 2×</span></li>
 					</ul>
 				</section>
 				<section class="rule" aria-labelledby="r-slop">
-					@ruleHead("r-slop", "🗑️", "Slop", "#f0ece4")
+					@ruleHead("r-slop", "🗑️", "Slop", "var(--bg-soft)")
 					<p>For low-effort, filler or off-topic kukis. You must say why, in a few words.</p>
 					<p class="rule-note">🤫 Only the author and moderators see the reason, and never who sent it.</p>
 				</section>
 				<section class="rule" aria-labelledby="r-fold">
-					@ruleHead("r-fold", "📁", "Folding", "#fcebe1")
+					@ruleHead("r-fold", "📁", "Folding", "var(--tint-orange)")
 					<p>When <strong>over half</strong> the reaction weight is Slop, from at least <strong>3 people’s worth</strong>, the kuki folds:</p>
 					<div class="rule-folded" role="img" aria-label="Example: a folded kuki shows as Folded by readers, Show">Folded by readers <span aria-hidden="true">·</span> <span class="rule-show">Show</span></div>
 					<p class="rule-note">Not deleted. The author sees the reasons and can fix it. ✏️</p>
 				</section>
 				<section class="rule" aria-labelledby="r-trust">
-					@ruleHead("r-trust", "🌡️", "Trust", "#fdf1cf")
+					@ruleHead("r-trust", "🌡️", "Trust", "var(--warning-bg)")
 					<p>Your quiet reputation. Everyone starts at 🌤️ Steady.</p>
 					<ul class="rule-list">
 						<li>⬆️ Post steadily and get good reactions and saves</li>
@@ -96,7 +96,7 @@ templ Rules(p Page) {
 					</ul>
 				</section>
 				<section class="rule rule-wide" aria-labelledby="r-inv">
-					@ruleHead("r-inv", "🎟️", "Invites", "#efecfb")
+					@ruleHead("r-inv", "🎟️", "Invites", "var(--tint-violet)")
 					<p>You get <strong>2</strong> after probation, and more when readers value your work: good reactions and saves.</p>
 					<ul class="rule-list">
 						<li>⏳ Each link works once, for 14 days</li>
