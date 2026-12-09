@@ -5,7 +5,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/microcosm-cc/bluemonday"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
@@ -21,14 +20,7 @@ func NewStep() *Renderer {
 		goldmark.WithExtensions(extension.Linkify), // no GFM tables: pipes stay plain text
 		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(stepShape{}, 100))),
 	)
-	p := bluemonday.NewPolicy()
-	// Same link rules as kukis.
-	p.RequireParseableURLs(true)
-	p.AllowURLSchemes("http", "https")
-	p.AllowRelativeURLs(true)
-	p.RequireNoFollowOnLinks(true)
-	p.AddTargetBlankToFullyQualifiedLinks(true)
-	p.AllowAttrs("href").OnElements("a")
+	p := linkPolicy()
 	p.AllowElements("strong", "em", "ul", "ol", "li", "p", "br") // anything else keeps only its text
 	return &Renderer{md: md, policy: p}
 }

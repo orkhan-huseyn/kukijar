@@ -86,17 +86,23 @@ func (quoteSource) Transform(doc *ast.Document, reader text.Reader, pc parser.Co
 	})
 }
 
-// policy allows only what the renderer produces; built from scratch so nothing else slips in.
-func policy(imagePrefix string) *bluemonday.Policy {
+// linkPolicy is an empty policy with the link rules every renderer shares; callers add their elements.
+func linkPolicy() *bluemonday.Policy {
 	p := bluemonday.NewPolicy()
 	p.RequireParseableURLs(true)
 	p.AllowURLSchemes("http", "https") // links are http or https only (no mailto); relative /media/ images stay allowed
 	p.AllowRelativeURLs(true)          // our images are served at /media/ on the same host
 	p.RequireNoFollowOnLinks(true)
 	p.AddTargetBlankToFullyQualifiedLinks(true)
+	p.AllowAttrs("href").OnElements("a")
+	return p
+}
+
+// policy allows only what the renderer produces; built from scratch so nothing else slips in.
+func policy(imagePrefix string) *bluemonday.Policy {
+	p := linkPolicy()
 	p.AllowElements("p", "br", "strong", "em", "del", "code", "pre", "blockquote", "ul", "ol", "li", "hr",
 		"h1", "h2", "h3", "h4", "h5", "h6", "table", "thead", "tbody", "tr", "th", "td", "span", "div")
-	p.AllowAttrs("href").OnElements("a")
 	p.AllowAttrs("class").Matching(bluemonday.SpaceSeparatedTokens).OnElements("span", "pre", "code", "p", "div")
 	p.AllowAttrs("data-lang").Matching(bluemonday.SpaceSeparatedTokens).OnElements("div")
 	p.AllowAttrs("tabindex").Matching(bluemonday.Integer).OnElements("pre")

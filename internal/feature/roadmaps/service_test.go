@@ -40,7 +40,7 @@ func TestRoadmap(t *testing.T) {
 			INSERT INTO chunks SELECT id, 1, 'x', '<p>x</p>' FROM p`, id, owner.UserID, stepID)
 	}
 
-	if _, err := s.Get(ctx, "t1"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Get(ctx, "t1"); !errors.Is(err, apperr.ErrNotFound) {
 		t.Fatalf("no roadmap yet: %v", err)
 	}
 	if st, err := s.Steps(ctx, "t1"); err != nil || len(st) != 0 {
@@ -63,7 +63,7 @@ func TestRoadmap(t *testing.T) {
 	post("k1", b.ID)
 
 	// Reorder and rename: IDs, checks and kuki links stay with their steps. The version is what Save returned.
-	if _, err := s.Save(ctx, owner, "t1", 0, []StepInput{{Title: "x"}}); !errors.Is(err, ErrConflict) {
+	if _, err := s.Save(ctx, owner, "t1", 0, []StepInput{{Title: "x"}}); !errors.Is(err, apperr.ErrConflict) {
 		t.Fatalf("create over an existing roadmap: %v", err)
 	}
 	v, err = s.Save(ctx, owner, "t1", v, []StepInput{{ID: c.ID, Title: "Ship it"}, {ID: b.ID, Title: b.Title}, {ID: a.ID, Title: a.Title}, {ID: "made-up", Title: "New"}})
@@ -80,7 +80,7 @@ func TestRoadmap(t *testing.T) {
 	}
 
 	// A stale version conflicts.
-	if _, err := s.Save(ctx, owner, "t1", v-1, []StepInput{{Title: "late"}}); !errors.Is(err, ErrConflict) {
+	if _, err := s.Save(ctx, owner, "t1", v-1, []StepInput{{Title: "late"}}); !errors.Is(err, apperr.ErrConflict) {
 		t.Fatalf("stale save: %v", err)
 	}
 
@@ -124,7 +124,7 @@ func TestRoadmap(t *testing.T) {
 	if err := s.Delete(ctx, other, "t1"); !errors.Is(err, ErrNotOwner) {
 		t.Fatalf("stranger deleted: %v", err)
 	}
-	if err := s.SetChecked(ctx, owner, "t1", other2[0].ID, true); !errors.Is(err, ErrNotFound) {
+	if err := s.SetChecked(ctx, owner, "t1", other2[0].ID, true); !errors.Is(err, apperr.ErrNotFound) {
 		t.Fatalf("checked another track's step: %v", err)
 	}
 
@@ -149,14 +149,14 @@ func TestRoadmap(t *testing.T) {
 	if n != 2 {
 		t.Fatalf("kukis after roadmap delete: %d", n)
 	}
-	if err := s.Delete(ctx, owner, "t1"); !errors.Is(err, ErrNotFound) {
+	if err := s.Delete(ctx, owner, "t1"); !errors.Is(err, apperr.ErrNotFound) {
 		t.Fatalf("second delete: %v", err)
 	}
 
 	// Deleting a track deletes its roadmap.
 	mustExec(`DELETE FROM tracks WHERE id = 't2'`)
 	pool.QueryRow(ctx, `SELECT count(*) FROM roadmap_steps`).Scan(&n)
-	if _, err := s.Get(ctx, "t2"); !errors.Is(err, ErrNotFound) || n != 0 {
+	if _, err := s.Get(ctx, "t2"); !errors.Is(err, apperr.ErrNotFound) || n != 0 {
 		t.Fatalf("roadmap after track delete: %v, %d steps", err, n)
 	}
 }
