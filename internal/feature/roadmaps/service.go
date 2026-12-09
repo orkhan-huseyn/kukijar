@@ -3,6 +3,7 @@
 package roadmaps
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -27,8 +28,6 @@ const (
 )
 
 var (
-	ErrNotFound = apperr.ErrNotFound
-	ErrConflict = apperr.ErrConflict
 	// ErrNotOwner reads as not found to callers that map errors to status codes: don't reveal which.
 	ErrNotOwner = fmt.Errorf("not the track owner: %w", apperr.ErrNotFound)
 )
@@ -79,11 +78,11 @@ func Current(steps []Step) *Step {
 // Faint says a step is checked but has no kuki, so it shows dim.
 func Faint(s Step) bool { return s.CheckedAt != nil && s.Kukis == 0 }
 
-// Get is a track's roadmap with rendered steps and their kuki counts, or ErrNotFound.
+// Get is a track's roadmap with rendered steps and their kuki counts, or apperr.ErrNotFound.
 func (s *Service) Get(ctx context.Context, trackID string) (*Roadmap, error) {
 	v, err := s.q.GetRoadmap(ctx, trackID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNotFound
+		return nil, apperr.ErrNotFound
 	}
 	if err != nil {
 		return nil, err
@@ -114,7 +113,7 @@ func (s *Service) Steps(ctx context.Context, trackID string) ([]Step, error) {
 }
 
 // Save replaces a roadmap's steps with in, in order; version 0 creates the roadmap. Steps keep their
-// ID, check and kukis when they move. A version other than the stored one gives ErrConflict.
+// ID, check and kukis when they move. A version other than the stored one gives apperr.ErrConflict.
 func (s *Service) Save(ctx context.Context, actor *auth.Actor, trackID string, version int, in []StepInput) (int, error) {
 	steps, err := clean(in)
 	if err != nil {
@@ -128,10 +127,10 @@ func (s *Service) Save(ctx context.Context, actor *auth.Actor, trackID string, v
 		}
 		if version == 0 {
 			if n, err := q.CreateRoadmap(ctx, trackID); err != nil || n == 0 {
-				return cmp(err, ErrConflict) // made elsewhere meanwhile
+				return cmp.Or(err, apperr.ErrConflict) // made elsewhere meanwhile
 			}
 		} else if v, err := q.LockRoadmap(ctx, trackID); errors.Is(err, pgx.ErrNoRows) || (err == nil && int(v) != version) {
-			return ErrConflict
+			return apperr.ErrConflict
 		} else if err != nil {
 			return err
 		}
@@ -149,7 +148,7 @@ func (s *Service) Save(ctx context.Context, actor *auth.Actor, trackID string, v
 			}
 		}
 		if n, err := q.ForeignSteps(ctx, ForeignStepsParams{Ids: unknown, TrackID: trackID}); err != nil || n > 0 {
-			return cmp(err, apperr.Invalid("steps", "A step belongs to another track"))
+			return cmp.Or(err, apperr.Invalid("steps", "A step belongs to another track"))
 		}
 		if err := q.DeleteStepsNotIn(ctx, DeleteStepsNotInParams{TrackID: trackID, Ids: keep}); err != nil {
 			return err
@@ -219,7 +218,7 @@ func (s *Service) SetChecked(ctx context.Context, actor *auth.Actor, trackID, st
 	}
 	n, err := s.q.SetChecked(ctx, SetCheckedParams{TrackID: trackID, ID: stepID, CheckedAt: at})
 	if err == nil && n == 0 {
-		return ErrNotFound
+		return apperr.ErrNotFound
 	}
 	return err
 }
@@ -231,7 +230,7 @@ func (s *Service) Delete(ctx context.Context, actor *auth.Actor, trackID string)
 	}
 	n, err := s.q.DeleteRoadmap(ctx, trackID)
 	if err == nil && n == 0 {
-		return ErrNotFound
+		return apperr.ErrNotFound
 	}
 	return err
 }
@@ -246,12 +245,4 @@ func ownerCheck(ctx context.Context, q *Queries, actor *auth.Actor, trackID stri
 		return ErrNotOwner
 	}
 	return err
-}
-
-// cmp is err, or fallback when err is nil.
-func cmp(err, fallback error) error {
-	if err != nil {
-		return err
-	}
-	return fallback
 }
