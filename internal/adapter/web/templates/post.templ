@@ -40,6 +40,9 @@ templ Post(p Page, t *posts.Thread, following bool, social Social, fold PostFold
 								}
 							</span>
 						</div>
+						if t.Post.Title != "" {
+							<h1 class="thread-title">{ t.Post.Title }</h1>
+						}
 						<div class="thread-author">
 							<span class={ "avatar", "avatar-md", "avatar-solid", "c-" + t.Author.Color } aria-hidden="true">
 								@face(t.Author.DisplayName, t.Author.AvatarPath)

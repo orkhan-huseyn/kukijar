@@ -24,6 +24,7 @@ type Post struct {
 	UpdatedAt time.Time
 	Folded    bool
 	Slug      string
+	Title     string
 }
 
 type Track struct {

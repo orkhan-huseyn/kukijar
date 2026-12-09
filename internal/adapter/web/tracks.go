@@ -171,7 +171,7 @@ func (s *Server) loadFollowers(r *http.Request, tp *templates.TrackPage) error {
 }
 
 func cardView(c posts.Card, trackTitle, trackURL string) templates.Card {
-	return templates.Card{ID: c.Post.ID, URL: "/p/" + c.Post.Slug, AuthorName: c.Author.DisplayName, AuthorHandle: c.Author.Handle,
+	return templates.Card{ID: c.Post.ID, URL: "/p/" + c.Post.Slug, Title: c.Post.Title, AuthorName: c.Author.DisplayName, AuthorHandle: c.Author.Handle,
 		AuthorColor: c.Author.Color, AuthorPhoto: c.Author.AvatarPath, TrackTitle: trackTitle, TrackURL: trackURL, At: c.Post.CreatedAt, HTML: c.FirstHTML, Folded: c.Post.Folded}
 }
 

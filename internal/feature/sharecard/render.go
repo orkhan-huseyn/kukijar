@@ -71,7 +71,7 @@ func face(f *opentype.Font, size float64) font.Face {
 type card struct {
 	Track  string
 	Number int
-	Text   string // first chunk as plain text
+	Text   string // the title, or the first chunk as plain text
 	Name   string
 	Color  string
 	Photo  image.Image

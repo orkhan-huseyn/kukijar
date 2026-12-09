@@ -9,6 +9,7 @@ import (
 type Card struct {
 	ID           string
 	URL          string // /p/<slug>
+	Title        string // optional
 	AuthorName   string
 	AuthorHandle string
 	AuthorColor  string
@@ -64,6 +65,9 @@ templ postCard(p Page, c Card) {
 				</span>
 				<a class="chip above" href={ templ.SafeURL(c.TrackURL) }>{ c.TrackTitle }</a>
 			</div>
+			if c.Title != "" {
+				<h2 class="post-title">{ c.Title }</h2>
+			}
 			<div class="prose">
 				@templ.Raw(c.HTML)
 			</div>

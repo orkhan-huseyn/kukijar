@@ -210,3 +210,61 @@ func md(chunks ...string) Content {
 	}
 	return c
 }
+
+// A title names the slug and the slug follows it; old slugs still find the kuki. Untitled kukis keep the
+// slug from their first chunk, however the text is edited.
+func TestTitleSlugs(t *testing.T) {
+	pool := dbtest.Pool(t)
+	ctx := context.Background()
+	us := users.NewService(pool)
+	ts := tracks.NewService(pool, us)
+	s := NewService(pool, us, markdown.New(""))
+	a := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
+	us.Onboard(ctx, a, users.OnboardInput{Handle: "aaa", DisplayName: "A"})
+	pool.Exec(ctx, "UPDATE users SET can_post = true, probation = false")
+	tr, _ := ts.Create(ctx, a, tracks.CreateInput{Title: "T"})
+	titled := func(title string, chunks ...string) Content { c := md(chunks...); c.Title = title; return c }
+
+	var ve *apperr.ValidationError
+	if _, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Content: titled(strings.Repeat("é", 101), "x")}); !errors.As(err, &ve) {
+		t.Fatalf("101-character title: %v", err)
+	}
+	p, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Content: titled("  B-tree splits:\n child pointers ", "The body")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tail := strings.ToLower(p.ID[20:])
+	if p.Title != "B-tree splits: child pointers" || p.Slug != "b-tree-splits-child-pointers-"+tail {
+		t.Fatalf("title %q, slug %q", p.Title, p.Slug)
+	}
+	first := p.Slug
+
+	// Same title, new text: the URL stays.
+	if _, err := s.Update(ctx, a, p.ID, titled("B-tree splits: child pointers", "Edited body")); err != nil {
+		t.Fatal(err)
+	}
+	if th, _ := s.Get(ctx, p.ID); th.Post.Slug != first {
+		t.Fatalf("slug moved on a text edit: %q", th.Post.Slug)
+	}
+	// New title: new slug, and the old one still opens the kuki.
+	s.Update(ctx, a, p.ID, titled("Page splits", "Edited body"))
+	th, err := s.Get(ctx, first)
+	if err != nil || th.Post.ID != p.ID || th.Post.Slug != "page-splits-"+tail {
+		t.Fatalf("old slug: %v, %+v", err, th)
+	}
+	// Title removed: the slug comes from the first chunk again.
+	s.Update(ctx, a, p.ID, md("Edited body"))
+	if th, _ := s.Get(ctx, p.ID); th.Post.Title != "" || th.Post.Slug != "edited-body-"+tail {
+		t.Fatalf("untitled again: %q %q", th.Post.Title, th.Post.Slug)
+	}
+	if _, err := s.Get(ctx, "something-else-zzzzzz"); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("unknown slug: %v", err)
+	}
+
+	// Untitled: slug from the first chunk, kept through edits.
+	u, _ := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Content: md("Plain kuki")})
+	s.Update(ctx, a, u.ID, md("Different words now"))
+	if th, _ := s.Get(ctx, u.ID); th.Post.Slug != u.Slug || !strings.HasPrefix(u.Slug, "plain-kuki-") {
+		t.Fatalf("untitled slug %q → %q", u.Slug, th.Post.Slug)
+	}
+}

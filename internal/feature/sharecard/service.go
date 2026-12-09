@@ -38,6 +38,14 @@ func Version(postUpdated, profileUpdated time.Time) string {
 	return fmt.Sprintf("j%d-%d", postUpdated.Unix(), profileUpdated.Unix()) // "j": kukijar logo, redraws older cards
 }
 
+// cardText is the card's big words: the title, or the opening of the first chunk.
+func cardText(title, firstHTML string) string {
+	if title != "" {
+		return title
+	}
+	return markdown.Excerpt(firstHTML, 220)
+}
+
 // PNG returns a post's share card, drawing and caching it on first use.
 // shortcut: cards for old versions stay in storage; prune cards/ if storage use matters.
 func (s *Service) PNG(ctx context.Context, postID string) ([]byte, error) {
@@ -51,7 +59,7 @@ func (s *Service) PNG(ctx context.Context, postID string) ([]byte, error) {
 	if b, err := s.store.Get(ctx, path); err == nil {
 		return b, nil
 	}
-	c := card{Track: d.TrackTitle, Number: int(d.Number), Text: markdown.Excerpt(d.BodyHtml, 220), Name: d.DisplayName, Color: d.Color}
+	c := card{Track: d.TrackTitle, Number: int(d.Number), Text: cardText(d.Title, d.BodyHtml), Name: d.DisplayName, Color: d.Color}
 	if d.AvatarPath != nil {
 		if b, err := s.store.Get(ctx, *d.AvatarPath); err == nil {
 			c.Photo, _ = jpeg.Decode(bytes.NewReader(b)) // undecodable: initials instead

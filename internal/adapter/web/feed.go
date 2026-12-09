@@ -51,7 +51,7 @@ func (s *Server) followingPage(w http.ResponseWriter, r *http.Request) {
 func feedCards(items []feed.Item) []templates.Card {
 	var cards []templates.Card
 	for _, it := range items {
-		cards = append(cards, templates.Card{ID: it.Post.ID, URL: "/p/" + it.Post.Slug, AuthorName: it.Author.DisplayName, AuthorHandle: it.Author.Handle,
+		cards = append(cards, templates.Card{ID: it.Post.ID, URL: "/p/" + it.Post.Slug, Title: it.Post.Title, AuthorName: it.Author.DisplayName, AuthorHandle: it.Author.Handle,
 			AuthorColor: it.Author.Color, AuthorPhoto: it.Author.AvatarPath, TrackTitle: it.TrackTitle, TrackURL: "/@" + it.Author.Handle + "/" + it.TrackSlug,
 			At: it.Post.CreatedAt, HTML: it.FirstHTML, Folded: it.Post.Folded, SavedAt: it.SavedAt})
 	}

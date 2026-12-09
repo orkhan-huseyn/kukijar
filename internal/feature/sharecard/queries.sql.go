@@ -11,7 +11,7 @@ import (
 )
 
 const cardData = `-- name: CardData :one
-SELECT p.id, p.updated_at, t.title AS track_title,
+SELECT p.id, p.updated_at, p.title, t.title AS track_title,
        (SELECT count(*) FROM posts p2 WHERE p2.track_id = p.track_id
           AND (p2.created_at, p2.id) <= (p.created_at, p.id))::int AS number,
        u.display_name, u.color, u.avatar_path, u.profile_updated_at, c.body_html
@@ -25,6 +25,7 @@ WHERE p.id = $1
 type CardDataRow struct {
 	ID               string
 	UpdatedAt        time.Time
+	Title            string
 	TrackTitle       string
 	Number           int32
 	DisplayName      string
@@ -41,6 +42,7 @@ func (q *Queries) CardData(ctx context.Context, id string) (CardDataRow, error) 
 	err := row.Scan(
 		&i.ID,
 		&i.UpdatedAt,
+		&i.Title,
 		&i.TrackTitle,
 		&i.Number,
 		&i.DisplayName,

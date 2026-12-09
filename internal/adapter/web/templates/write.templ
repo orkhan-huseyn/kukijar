@@ -131,6 +131,16 @@ templ Write(p Page, w WritePage) {
 						}
 					</div>
 					if w.Status == "posted" {
+						if w.Content.Title != "" {
+							<h2 class="cmp-title cmp-title-done">{ w.Content.Title }</h2>
+						}
+					} else {
+						<div class="cmp-title">
+							<textarea class="cmp-title-input" name="title" rows="1" maxlength="100" placeholder="Title" aria-label="Title" spellcheck="true">{ w.Content.Title }</textarea>
+							<span class="cmp-title-left" role="status" data-title-left></span>
+						</div>
+					}
+					if w.Status == "posted" {
 						<div class="cmp-body cmp-readonly">
 							for _, h := range w.HTML {
 								<section class="cmp-chunk">

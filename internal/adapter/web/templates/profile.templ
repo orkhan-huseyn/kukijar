@@ -331,6 +331,9 @@ templ savedCard(p Page, c Card) {
 				</button>
 			</form>
 		</div>
+		if c.Title != "" {
+			<h3 class="pcard-title">{ c.Title }</h3>
+		}
 		<p class="pcard-body">{ markdown.Excerpt(c.HTML, 500) }</p>
 		<div class="pcard-foot">
 			<span class={ "avatar", "c-" + c.AuthorColor } aria-hidden="true">
