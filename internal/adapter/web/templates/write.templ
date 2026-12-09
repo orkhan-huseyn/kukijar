@@ -80,7 +80,7 @@ func (w WritePage) leftText() string {
 	return fmt.Sprintf("%d of %d %s left today", w.Left, w.Limit, plural(w.Limit, "kuki", "kukis"))
 }
 
-var attachLabels = map[string]string{"code": "Code", "quote": "Quote", "picture": "Picture", "formula": "Formula"}
+var attachLabels = map[string]string{"code": "Code", "quote": "Quote", "picture": "Picture", "formula": "Formula", "diagram": "Diagram"}
 
 templ Write(p Page, w WritePage) {
 	@Layout(p) {
@@ -246,6 +246,13 @@ templ plainChunk(w WritePage, i int, c posts.ChunkContent) {
 							<input type="hidden" name="att_source"/>
 							<input type="hidden" name="att_alt"/>
 							<input class="cmp-tex" name="att_tex" value={ a.Tex } aria-label="Formula" placeholder="Type a formula" spellcheck="false"/>
+						case "diagram":
+							<input type="hidden" name="att_lang"/>
+							<input type="hidden" name="att_auto"/>
+							<textarea class="cmp-code" name="att_text" rows="6" spellcheck="false" wrap="off" aria-label="Diagram" placeholder="Type a Mermaid diagram, like flowchart LR; A --> B">{ a.Text }</textarea>
+							<input type="hidden" name="att_source"/>
+							<input type="hidden" name="att_alt"/>
+							<input type="hidden" name="att_tex"/>
 						case "picture":
 							<input type="hidden" name="att_lang"/>
 							<input type="hidden" name="att_auto"/>
@@ -268,6 +275,7 @@ templ plainChunk(w WritePage, i int, c posts.ChunkContent) {
 			<button class="btn-text" type="submit" name="action" value={ fmt.Sprintf("quote-%d", i) }>Quote</button>
 			<button class="btn-text" type="submit" name="action" value={ fmt.Sprintf("code-%d", i) }>Code</button>
 			<button class="btn-text" type="submit" name="action" value={ fmt.Sprintf("formula-%d", i) }>Formula</button>
+			<button class="btn-text" type="submit" name="action" value={ fmt.Sprintf("diagram-%d", i) }>Diagram</button>
 			if w.multi() {
 				<span class="cmp-ctrls">
 					<button class="cmp-icon" type="submit" name="action" value={ fmt.Sprintf("up-%d", i) } aria-label={ fmt.Sprintf("Move chunk %d up", i+1) } disabled?={ i == 0 }>↑</button>

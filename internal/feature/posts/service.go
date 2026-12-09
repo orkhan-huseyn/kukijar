@@ -146,7 +146,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput)
 // Posted sends kuki_posted, with the author's kuki count as a person property. Call it after the commit.
 func (s *Service) Posted(ctx context.Context, p Post, c Content) {
 	props := analytics.Props{"kuki_id": p.ID, "track_id": p.TrackID, "chunk_count": len(c.Chunks),
-		"has_code": false, "has_image": false, "has_math": false}
+		"has_code": false, "has_image": false, "has_math": false, "has_diagram": false}
 	for _, ch := range c.Chunks {
 		for _, b := range ch.Blocks {
 			switch b.Type {
@@ -156,6 +156,8 @@ func (s *Service) Posted(ctx context.Context, p Post, c Content) {
 				props["has_image"] = true
 			case "formula":
 				props["has_math"] = true
+			case "diagram":
+				props["has_diagram"] = true
 			}
 		}
 	}

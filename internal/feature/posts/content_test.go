@@ -16,6 +16,7 @@ func TestContentMarkdown(t *testing.T) {
 		{Type: "quote", Text: "<script>alert(1)</script> *not bold*\nline two", Source: "[Me](javascript:alert(1))"},
 		{Type: "picture", ImageID: "IMG1", Alt: "a ](x) photo"},
 		{Type: "formula", Tex: `\frac{a}{b}`},
+		{Type: "diagram", Text: "flowchart LR\n  A[<script>] --> B"},
 	}}
 	md := toMarkdown(c, func(id string) string { return "/media/u/" + id + ".png" })
 	h, err := s.md.Render(md)
@@ -27,7 +28,7 @@ func TestContentMarkdown(t *testing.T) {
 			t.Errorf("rendered %q:\n%s", bad, h)
 		}
 	}
-	for _, want := range []string{"<strong>two lines</strong>", `data-lang="python"`, `class="source"`, `src="/media/u/IMG1.png"`, `alt="a ](x) photo"`, `\frac{a}{b}`} {
+	for _, want := range []string{"<strong>two lines</strong>", `data-lang="python"`, `class="source"`, `src="/media/u/IMG1.png"`, `alt="a ](x) photo"`, `\frac{a}{b}`, `data-lang="mermaid"`} {
 		if !strings.Contains(h, want) {
 			t.Errorf("missing %q in:\n%s", want, h)
 		}
@@ -35,7 +36,7 @@ func TestContentMarkdown(t *testing.T) {
 
 	// Converting the generated Markdown back keeps every attachment, code exactly as typed.
 	back := FromMarkdown(md, "c1")
-	if len(back.Blocks) != 5 || back.Blocks[0].MD != c.Blocks[0].MD {
+	if len(back.Blocks) != 6 || back.Blocks[0].MD != c.Blocks[0].MD {
 		t.Fatalf("round trip: %+v", back)
 	}
 	if got := back.Blocks[1]; got.Text != code || got.Lang != "python" {
@@ -49,6 +50,9 @@ func TestContentMarkdown(t *testing.T) {
 	}
 	if got := back.Blocks[4]; got.Tex != `\frac{a}{b}` {
 		t.Errorf("formula: %+v", got)
+	}
+	if got := back.Blocks[5]; got.Type != "diagram" || got.Text != c.Blocks[5].Text {
+		t.Errorf("diagram: %+v", got)
 	}
 
 	// Marks and link addresses are free; line breaks too.

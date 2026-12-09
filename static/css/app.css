@@ -228,6 +228,8 @@ label, legend { font-size: 14px; font-weight: 600; }
 .prose a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; position: relative; z-index: 1; }
 .prose :not(pre) > code { font: 13.5px var(--mono); background: var(--bg-soft); color: var(--text); border-radius: 5px; padding: 1px 6px; }
 .prose img { max-width: 100%; height: auto; border-radius: 12px; display: block; }
+.prose .diagram { margin: 0 0 12px; overflow-x: auto; }
+.prose .diagram svg { display: block; max-width: 100%; height: auto; }
 .prose blockquote { border-left: 3px solid var(--border-strong); padding-left: 14px; font: italic 16px/1.6 var(--serif); color: var(--text-body); }
 .prose blockquote .source { font: 400 13px var(--sans); color: var(--text-muted); }
 .prose .math.display { display: block; padding: 14px 16px; border-radius: var(--r-code); background: var(--bg-subtle); border: 1px solid var(--border-soft);
@@ -1589,6 +1591,16 @@ a.topic-chip:hover { background: var(--border); color: var(--text); }
 .cmp-att-formula.is-empty .cmp-tex-view { display: none; }
 .cmp-tex-view .katex-display { margin: 0; text-align: left; }
 .cmp-tex-view .katex-display > .katex { text-align: left; }
+.cmp-att-diagram { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cmp-att-diagram .cmp-att-tools { align-items: flex-start; }
+.cmp-chunk:not(.is-active) .cmp-att-diagram:not(.is-empty) .cmp-att-tools,
+.cmp-chunk:not(.is-active) .cmp-dia-err { display: none; }
+.cmp-dia { flex: 1 1 180px; min-width: 0; display: block; border: 0; resize: none; overflow-x: auto; overflow-y: hidden; padding: 2px 0; background: transparent; color: var(--text-secondary); font: 400 13px/1.6 var(--mono); white-space: pre; }
+.cmp-dia::placeholder { color: var(--text-muted); opacity: 1; }
+.cmp-dia-err { margin: 0; font: 400 13px/1.45 var(--sans); color: var(--text-muted); }
+.cmp-dia-view .diagram { margin: 4px 0 0; }
+.cmp-dia-view svg { display: block; max-width: 100%; max-height: 240px; height: auto; }
+.cmp-att-diagram.is-stale .cmp-dia-view { opacity: .45; }
 .cmp-pic { position: relative; align-self: flex-start; max-width: 100%; min-width: 96px; min-height: 60px; }
 .cmp-pic:has(> img[hidden]) { background: var(--bg-soft); border-radius: 8px; }
 .cmp-pic img { display: block; max-width: 100%; max-height: 200px; border-radius: 8px; }
@@ -1683,6 +1695,7 @@ fieldset.cmp-att .cmp-icon { align-self: flex-end; }
   .cmp-att-tools { gap: 4px; margin-right: -8px; }
   .cmp-att-tools .cmp-remove { width: 44px; height: 44px; }
   .cmp-tex { height: 44px; font-size: 16px; }
+  .cmp-dia { font-size: 16px; }
   .cmp-pic { min-width: 112px; }
   .cmp-pic img { max-height: 180px; }
   .cmp-pic-x, .cmp-alt-btn { width: 44px; height: 44px; padding: 6px; box-sizing: border-box; }
