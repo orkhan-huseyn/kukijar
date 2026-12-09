@@ -117,6 +117,19 @@ func Notify(ctx context.Context, tx pgx.Tx, e Event) error {
 	return q.Insert(ctx, in)
 }
 
+// Retract takes actor back out of recipient's follow notices for the given groups (track ids or "all"),
+// deleting a notice nobody is left in. Used when a follow is undone.
+func Retract(ctx context.Context, tx pgx.Tx, recipient, actor string, groups []string) error {
+	if len(groups) == 0 {
+		return nil
+	}
+	q := New(tx)
+	if err := q.RemoveActor(ctx, RemoveActorParams{RecipientID: recipient, Kind: Follow, Actor: actor, Groups: groups}); err != nil {
+		return err
+	}
+	return q.DeleteEmpty(ctx, DeleteEmptyParams{RecipientID: recipient, Kind: Follow})
+}
+
 type Person struct {
 	ID, Handle, Name, Color string
 	Photo                   *string

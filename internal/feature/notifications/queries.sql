@@ -53,3 +53,11 @@ SELECT id, handle, display_name, color, avatar_path FROM users WHERE id = ANY(sq
 
 -- name: TracksOf :many
 SELECT owner_id, title FROM tracks WHERE owner_id = ANY(sqlc.arg(ids)::uuid[]) ORDER BY created_at;
+
+-- name: RemoveActor :exec
+-- Takes a follower back out of the follow rows they're named in; updated_at stays, so nothing resurfaces.
+UPDATE notifications SET actor_ids = array_remove(actor_ids, sqlc.arg(actor)::uuid)
+WHERE recipient_id = $1 AND kind = $2 AND group_key = ANY(sqlc.arg(groups)::text[]) AND sqlc.arg(actor)::uuid = ANY(actor_ids);
+
+-- name: DeleteEmpty :exec
+DELETE FROM notifications WHERE recipient_id = $1 AND kind = $2 AND actor_ids = '{}' AND NOT has_more;

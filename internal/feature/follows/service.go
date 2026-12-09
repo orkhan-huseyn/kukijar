@@ -73,12 +73,25 @@ func (s *Service) Set(ctx context.Context, actor *auth.Actor, authorID string, s
 		hadTrack := func(t string) bool {
 			return hadAll || slices.ContainsFunc(prev, func(p *string) bool { return p != nil && *p == t })
 		}
-		// Only new follows notify; unfollowing or narrowing never does.
+		// Only new follows notify; unfollowing retracts (below), narrowing does nothing.
 		notify := func(e notifications.Event) error {
 			e.Kind, e.Recipient, e.Actor = notifications.Follow, authorID, actor.UserID
 			return notifications.Notify(ctx, tx, e)
 		}
 		if err := q.DeleteFollowsOfAuthor(ctx, DeleteFollowsOfAuthorParams{FollowerID: actor.UserID, AuthorID: authorID}); err != nil {
+			return err
+		}
+		// Undone follows take their notice back; narrowing all tracks to some keeps the "all" one.
+		var gone []string
+		for _, p := range prev {
+			switch {
+			case p == nil && !st.Any():
+				gone = append(gone, "all")
+			case p != nil && !st.Follows(*p):
+				gone = append(gone, *p)
+			}
+		}
+		if err := notifications.Retract(ctx, tx, authorID, actor.UserID, gone); err != nil {
 			return err
 		}
 		if st.All {
