@@ -16,6 +16,7 @@ import (
 
 	"github.com/orkhan-huseyn/kukijar/internal/feature/notifications"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/analytics"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/apperr"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
 )
@@ -76,6 +77,9 @@ func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput)
 		}
 		return addTopics(ctx, q, tr.ID, topics)
 	})
+	if err == nil {
+		analytics.Capture(actor.UserID, "track_created", analytics.Props{"track_id": tr.ID, "topics": topics})
+	}
 	return &tr, err
 }
 

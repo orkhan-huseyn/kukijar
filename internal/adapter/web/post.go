@@ -25,6 +25,7 @@ func (s *Server) postPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, u.RequestURI(), http.StatusMovedPermanently)
 		return
 	}
+	s.posts.Opened(r.Context(), auth.ActorFrom(r.Context()), t)
 	excerpt := markdown.Excerpt(t.Chunks[0].BodyHtml, 70)
 	p := s.page(r, excerpt+" · "+t.Author.DisplayName+" · kukijar", "")
 	p.Content = true

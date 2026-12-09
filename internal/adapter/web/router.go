@@ -23,6 +23,7 @@ import (
 	"github.com/orkhan-huseyn/kukijar/internal/feature/sharecard"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/analytics"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/config"
 	applog "github.com/orkhan-huseyn/kukijar/internal/platform/log"
@@ -117,15 +118,15 @@ func NewRouter(d Deps) http.Handler {
 	mux.HandleFunc("GET /t/{topic}", s.topicPage)
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("/", s.people)
-	pages := withZone(applog.Requests(s.authenticate(s.csrf(s.loadUser(mux))), s.serverError))
+	pages := analytics.Visitors(withZone(applog.Requests(s.authenticate(s.csrf(s.loadUser(mux))), s.serverError)))
 	if d.Users == nil { // no database: no API, as no pages work without one
 		return pages
 	}
 	// The mobile API skips the page middleware: Bearer tokens only, no cookies, so no CSRF.
 	root := http.NewServeMux()
-	root.Handle("/api/", withZone(applog.Requests(api.New(api.Deps{Cfg: d.Cfg, Verifier: d.Verifier, Apple: d.Apple, Users: d.Users, Tracks: d.Tracks,
+	root.Handle("/api/", analytics.Visitors(withZone(applog.Requests(api.New(api.Deps{Cfg: d.Cfg, Verifier: d.Verifier, Apple: d.Apple, Users: d.Users, Tracks: d.Tracks,
 		Posts: d.Posts, Media: d.Media, Follows: d.Follows, Feed: d.Feed, Reactions: d.Reactions, Saves: d.Saves,
-		Discover: d.Discover, Notifications: d.Notifications}), api.Panic)))
+		Discover: d.Discover, Notifications: d.Notifications}), api.Panic))))
 	root.Handle("/", pages)
 	return root
 }
