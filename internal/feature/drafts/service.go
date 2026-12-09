@@ -99,12 +99,12 @@ func summary(c posts.Content) (title string, chunks int) {
 
 // View is one draft as the editor opens it.
 type View struct {
-	ID        string
-	TrackID   *string
-	Content   posts.Content
-	Revision  int
-	Status    string // editing or posted
-	PostID    *string
+	ID       string
+	TrackID  *string
+	Content  posts.Content
+	Revision int
+	Status   string // editing or posted
+	PostID   *string
 }
 
 // Get opens a draft. Anyone but its author, and drafts in the trash or discarded, get not found.
@@ -279,7 +279,8 @@ func (s *Service) Post(ctx context.Context, actor *auth.Actor, id string, revisi
 	if actor == nil {
 		return "", apperr.ErrForbidden
 	}
-	var postID string
+	var post posts.Post
+	var content posts.Content
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := s.posts.Reserve(ctx, tx, actor); err != nil {
 			return err
@@ -297,14 +298,17 @@ func (s *Service) Post(ctx context.Context, actor *auth.Actor, id string, revisi
 		if d.TrackID == nil {
 			return apperr.Invalid("track", "Pick a track for this kuki")
 		}
-		p, err := s.posts.Publish(ctx, tx, actor.UserID, *d.TrackID, posts.ParseContent(d.Content))
-		if err != nil {
+		content = posts.ParseContent(d.Content)
+		if post, err = s.posts.Publish(ctx, tx, actor.UserID, *d.TrackID, content); err != nil {
 			return err
 		}
-		postID = p.ID
-		return q.MarkPosted(ctx, MarkPostedParams{ID: id, PostID: &p.ID})
+		return q.MarkPosted(ctx, MarkPostedParams{ID: id, PostID: &post.ID})
 	})
-	return postID, err
+	if err != nil {
+		return "", err
+	}
+	s.posts.Posted(ctx, post, content)
+	return post.ID, nil
 }
 
 // Cleanup is the scheduled sweep of old trash, discarded and posted rows, and empty drafts.

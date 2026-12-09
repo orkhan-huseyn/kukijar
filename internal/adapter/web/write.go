@@ -16,6 +16,7 @@ import (
 	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/analytics"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/apperr"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
 )
@@ -56,6 +57,7 @@ func (s *Server) writeForm(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	wp.Saved = q.Get("saved") == "1"
+	analytics.Capture(userFrom(r.Context()).ID, "composer_opened", analytics.Props{"draft": wp.DraftID != ""})
 	if q.Get("kept") == "1" {
 		wp.Error = "This draft was also changed somewhere else. We kept both."
 	}
