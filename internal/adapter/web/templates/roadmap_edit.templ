@@ -1,0 +1,264 @@
+package templates
+
+import (
+	"fmt"
+	"strconv"
+
+	"github.com/orkhan-huseyn/kukijar/internal/feature/roadmaps"
+)
+
+// RoadmapForm is the roadmap editor. Steps are the rows as typed; Errors are keyed like the service's
+// "steps[3].title", by row index.
+type RoadmapForm struct {
+	TrackID, TrackTitle, TrackURL string
+	Version                       int // 0: a new roadmap
+	Steps                         []roadmaps.StepInput
+	Open                          int // the row shown open, or -1; rows with errors open too
+	Errors                        map[string]string
+	Error                         string // above the form, like a conflict
+	SavedSteps, Kukis             int    // for the delete text
+}
+
+func (f RoadmapForm) isNew() bool { return f.Version == 0 }
+
+func (f RoadmapForm) err(i int, field string) string {
+	return f.Errors[fmt.Sprintf("steps[%d].%s", i, field)]
+}
+
+func (f RoadmapForm) open(i int) bool {
+	return i == f.Open || f.err(i, "title") != "" || f.err(i, "body") != ""
+}
+
+func (f RoadmapForm) deleteText() string {
+	steps := fmt.Sprintf("The %d steps and their checks are removed from %s.", f.SavedSteps, f.TrackTitle)
+	if f.SavedSteps == 1 {
+		steps = "The step and its check are removed from " + f.TrackTitle + "."
+	}
+	switch f.Kukis {
+	case 0:
+		return steps + " Your kukis stay in the track."
+	case 1:
+		return steps + " Your kuki stays in the track and keeps its reactions and saves."
+	}
+	return steps + fmt.Sprintf(" Your %d %s stay in the track and keep their reactions and saves.", f.Kukis, plural(f.Kukis, "kuki", "kukis"))
+}
+
+func stepName(st roadmaps.StepInput) string {
+	if st.Title == "" {
+		return "Untitled step"
+	}
+	return st.Title
+}
+
+templ RoadmapEdit(p Page, f RoadmapForm) {
+	@Layout(p) {
+		<div class="nt-page rme-page">
+			<div class="nt-head">
+				<a class="back nt-back" href={ templ.SafeURL(f.TrackURL + "/roadmap") } aria-label="Back to the roadmap">
+					<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"></path></svg>
+					<span class="d-only">{ f.TrackTitle }</span>
+				</a>
+				<div class="rme-title-row">
+					<h1>
+						if f.isNew() {
+							Create roadmap
+						} else {
+							Edit roadmap
+						}
+					</h1>
+					if !f.isNew() {
+						<a class="rme-icon" href={ templ.SafeURL("/tracks/" + f.TrackID + "/roadmap/delete") } aria-haspopup="dialog" aria-label="Delete roadmap" title="Delete roadmap" data-delete-roadmap>
+							@trashIcon()
+						</a>
+					}
+					<button class="btn btn-primary m-only nt-create" type="submit" form="rme-form" name="action" value="save">
+						if f.isNew() {
+							Create
+						} else {
+							Save
+						}
+					</button>
+				</div>
+			</div>
+			<p class="nt-sub">Steps in order. Open a step to paste what to learn and read.</p>
+			<div class="nt-grid">
+				<form id="rme-form" class="card rme" method="post" action={ templ.SafeURL("/tracks/" + f.TrackID + "/roadmap/edit") } novalidate>
+					<input type="hidden" name="csrf" value={ p.CSRF }/>
+					<input type="hidden" name="version" value={ strconv.Itoa(f.Version) }/>
+					// Enter in a field presses the form's first submit button: make that Save, not a row's "up".
+					<button class="rme-default" type="submit" name="action" value="save" tabindex="-1" aria-hidden="true">Save</button>
+					if f.Error != "" {
+						<p class="rme-alert form-error" role="alert">
+							@alertIcon()
+							{ f.Error }
+						</p>
+					}
+					if msg := f.Errors["steps"]; msg != "" {
+						<p class="rme-alert form-error" role="alert">
+							@alertIcon()
+							{ msg }
+						</p>
+					}
+					<ol class="rme-rows" data-rows>
+						for i, st := range f.Steps {
+							@roadmapRow(f, i, st)
+						}
+					</ol>
+					<template id="rme-row-tpl">
+						@roadmapRow(RoadmapForm{Open: 0}, 0, roadmaps.StepInput{})
+					</template>
+					<div class="rme-add">
+						if len(f.Steps) < roadmaps.MaxSteps {
+							<button class="btn btn-quiet rme-add-btn" type="submit" name="action" value="add" data-add>
+								<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+								Add step
+							</button>
+						}
+						<span class="rme-count-line" data-count-line>{ fmt.Sprintf("%d of %d steps", len(f.Steps), roadmaps.MaxSteps) }</span>
+					</div>
+					<div class="nt-foot rme-foot">
+						<span class="rme-status" role="status" data-status>
+							if len(f.Errors) > 0 {
+								<span class="form-error">Fix the highlighted steps to save.</span>
+							} else if f.isNew() {
+								Give the first step a title. The rest is optional.
+							}
+						</span>
+						<div class="nt-actions">
+							<a class="btn btn-ghost" href={ templ.SafeURL(f.TrackURL + "/roadmap") }>Cancel</a>
+							<button class="btn btn-primary" type="submit" name="action" value="save">
+								if f.isNew() {
+									Create roadmap
+								} else {
+									Save
+								}
+							</button>
+						</div>
+					</div>
+					<p class="sr-only" aria-live="polite" data-live></p>
+				</form>
+				<aside class="nt-aside">
+					<div class="card nt-tips">
+						<h2>How roadmaps work</h2>
+						<ul>
+							<li>Made a plan with AI or in a doc? Paste each part into its step, as it is.</li>
+							<li>Check a step on the Roadmap tab when it’s done.</li>
+							<li>Pick a step when you post a kuki. It shows under that step.</li>
+							<li>A step checked without a kuki shows faint. Show the real work.</li>
+							<li>Drag a step by its handle to reorder. With a keyboard, focus the handle and use the arrow keys.</li>
+							<li>Deleting a step never deletes its kukis.</li>
+						</ul>
+					</div>
+				</aside>
+			</div>
+		</div>
+		<dialog class="cmp-dialog rme-dialog" id="rme-step-dlg" aria-labelledby="rme-step-h" aria-describedby="rme-step-d">
+			<h2 id="rme-step-h">Delete this step?</h2>
+			<p id="rme-step-d"><span data-step-name></span> and its text are removed. Its kukis stay in the track.</p>
+			<button class="cmp-dlg-btn danger" type="button" data-confirm>Delete step</button>
+			<button class="cmp-dlg-btn" type="button" data-cancel>Cancel</button>
+		</dialog>
+		if !f.isNew() {
+			<dialog class="cmp-dialog rme-dialog" id="rme-delete-dlg" aria-labelledby="rme-del-h" aria-describedby="rme-del-d">
+				@deleteRoadmapBox(p, f)
+			</dialog>
+		}
+		<script src={ asset("/static/js/roadmap-edit.js") } defer></script>
+	}
+}
+
+templ roadmapRow(f RoadmapForm, i int, st roadmaps.StepInput) {
+	{{ n := strconv.Itoa(i + 1) }}
+	{{ titleErr, bodyErr := f.err(i, "title"), f.err(i, "body") }}
+	<li class="rme-row" data-open?={ f.open(i) }>
+		<input type="hidden" name="id" value={ st.ID }/>
+		<div class="rme-head">
+			<button class="rme-handle" type="button" hidden data-handle aria-label={ "Reorder step " + n + ", " + stepName(st) + ". Drag, or use the arrow keys" } title="Drag to reorder">
+				<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"></circle><circle cx="15" cy="6" r="1.6"></circle><circle cx="9" cy="12" r="1.6"></circle><circle cx="15" cy="12" r="1.6"></circle><circle cx="9" cy="18" r="1.6"></circle><circle cx="15" cy="18" r="1.6"></circle></svg>
+			</button>
+			<span class="rme-n" aria-hidden="true" data-n>{ n }</span>
+			<label class="sr-only" for={ "rme-t-" + n } data-title-label>{ "Step " + n + " title" }</label>
+			<input
+				class="rme-title"
+				id={ "rme-t-" + n }
+				name="title"
+				maxlength="80"
+				value={ st.Title }
+				placeholder="Step title, like “Prefill, decode and the KV cache”"
+				autocomplete="off"
+				if titleErr != "" {
+					aria-invalid="true"
+					aria-describedby={ "rme-te-" + n }
+				}
+			/>
+			<span class="rme-sum" data-sum></span>
+			<button class="rme-icon" type="button" hidden data-toggle aria-expanded="false" aria-controls={ "rme-b-" + n } aria-label={ "Open step " + n + ": what to learn and what to read" }>
+				<svg class="rme-chev" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
+			</button>
+			<span class="rme-nojs">
+				<button class="rme-icon" type="submit" name="action" value={ "up:" + strconv.Itoa(i) } aria-label={ "Move step " + n + " up" } disabled?={ i == 0 }>↑</button>
+				<button class="rme-icon" type="submit" name="action" value={ "down:" + strconv.Itoa(i) } aria-label={ "Move step " + n + " down" } disabled?={ i == len(f.Steps)-1 }>↓</button>
+			</span>
+			<button class="rme-icon" type="submit" name="action" value={ "del:" + strconv.Itoa(i) } aria-haspopup="dialog" aria-label={ "Delete step " + n + ", " + stepName(st) } title="Delete step" data-del>
+				@trashIcon()
+			</button>
+		</div>
+		if titleErr != "" {
+			<p class="form-error rme-err" id={ "rme-te-" + n }>{ titleErr }</p>
+		}
+		<div class="rme-body" id={ "rme-b-" + n }>
+			<div class={ "rme-box", templ.KV("is-invalid", bodyErr != "") }>
+				<div class="rme-tools" role="toolbar" hidden aria-label={ "Formatting for step " + n }>
+					<button type="button" data-md="bold" aria-label="Bold" title="Bold (Ctrl+B)"><b>B</b></button>
+					<button type="button" data-md="italic" aria-label="Italic" title="Italic (Ctrl+I)"><i>I</i></button>
+					<button type="button" data-md="link" aria-label="Link" title="Link">
+						<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"></path><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"></path></svg>
+					</button>
+					<button type="button" data-md="list" aria-label="List" title="List">
+						<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"></path><circle cx="4.5" cy="6" r="1"></circle><circle cx="4.5" cy="12" r="1"></circle><circle cx="4.5" cy="18" r="1"></circle></svg>
+					</button>
+				</div>
+				<label class="sr-only" for={ "rme-x-" + n } data-body-label>{ "Step " + n + ": what to learn and read" }</label>
+				<textarea
+					class="rme-text"
+					id={ "rme-x-" + n }
+					name="body"
+					rows="5"
+					placeholder="Paste what to learn, read or build, from an AI chat or a doc. Lists and links are kept."
+					aria-describedby={ "rme-c-" + n }
+					if bodyErr != "" {
+						aria-invalid="true"
+					}
+				>{ st.BodyMD }</textarea>
+			</div>
+			<p class={ "rme-hint", templ.KV("form-error", bodyErr != "") } id={ "rme-c-" + n } data-count>
+				if bodyErr != "" {
+					{ bodyErr }
+				} else {
+					Bold, italic, links and lists. Up to 2,000 characters; link addresses don’t count.
+				}
+			</p>
+		</div>
+	</li>
+}
+
+templ deleteRoadmapBox(p Page, f RoadmapForm) {
+	<h2 id="rme-del-h">Delete this roadmap?</h2>
+	<p id="rme-del-d">{ f.deleteText() }</p>
+	<form method="post" action={ templ.SafeURL("/tracks/" + f.TrackID + "/roadmap/delete") }>
+		<input type="hidden" name="csrf" value={ p.CSRF }/>
+		<button class="cmp-dlg-btn danger" type="submit">Delete roadmap</button>
+	</form>
+	<a class="cmp-dlg-btn" href={ templ.SafeURL("/tracks/" + f.TrackID + "/roadmap/edit") } data-cancel>Cancel</a>
+}
+
+// RoadmapDelete asks before deleting, without JavaScript.
+templ RoadmapDelete(p Page, f RoadmapForm) {
+	@Layout(p) {
+		<div class="rme-confirm">
+			<div class="cmp-dialog" role="alertdialog" aria-labelledby="rme-del-h" aria-describedby="rme-del-d">
+				@deleteRoadmapBox(p, f)
+			</div>
+		</div>
+	}
+}
