@@ -1,6 +1,6 @@
 # RFC 0001: Roadmaps on tracks
 
-- Status: Draft
+- Status: Implemented
 - Date: 2026-12-09
 - Design: "Kukijar — app design" canvas (https://claude.ai/artifact/V1GvCuPLpXZ8NqWhcZ48Ff). Artboards: Roadmap, Roadmap-Reader, Roadmap-Empty, RoadmapEdit-New, RoadmapEdit, RoadmapEdit-Delete, M-RoadmapEdit-Step, Post-Step, Compose-Step. Each has mobile and dark versions.
 
@@ -184,7 +184,7 @@ ALTER TABLE roadmap_steps ENABLE ROW LEVEL SECURITY;
 - Drafts keep `step_id` in their JSON content.
 - Go code checks that the step and the kuki are in the same track.
 - The current step is calculated. It is not stored.
-- Kuki soft delete is not in the schema yet. The second of the two features to merge adds the deleted-kuki filter to the step queries.
+- Kuki soft delete is not in the schema yet. When it lands, its PR adds the deleted-kuki filter to the step queries: the kuki counts in `Get` and the kukis listed under each step.
 
 ### 4.2 Go packages
 - New package `internal/feature/roadmaps`. It uses the same layout as `tracks`.
@@ -203,7 +203,9 @@ ALTER TABLE roadmap_steps ENABLE ROW LEVEL SECURITY;
 | `POST /tracks/{id}/roadmap/steps/{step}/check` | Check or uncheck a step |
 | `GET /tracks/{id}/roadmap/edit` | Editor |
 | `POST /tracks/{id}/roadmap/edit` | Save |
+| `GET /tracks/{id}/roadmap/delete` | Delete page, used without JS |
 | `POST /tracks/{id}/roadmap/delete` | Delete the roadmap |
+| `GET /write/steps?track={id}` | Step picker for another track, for htmx |
 | `GET /write?track={id}&step={step}` | Composer with a step selected |
 
 - templ components: `RoadmapTab`, `RoadmapSteps`, `RoadmapEmpty`, `RoadmapForm`, `StepPicker`, `StepLine`.
@@ -266,4 +268,4 @@ Make one PR for each phase. Use rebase merge.
 3. **Editor.** Add the form without JS first. Then add `roadmap-edit.js` and the delete dialogs.
 4. **Checks.** Add the htmx check request.
 5. **Kukis on steps.** Add `posts.step_id`, the pickers, the draft step and the kuki page line.
-6. **Docs and tests.** Update `prd.md` and `build-plan.md`. Do an accessibility test. Test in the browser on desktop and mobile, light and dark.
+6. **Docs and tests.** Set this RFC to Implemented; it is the feature's doc. Do an accessibility test. Test in the browser on desktop and mobile, light and dark.
