@@ -44,7 +44,7 @@ func (q *Queries) CountPostsSince(ctx context.Context, arg CountPostsSinceParams
 }
 
 const createPost = `-- name: CreatePost :one
-INSERT INTO posts (id, author_id, track_id, title, slug) VALUES ($1, $2, $3, $4, post_slug($1, $5::text)) RETURNING id, author_id, track_id, created_at, updated_at, folded, slug, title, step_id
+INSERT INTO posts (id, author_id, track_id, title, step_id, slug) VALUES ($1, $2, $3, $4, $5, post_slug($1, $6::text)) RETURNING id, author_id, track_id, created_at, updated_at, folded, slug, title, step_id
 `
 
 type CreatePostParams struct {
@@ -52,6 +52,7 @@ type CreatePostParams struct {
 	AuthorID string
 	TrackID  string
 	Title    string
+	StepID   *string
 	SlugFrom string
 }
 
@@ -62,6 +63,7 @@ func (q *Queries) CreatePost(ctx context.Context, arg CreatePostParams) (Post, e
 		arg.AuthorID,
 		arg.TrackID,
 		arg.Title,
+		arg.StepID,
 		arg.SlugFrom,
 	)
 	var i Post
@@ -102,6 +104,7 @@ SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.update
        (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id AND p2.created_at <= posts.created_at)::int AS number,
        (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id)::int AS total,
        coalesce(tp.slug, '')::text AS topic_slug, coalesce(tp.name, '')::text AS topic_name,
+       coalesce(rs.title, '')::text AS step_title, coalesce(rs.position, 0)::int AS step_position,
        -- other non-probation people with a track on the same topic, as Explore counts them
        (SELECT count(DISTINCT t2.owner_id) FROM track_topics tt JOIN tracks t2 ON t2.id = tt.track_id
         JOIN users u2 ON u2.id = t2.owner_id
@@ -109,20 +112,23 @@ SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.update
 FROM posts
 JOIN users ON users.id = posts.author_id
 JOIN tracks ON tracks.id = posts.track_id
+LEFT JOIN roadmap_steps rs ON rs.id = posts.step_id
 LEFT JOIN LATERAL (SELECT tp.id, tp.slug, tp.name FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
                    WHERE tt.track_id = tracks.id ORDER BY tp.name LIMIT 1) tp ON true
 WHERE posts.id = $1 OR posts.slug = $1
 `
 
 type GetPostRow struct {
-	Post      Post
-	User      User
-	Track     Track
-	Number    int32
-	Total     int32
-	TopicSlug string
-	TopicName string
-	Others    int32
+	Post         Post
+	User         User
+	Track        Track
+	Number       int32
+	Total        int32
+	TopicSlug    string
+	TopicName    string
+	StepTitle    string
+	StepPosition int32
+	Others       int32
 }
 
 func (q *Queries) GetPost(ctx context.Context, id string) (GetPostRow, error) {
@@ -169,20 +175,27 @@ func (q *Queries) GetPost(ctx context.Context, id string) (GetPostRow, error) {
 		&i.Total,
 		&i.TopicSlug,
 		&i.TopicName,
+		&i.StepTitle,
+		&i.StepPosition,
 		&i.Others,
 	)
 	return i, err
 }
 
 const getPostAuthor = `-- name: GetPostAuthor :one
-SELECT author_id FROM posts WHERE id = $1
+SELECT author_id, track_id FROM posts WHERE id = $1
 `
 
-func (q *Queries) GetPostAuthor(ctx context.Context, id string) (string, error) {
+type GetPostAuthorRow struct {
+	AuthorID string
+	TrackID  string
+}
+
+func (q *Queries) GetPostAuthor(ctx context.Context, id string) (GetPostAuthorRow, error) {
 	row := q.db.QueryRow(ctx, getPostAuthor, id)
-	var author_id string
-	err := row.Scan(&author_id)
-	return author_id, err
+	var i GetPostAuthorRow
+	err := row.Scan(&i.AuthorID, &i.TrackID)
+	return i, err
 }
 
 const getTrackOwner = `-- name: GetTrackOwner :one
@@ -584,6 +597,20 @@ func (q *Queries) Reopen(ctx context.Context, id string) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const setStep = `-- name: SetStep :exec
+UPDATE posts SET step_id = $2 WHERE id = $1
+`
+
+type SetStepParams struct {
+	ID     string
+	StepID *string
+}
+
+func (q *Queries) SetStep(ctx context.Context, arg SetStepParams) error {
+	_, err := q.db.Exec(ctx, setStep, arg.ID, arg.StepID)
+	return err
+}
+
 const setTitle = `-- name: SetTitle :exec
 UPDATE posts SET title = $1,
     slug = CASE WHEN title = $1 THEN slug ELSE post_slug(id, $2::text) END
@@ -600,6 +627,17 @@ type SetTitleParams struct {
 func (q *Queries) SetTitle(ctx context.Context, arg SetTitleParams) error {
 	_, err := q.db.Exec(ctx, setTitle, arg.Title, arg.SlugFrom, arg.ID)
 	return err
+}
+
+const stepTrack = `-- name: StepTrack :one
+SELECT track_id FROM roadmap_steps WHERE id = $1
+`
+
+func (q *Queries) StepTrack(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, stepTrack, id)
+	var track_id string
+	err := row.Scan(&track_id)
+	return track_id, err
 }
 
 const touchPost = `-- name: TouchPost :exec

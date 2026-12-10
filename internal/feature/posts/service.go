@@ -175,12 +175,16 @@ func (s *Service) Publish(ctx context.Context, tx pgx.Tx, authorID, trackID stri
 	if err := s.checkTrack(ctx, q, authorID, trackID); err != nil {
 		return Post{}, err
 	}
+	step, err := checkStep(ctx, q, trackID, c.StepID)
+	if err != nil {
+		return Post{}, err
+	}
 	chunks, images, err := s.prepare(ctx, q, authorID, &c)
 	if err != nil {
 		return Post{}, err
 	}
 	id := ulid.Make().String()
-	p, err := q.CreatePost(ctx, CreatePostParams{ID: id, AuthorID: authorID, TrackID: trackID, Title: c.Title, SlugFrom: slugFrom(c.Title, chunks)})
+	p, err := q.CreatePost(ctx, CreatePostParams{ID: id, AuthorID: authorID, TrackID: trackID, Title: c.Title, StepID: step, SlugFrom: slugFrom(c.Title, chunks)})
 	if err != nil {
 		return Post{}, err
 	}
@@ -197,6 +201,18 @@ func (s *Service) checkTrack(ctx context.Context, q *Queries, authorID, trackID 
 		return apperr.Invalid("track", "Pick one of your tracks")
 	}
 	return err
+}
+
+// checkStep is nil for no step, or the step when it is on the kuki's track.
+func checkStep(ctx context.Context, q *Queries, trackID, stepID string) (*string, error) {
+	if stepID == "" {
+		return nil, nil
+	}
+	t, err := q.StepTrack(ctx, stepID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && t != trackID) {
+		return nil, apperr.Invalid("step", "Pick a step from this track")
+	}
+	return &stepID, err
 }
 
 // slugFrom is what a kuki's slug is made from: its title, or its first chunk when it has none.
@@ -296,14 +312,22 @@ func (s *Service) Update(ctx context.Context, actor *auth.Actor, id string, c Co
 	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		author, err := q.GetPostAuthor(ctx, id)
+		post, err := q.GetPostAuthor(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return apperr.ErrNotFound
 		} else if err != nil {
 			return err
 		}
+		author := post.AuthorID
 		if author != actor.UserID {
 			return apperr.ErrForbidden
+		}
+		step, err := checkStep(ctx, q, post.TrackID, c.StepID)
+		if err != nil {
+			return err
+		}
+		if err := q.SetStep(ctx, SetStepParams{ID: id, StepID: step}); err != nil {
+			return err
 		}
 		chunks, images, err := s.prepare(ctx, q, author, &c)
 		if err != nil {

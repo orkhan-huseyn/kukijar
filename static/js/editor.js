@@ -636,7 +636,8 @@
 
   // ---------- Content, lengths, Post button ----------
   function content() {
-    return { v: 1, title: titleBox ? titleBox.value.trim() : "", chunks: chunks().map((sec) => ({ id: sec.dataset.id, blocks: blocksOf(textOf(sec)) })) };
+    const step = $("#cmp-step-sel")?.value;
+    return { v: 1, title: titleBox ? titleBox.value.trim() : "", ...(step ? { step_id: step } : {}), chunks: chunks().map((sec) => ({ id: sec.dataset.id, blocks: blocksOf(textOf(sec)) })) };
   }
   // blocksOf reads the text box top to bottom: the text between boxes, and each box.
   function blocksOf(t) {
@@ -791,6 +792,8 @@
     }
     changed();
   });
+  // The track change swaps in that track's step picker (htmx); save again with its step.
+  document.addEventListener("htmx:afterSettle", (e) => { if (e.detail.pathInfo?.requestPath?.startsWith("/write/steps")) changed(); });
 
   async function save(keepalive = false) {
     clearTimeout(saveTimer);
@@ -1027,6 +1030,8 @@
   if (titleBox && local) titleBox.value = local.content.title || "";
   fitTitle();
   if (local && trackSel && local.track_id && [...trackSel.options].some((o) => o.value === local.track_id)) trackSel.value = local.track_id;
+  const stepSel = $("#cmp-step-sel");
+  if (local && stepSel && [...stepSel.options].some((o) => o.value === (local.content.step_id || ""))) stepSel.value = local.content.step_id || "";
   setActive(chunks()[0]);
   lastSaved = local ? "" : snapshot();
   if (local) { revision = local.revision || revision; changed(); save(); }

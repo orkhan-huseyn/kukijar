@@ -21,7 +21,8 @@ import (
 // Content is a kuki as the editor writes it: what drafts store and what each chunk keeps in chunks.content.
 type Content struct {
 	V      int            `json:"v"`
-	Title  string         `json:"title,omitempty"` // optional, one line, up to MaxTitle characters
+	Title  string         `json:"title,omitempty"`   // optional, one line, up to MaxTitle characters
+	StepID string         `json:"step_id,omitempty"` // a roadmap step on the kuki's track, or "" for none
 	Chunks []ChunkContent `json:"chunks"`
 }
 
