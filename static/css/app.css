@@ -1873,6 +1873,7 @@ fieldset.cmp-att .cmp-icon { align-self: flex-end; }
 .rme.js .rme-n { display: none; }
 .rme.js .rme-err, .rme.js .rme-body { margin-left: 28px; }
 dialog.rme-dialog { border: 0; color: var(--text); }
+dialog.rme-dialog:not([open]) { display: none; } /* .cmp-dialog's display: flex would show it closed */
 dialog.rme-dialog::backdrop { background: var(--bg-overlay); }
 dialog.rme-dialog form { display: contents; }
 dialog.rme-dialog .cmp-dlg-btn, .rme-confirm .cmp-dlg-btn { width: 100%; }
@@ -1882,7 +1883,9 @@ dialog.rme-dialog .cmp-dlg-btn, .rme-confirm .cmp-dlg-btn { width: 100%; }
 
 @media (max-width: 760px) {
   .rme-title-row { flex: 1; min-width: 0; }
-  .rme-title-row h1 { font-size: 17px; }
+  .rme-title-row h1 { font-size: 16px; min-width: 0; display: flex; flex-direction: column; }
+  .rme-track { font-size: 12px; font-weight: 400; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rme-page .nt-sub { font-size: 13px; }
   .rme-rows { padding: 4px 6px 0; }
   .rme-head { gap: 2px; }
   .rme-title { height: 44px; font-size: 16px; }
