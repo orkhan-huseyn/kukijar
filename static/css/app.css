@@ -15,7 +15,7 @@
   --warning-text: #7a5300; --warning-bg: #fff1cc; --highlight: #f6e3b4;
   --tint-violet: #efecfb; --tint-teal: #e2f4f1; --tint-orange: #fcebe1; --tint-blue: #e6eefb;
   --rx-insight: #fff3d6; --rx-insight-ring: #e8b93a; --rx-dope: #fde6dc; --rx-dope-ring: #e88a5c;
-  --rx-sweet: #f7ecdf; --rx-sweet-ring: #c9965f; --rx-curious: #efecfb; --rx-curious-ring: #9d8fe6;
+  --rx-sweet: #f7ecdf; --rx-sweet-ring: #c9965f; --rx-sweet-text: #7a4a1c; --rx-curious: #efecfb; --rx-curious-ring: #9d8fe6;
   --rx-learned: #e6eefb; --rx-learned-ring: #7fa2e0;
   --google-bg: #ffffff; --google-border: #747775; --google-text: #1f1f1f;
   /* shadows: rgb(var(--shade) / calc(a * var(--shade-k))) doubles alpha in dark */
@@ -39,7 +39,7 @@
   --warning-text: #f0c86a; --warning-bg: #352b12; --highlight: #4a3b12;
   --tint-violet: #24203a; --tint-teal: #14302c; --tint-orange: #3a2418; --tint-blue: #1a2538;
   --rx-insight: #352b12; --rx-insight-ring: #8a6a1e; --rx-dope: #3a2418; --rx-dope-ring: #8f4f2e;
-  --rx-sweet: #33261a; --rx-sweet-ring: #8a5f33; --rx-curious: #24203a; --rx-curious-ring: #5e50a8;
+  --rx-sweet: #33261a; --rx-sweet-ring: #8a5f33; --rx-sweet-text: #e3b27f; --rx-curious: #24203a; --rx-curious-ring: #5e50a8;
   --rx-learned: #1a2538; --rx-learned-ring: #3f5f96;
   --google-bg: #1c1c20; --google-border: #8e918f; --google-text: #e3e3e3;
   --shade: 0 0 0; --shade-k: 2;
@@ -1793,6 +1793,9 @@ fieldset.cmp-att .cmp-icon { align-self: flex-end; }
 .rm-title { font-size: 15px; line-height: 1.35; font-weight: 600; color: var(--text); }
 .rm-step.is-faint .rm-title { color: var(--text-secondary); }
 .rm-meta { font-size: 13px; color: var(--text-muted); }
+.rm-pill { flex: none; height: 28px; padding: 0 11px 0 9px; border-radius: 999px; background: var(--rx-sweet); border: 1px solid var(--rx-sweet-ring);
+  color: var(--rx-sweet-text); font-size: 13px; font-weight: 600; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.rm-pill > span { font-size: 14px; line-height: 1; }
 .rm-chev { flex: none; color: var(--text-muted); transition: transform 150ms; }
 .rm-body[open] .rm-chev { transform: rotate(90deg); }
 .rm-open { margin: 4px 8px 16px 0; display: flex; flex-direction: column; gap: 16px; }
@@ -1831,6 +1834,8 @@ fieldset.cmp-att .cmp-icon { align-self: flex-end; }
   .rm-box { left: 13px; top: 17px; width: 22px; height: 22px; }
   .rm-sum { min-height: 56px; padding: 8px 4px 8px 0; }
   .rm-meta { font-size: 12px; }
+  .rm-pill { height: 26px; padding: 0 9px 0 8px; font-size: 12px; gap: 5px; }
+  .rm-pill > span { font-size: 13px; }
   .rm-kukis > a { padding: 4px 0; line-height: 1.5; }
   .rm-kukis > .rm-post { min-height: 44px; }
   .rm-empty { padding: 28px 20px; gap: 10px; }
