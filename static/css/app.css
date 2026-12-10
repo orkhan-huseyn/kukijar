@@ -1814,3 +1814,82 @@ fieldset.cmp-att .cmp-icon { align-self: flex-end; }
   .rm-empty { padding: 28px 20px; gap: 10px; }
   .rm-empty .btn { align-self: stretch; justify-content: center; height: 44px; font-size: 14px; }
 }
+
+/* Roadmap editor. Rows work as a plain form; roadmap-edit.js adds .js, the handle, toggles and toolbar. */
+.rme-title-row { align-self: stretch; display: flex; align-items: center; gap: 8px; }
+.rme-title-row h1 { flex: 1; }
+.rme { padding: 0; display: flex; flex-direction: column; position: relative; }
+.rme-default { position: absolute; left: -9999px; width: 1px; height: 1px; }
+.rme-alert { margin: 16px 16px 0; display: flex; align-items: flex-start; gap: 6px; font-size: 14px; font-weight: 400; }
+.rme-rows { margin: 0; padding: 8px 12px 0; list-style: none; display: flex; flex-direction: column; }
+.rme-row { border-bottom: 1px solid var(--border-soft); padding: 4px 0; }
+.rme-row.is-dragging { opacity: .45; }
+.rme-head { display: flex; align-items: center; gap: 4px; min-height: 46px; padding: 0 2px; border-radius: 8px; }
+.rme-n { flex: none; width: 22px; text-align: right; font-size: 13px; font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.rme-title { flex: 1; min-width: 0; height: 38px; box-sizing: border-box; border: 1px solid transparent; border-radius: 7px; padding: 0 8px;
+  background: transparent; font: 600 15px var(--sans); color: var(--text); }
+.rme-title:hover { border-color: var(--border); }
+.rme-title:focus { outline: none; border-color: var(--ink); background: var(--bg-card); }
+.rme-title[aria-invalid="true"] { border-color: var(--danger); }
+.rme-sum { flex: none; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.rme-icon { flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-secondary);
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font: 600 15px var(--sans); text-decoration: none; }
+.rme-icon:hover { background: var(--bg-soft); color: var(--text); }
+.rme-icon:disabled { opacity: .35; cursor: default; background: transparent; }
+.rme-title-row .rme-icon { width: 36px; height: 36px; border-radius: 9px; }
+.rme-nojs { display: inline-flex; }
+.rme-handle { flex: none; width: 24px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted);
+  cursor: grab; touch-action: none; display: flex; align-items: center; justify-content: center; }
+.rme-handle:hover { background: var(--bg-soft); }
+.rme-row.is-dragging .rme-handle { cursor: grabbing; }
+.rme-chev { transition: transform .15s; }
+.rme-row.is-open .rme-chev { transform: rotate(90deg); }
+.rme-err { margin: 0 0 6px 32px; }
+.rme-body { margin: 2px 0 12px 32px; display: flex; flex-direction: column; gap: 6px; }
+.rme-box { border: 1px solid var(--border); border-radius: 10px; background: var(--bg-card); display: flex; flex-direction: column; }
+.rme-box:focus-within { border-color: var(--ink); }
+.rme-box.is-invalid { border-color: var(--danger); }
+.rme-tools { padding: 4px 6px; border-bottom: 1px solid var(--border-soft); display: flex; gap: 2px; }
+.rme-tools[hidden] { display: none; }
+.rme-tools button { width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--text-body); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; font: 14px var(--sans); }
+.rme-tools button:hover { background: var(--bg-soft); }
+.rme-tools i { font-family: Georgia, serif; }
+.rme-text { min-height: 110px; max-height: 60vh; field-sizing: content; padding: 10px 12px; border: 0; border-radius: 10px; resize: vertical; background: transparent;
+  font: 15px/1.55 var(--sans); color: var(--text); }
+.rme-text:focus { outline: none; }
+.rme-hint { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
+.rme-hint.is-low { color: var(--text-secondary); font-weight: 600; }
+.rme-hint.form-error { font-weight: 500; }
+.rme-add { padding: 8px 12px 10px; display: flex; align-items: center; gap: 12px; }
+.rme-add-btn { height: 36px; padding: 0 10px; font-size: 14px; font-weight: 600; color: var(--text); }
+.rme-add-btn:hover { background: var(--bg-soft); }
+.rme-count-line { margin-left: auto; font-size: 12px; color: var(--text-muted); }
+.rme-foot { background: var(--bg-subtle); border-radius: 0 0 var(--r-card) var(--r-card); }
+.rme-status { flex: 1; font-size: 13px; color: var(--text-secondary); }
+/* With JavaScript: the handle and toggle replace up/down, and closed rows show their title only. */
+.rme.js .rme-nojs { display: none; }
+.rme.js .rme-row:not(.is-open) .rme-body { display: none; }
+.rme.js .rme-n { display: none; }
+.rme.js .rme-err, .rme.js .rme-body { margin-left: 28px; }
+dialog.rme-dialog { border: 0; color: var(--text); }
+dialog.rme-dialog::backdrop { background: var(--bg-overlay); }
+dialog.rme-dialog form { display: contents; }
+dialog.rme-dialog .cmp-dlg-btn, .rme-confirm .cmp-dlg-btn { width: 100%; }
+.rme-confirm { padding: 48px 16px; display: flex; justify-content: center; }
+.rme-confirm .cmp-dialog { border: 1px solid var(--border); }
+.rme-confirm form { display: contents; }
+
+@media (max-width: 760px) {
+  .rme-title-row { flex: 1; min-width: 0; }
+  .rme-title-row h1 { font-size: 17px; }
+  .rme-rows { padding: 4px 6px 0; }
+  .rme-head { gap: 2px; }
+  .rme-title { height: 44px; font-size: 16px; }
+  .rme-icon, .rme-handle { width: 40px; height: 44px; }
+  .rme-body, .rme.js .rme-body, .rme-err, .rme.js .rme-err { margin-left: 4px; margin-right: 4px; }
+  .rme-text { font-size: 16px; }
+  .rme-foot { padding: 12px 16px; background: none; }
+  .rme-foot .nt-actions { display: none; }
+  dialog.rme-dialog { margin: auto 0 0; width: 100%; max-width: none; border-radius: 22px 22px 0 0; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+}
