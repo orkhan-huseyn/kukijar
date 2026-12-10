@@ -1761,6 +1761,11 @@ fieldset.cmp-att .cmp-icon { align-self: flex-end; }
 .rm-box { position: absolute; left: 12px; top: 16px; width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid var(--border-strong);
   background: var(--bg-card); box-shadow: 0 0 0 4px var(--bg-card); color: transparent; display: flex; align-items: center; justify-content: center; }
 .rm-owner .rm-box { border-color: var(--text-faint); }
+/* the owner's box is a real checkbox, invisible on top of the drawn one */
+.rm-check .rm-box { cursor: pointer; }
+.rm-cb { position: absolute; inset: -12px; width: auto; height: auto; margin: 0; opacity: 0; cursor: pointer; }
+.rm-box:has(.rm-cb:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+.rm-save { position: absolute; left: 0; top: 44px; padding: 2px 4px; font-size: 11px; }
 .rm-step.is-done .rm-box { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
 .rm-step.is-faint .rm-box { background: var(--bg-card); border: 1.5px dashed var(--text-faint); color: var(--text-secondary); }
 .rm-body { flex: 1; min-width: 0; }

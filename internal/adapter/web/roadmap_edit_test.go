@@ -168,6 +168,58 @@ func TestRoadmapEditor(t *testing.T) {
 		t.Errorf("a row button saved: version %d", v.Version)
 	}
 
+	// Checks: only the owner, only steps of this track.
+	check := func(as *auth.Actor, step, on string, htmx bool) (*httptest.ResponseRecorder, string) {
+		req := httptest.NewRequest("POST", "/tracks/t1/roadmap/steps/"+step+"/check", strings.NewReader(url.Values{"on": {on}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("X-CSRF-Token", token)
+		req.AddCookie(&http.Cookie{Name: cookieCSRF, Value: csrfCookie})
+		req.AddCookie(&http.Cookie{Name: cookieAccess, Value: verifier.Issue(*as)})
+		if htmx {
+			req.Header.Set("HX-Request", "true")
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec, rec.Body.String()
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO tracks (id, owner_id, slug, title) VALUES ('t2', $1, 'other', 'Other')`, owner.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rm.Save(ctx, owner, "t2", 0, []roadmaps.StepInput{{Title: "Elsewhere"}}); err != nil {
+		t.Fatal(err)
+	}
+	r2, _ := rm.Get(ctx, "t2")
+	if rec, _ := check(other, r.Steps[0].ID, "1", true); rec.Code != 404 {
+		t.Errorf("non-owner check: %d", rec.Code)
+	}
+	if rec, _ := check(owner, r2.Steps[0].ID, "1", true); rec.Code != 404 {
+		t.Errorf("step of another track: %d", rec.Code)
+	}
+
+	// Out of order: step 2 first. htmx gets the list back, the current step still step 1.
+	rec, body = check(owner, r.Steps[1].ID, "1", true)
+	if rec.Code != 200 || !strings.Contains(body, `id="roadmap"`) || !strings.Contains(body, "1 of 2 steps done") ||
+		!strings.Contains(body, `id="step-1" open`) || strings.Contains(body, "<html") {
+		t.Errorf("check step 2: %d %s", rec.Code, body)
+	}
+	// Without JS: back to the step. Then step 2 unchecked: the current step moves to it.
+	rec, _ = check(owner, r.Steps[0].ID, "1", false)
+	if rec.Code != 303 || rec.Header().Get("Location") != "/@owner/planned/roadmap#step-1" {
+		t.Errorf("no-JS check: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	rec, body = check(owner, r.Steps[1].ID, "", true)
+	if rec.Code != 200 || !strings.Contains(body, "1 of 2 steps done") || !strings.Contains(body, `id="step-2" open`) {
+		t.Errorf("uncheck step 2: %d", rec.Code)
+	}
+	var status string
+	var notes, items int
+	pool.QueryRow(ctx, `SELECT status FROM tracks WHERE id = 't1'`).Scan(&status)
+	pool.QueryRow(ctx, `SELECT count(*) FROM notifications`).Scan(&notes)
+	pool.QueryRow(ctx, `SELECT count(*) FROM posts`).Scan(&items)
+	if status != "active" || notes != 0 || items != 0 {
+		t.Errorf("checks touched more: status %s, %d notifications, %d posts", status, notes, items)
+	}
+
 	// Delete: the confirm page, then the roadmap goes and its kukis stay.
 	if _, err := pool.Exec(ctx, `INSERT INTO posts (id, author_id, track_id, slug, step_id) VALUES ('k1', $1, 't1', 'k1', $2)`, owner.UserID, r.Steps[0].ID); err != nil {
 		t.Fatal(err)

@@ -73,6 +73,10 @@ func (v stepView) meta() string {
 	return ""
 }
 
+func (v stepView) checkURL(tp TrackPage) string {
+	return "/tracks/" + tp.Track.ID + "/roadmap/steps/" + v.ID + "/check"
+}
+
 func (v stepView) checkLabel() string {
 	if v.Done {
 		return "Done: " + v.Title
@@ -92,7 +96,7 @@ func stepKukiLabel(c Card) string {
 }
 
 // RoadmapSteps is the Roadmap tab's list; it renders alone too, so a check can swap it in place.
-templ RoadmapSteps(tp TrackPage) {
+templ RoadmapSteps(p Page, tp TrackPage) {
 	<section id="roadmap" class={ "card", "rm", templ.KV("rm-owner", tp.IsOwner) } aria-labelledby="rm-h">
 		<div class="rm-head">
 			<h2 id="rm-h">Roadmap</h2>
@@ -111,9 +115,28 @@ templ RoadmapSteps(tp TrackPage) {
 					<div class="rm-rail">
 						<span class={ "rm-line", "rm-top", "is-" + s.Top } aria-hidden="true"></span>
 						<span class={ "rm-line", "rm-bottom", "is-" + s.Bottom } aria-hidden="true"></span>
-						<span class="rm-box" role="img" aria-label={ s.checkLabel() }>
-							<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"></path></svg>
-						</span>
+						if tp.IsOwner {
+							<form
+								class="rm-check"
+								method="post"
+								action={ templ.SafeURL(s.checkURL(tp)) }
+								hx-post={ s.checkURL(tp) }
+								hx-trigger="change"
+								hx-target="#roadmap"
+								hx-swap="outerHTML"
+							>
+								<input type="hidden" name="csrf" value={ p.CSRF }/>
+								<label class="rm-box">
+									<input id={ "check-" + s.ID } class="rm-cb" type="checkbox" name="on" value="1" checked?={ s.Done } aria-label={ "Step " + strconv.Itoa(s.N) + ": " + s.Title }/>
+									@checkMark()
+								</label>
+								<noscript><button class="rm-save" type="submit">Save</button></noscript>
+							</form>
+						} else {
+							<span class="rm-box" role="img" aria-label={ s.checkLabel() }>
+								@checkMark()
+							</span>
+						}
 					</div>
 					<details class="rm-body" id={ "step-" + strconv.Itoa(s.N) } open?={ s.Current }>
 						<summary class="rm-sum">
@@ -171,4 +194,8 @@ templ roadmapEmpty(tp TrackPage) {
 		</a>
 		<span class="rm-empty-note">Optional. A track works fine without one.</span>
 	</section>
+}
+
+templ checkMark() {
+	<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"></path></svg>
 }
