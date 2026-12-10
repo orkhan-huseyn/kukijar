@@ -8,7 +8,8 @@
 <h1 align="center">kukijar</h1>
 
 Follow what people learn, not everything they post. People keep learning tracks and post short
-"kukis" to them; readers follow a person's tracks, react and save. A Go + templ + htmx app on
+"kukis" to them; readers follow a person's tracks, react and save. A track can carry a roadmap: a
+checklist of steps the owner works through, with kukis posted to each step. A Go + templ + htmx app on
 Postgres, with images in an S3-compatible bucket, all on Railway.
 
 ## Run it locally
