@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"errors"
 	"net/http"
 	"slices"
@@ -18,6 +19,7 @@ func (s *Server) roadmapRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /tracks/{id}/roadmap/edit", s.roadmapEditSubmit)
 	mux.HandleFunc("GET /tracks/{id}/roadmap/delete", s.roadmapDeleteForm)
 	mux.HandleFunc("POST /tracks/{id}/roadmap/delete", s.roadmapDelete)
+	mux.HandleFunc("POST /tracks/{id}/roadmap/steps/{step}/check", s.roadmapCheck)
 }
 
 // roadmapBase loads the owner's track for the editor; anyone else gets a 404.
@@ -175,4 +177,38 @@ func (s *Server) roadmapDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, f.TrackURL+"/roadmap", http.StatusSeeOther)
+}
+
+// roadmapCheck checks or unchecks one step. htmx gets the steps list back to swap in; a plain form
+// post goes back to the step.
+func (s *Server) roadmapCheck(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	ctx, actor, me := r.Context(), auth.ActorFrom(r.Context()), userFrom(r.Context())
+	if err := s.roadmaps.SetChecked(ctx, actor, r.PathValue("id"), r.PathValue("step"), r.PostFormValue("on") == "1"); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	t, err := s.tracks.Owned(ctx, actor, r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	bt, err := s.tracks.BySlug(ctx, me.Handle, t.Slug)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	tp := templates.TrackPage{Track: *bt, OwnerHandle: me.Handle, IsOwner: true, RoadmapTab: true}
+	if err := s.loadRoadmap(r, &tp); err != nil || tp.Roadmap == nil {
+		s.fail(w, r, cmp.Or(err, apperr.ErrNotFound))
+		return
+	}
+	if !isHTMX(r) {
+		i := slices.IndexFunc(tp.Roadmap.Steps, func(st roadmaps.Step) bool { return st.ID == r.PathValue("step") })
+		http.Redirect(w, r, tp.TrackURL()+"/roadmap#step-"+strconv.Itoa(i+1), http.StatusSeeOther)
+		return
+	}
+	s.render(w, r, http.StatusOK, templates.RoadmapSteps(s.page(r, "", ""), tp))
 }

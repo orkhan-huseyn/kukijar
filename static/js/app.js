@@ -447,3 +447,17 @@ document.querySelectorAll("details.reactors").forEach((d) => {
   open();
   addEventListener("hashchange", open);
 })();
+
+// Roadmap checks swap the whole steps list: keep the same steps open and focus on the same checkbox.
+let roadmapState = null;
+document.addEventListener("htmx:beforeSwap", (e) => {
+  if (e.detail.target.id !== "roadmap") return;
+  roadmapState = { open: [...e.detail.target.querySelectorAll("details[open]")].map((d) => d.id), focus: document.activeElement?.id };
+});
+document.addEventListener("htmx:afterSettle", () => {
+  const list = document.getElementById("roadmap");
+  if (!roadmapState || !list) return;
+  list.querySelectorAll("details").forEach((d) => (d.open = roadmapState.open.includes(d.id)));
+  if (roadmapState.focus) document.getElementById(roadmapState.focus)?.focus();
+  roadmapState = null;
+});

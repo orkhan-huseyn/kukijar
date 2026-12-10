@@ -125,7 +125,7 @@ templ Track(p Page, tp TrackPage) {
 				if tp.Roadmap == nil {
 					@roadmapEmpty(tp)
 				} else {
-					@RoadmapSteps(tp)
+					@RoadmapSteps(p, tp)
 				}
 			} else {
 				@trackKukis(p, tp)
