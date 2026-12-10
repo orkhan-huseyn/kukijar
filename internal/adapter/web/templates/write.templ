@@ -107,14 +107,17 @@ templ Write(p Page, w WritePage) {
 					</header>
 					<div class="cmp-top">
 						if w.PostID != "" {
-							<span class="muted">Track</span>
-							<strong class="cmp-track-name">{ w.TrackTitle }</strong>
+							<span class="cmp-pick">
+								@trackIcon()
+								<strong class="cmp-track-name">{ w.TrackTitle }</strong>
+							</span>
 							<input type="hidden" name="track_title" value={ w.TrackTitle }/>
 							<input type="hidden" name="track" value={ w.TrackID }/>
 							@StepPicker(w.Steps, w.Content.StepID, false)
 						} else {
-							<label class="muted d-only" for="cmp-track">Track</label>
-							<select id="cmp-track" name="track" disabled?={ w.Status == "posted" } hx-get="/write/steps" hx-trigger="change" hx-target="#cmp-step" hx-swap="outerHTML">
+							<span class="cmp-pick">
+							@trackIcon()
+							<select id="cmp-track" name="track" aria-label="Track" disabled?={ w.Status == "posted" } hx-get="/write/steps" hx-trigger="change" hx-target="#cmp-step" hx-swap="outerHTML">
 								if w.TrackID == "" {
 									<option value="" selected>Choose a track</option>
 								}
@@ -123,6 +126,7 @@ templ Write(p Page, w WritePage) {
 								}
 								<option value="new">+ Start a new track</option>
 							</select>
+							</span>
 							@StepPicker(w.Steps, w.Content.StepID, w.Status == "posted")
 							<span class="cmp-status d-only" data-status>
 								if w.Saved {
@@ -450,6 +454,7 @@ templ NoInvite(p Page, ni NoInvitePage) {
 templ StepPicker(steps []roadmaps.Step, selected string, disabled bool) {
 	<span id="cmp-step" class="cmp-step">
 		if len(steps) > 0 {
+			<svg class="cmp-pick-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"></circle><circle cx="18" cy="5" r="2.5"></circle><path d="M8.5 19H17a3.5 3.5 0 0 0 0-7H7a3.5 3.5 0 0 1 0-7h8.5"></path></svg>
 			<select id="cmp-step-sel" name="step" aria-label="Roadmap step (optional)" disabled?={ disabled }>
 				<option value="" selected?={ selected == "" }>No step</option>
 				for _, s := range steps {
@@ -458,6 +463,11 @@ templ StepPicker(steps []roadmaps.Step, selected string, disabled bool) {
 			</select>
 		}
 	</span>
+}
+
+// trackIcon is the layers mark the design puts on the track picker.
+templ trackIcon() {
+	<svg class="cmp-pick-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5z"></path><path d="m3 13 9 5 9-5"></path></svg>
 }
 
 func stepOption(s roadmaps.Step) string {
