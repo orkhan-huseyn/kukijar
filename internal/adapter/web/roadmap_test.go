@@ -86,7 +86,7 @@ func TestRoadmapTab(t *testing.T) {
 		t.Fatalf("reader roadmap: %d", code)
 	}
 	has("reader", body, "0 of 2 steps done", "Read the paper", `<strong>Read</strong>`, `href="https://example.com"`,
-		"My first kuki", `href="/p/first-k1"`, `id="step-1" open`, `href="/@owner/planned/roadmap" aria-current="page"`)
+		"My first kuki", `href="/p/first-k1"`, `🍪</span>1 kuki</span>`, `id="step-1" open`, `href="/@owner/planned/roadmap" aria-current="page"`)
 	hasNot("reader", body, "Edit roadmap", "Post a kuki to this step")
 	_, body = get("/@owner/planned", nil)
 	has("reader kukis tab", body, `href="/@owner/planned/roadmap"`)

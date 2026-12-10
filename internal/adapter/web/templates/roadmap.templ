@@ -63,14 +63,9 @@ func (tp TrackPage) progress() string {
 	return fmt.Sprintf("%d of %d steps done", tp.done(), len(tp.Roadmap.Steps))
 }
 
-func (v stepView) meta() string {
-	switch n := len(v.Cards); {
-	case v.Faint:
-		return "Checked, no kuki yet"
-	case n > 0:
-		return strconv.Itoa(n) + " " + plural(n, "kuki", "kukis")
-	}
-	return ""
+func (v stepView) kukiCount() string {
+	n := len(v.Cards)
+	return strconv.Itoa(n) + " " + plural(n, "kuki", "kukis")
 }
 
 func (v stepView) checkURL(tp TrackPage) string {
@@ -142,10 +137,13 @@ templ RoadmapSteps(p Page, tp TrackPage) {
 						<summary class="rm-sum">
 							<span class="rm-sum-text">
 								<span class="rm-title">{ s.Title }</span>
-								if m := s.meta(); m != "" {
-									<span class="rm-meta">{ m }</span>
+								if s.Faint {
+									<span class="rm-meta">Checked, no kuki yet</span>
 								}
 							</span>
+							if len(s.Cards) > 0 {
+								<span class="rm-pill"><span aria-hidden="true">🍪</span>{ s.kukiCount() }</span>
+							}
 							<svg class="rm-chev" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
 						</summary>
 						<div class="rm-open">
