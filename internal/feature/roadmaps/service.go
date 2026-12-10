@@ -75,6 +75,18 @@ func Current(steps []Step) *Step {
 	return nil
 }
 
+// DefaultStep is the step a kuki starts on: want when it is one of steps, otherwise the current step.
+// A nil want asks for the current step; an empty one means no step.
+func DefaultStep(steps []Step, want *string) string {
+	if want != nil && (*want == "" || slices.ContainsFunc(steps, func(s Step) bool { return s.ID == *want })) {
+		return *want
+	}
+	if cur := Current(steps); cur != nil {
+		return cur.ID
+	}
+	return ""
+}
+
 // Faint says a step is checked but has no kuki, so it shows dim.
 func Faint(s Step) bool { return s.CheckedAt != nil && s.Kukis == 0 }
 

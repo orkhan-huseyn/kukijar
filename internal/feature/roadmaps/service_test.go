@@ -180,3 +180,29 @@ func TestCurrentAndFaint(t *testing.T) {
 		t.Fatal("all checked has no current step")
 	}
 }
+
+func TestDefaultStep(t *testing.T) {
+	now := time.Now()
+	steps := []Step{{ID: "a", CheckedAt: &now}, {ID: "b"}, {ID: "c"}}
+	done := []Step{{ID: "a", CheckedAt: &now}}
+	str := func(s string) *string { return &s }
+	cases := []struct {
+		name  string
+		steps []Step
+		want  *string
+		got   string
+	}{
+		{"new kuki: the current step", steps, nil, "b"},
+		{"from the step link", steps, str("c"), "c"},
+		{"a checked step can be picked", steps, str("a"), "a"},
+		{"draft with no step keeps none", steps, str(""), ""},
+		{"draft step deleted: the current step", steps, str("gone"), "b"},
+		{"all checked: no step", done, nil, ""},
+		{"no roadmap", nil, nil, ""},
+	}
+	for _, c := range cases {
+		if got := DefaultStep(c.steps, c.want); got != c.got {
+			t.Errorf("%s: %q, want %q", c.name, got, c.got)
+		}
+	}
+}

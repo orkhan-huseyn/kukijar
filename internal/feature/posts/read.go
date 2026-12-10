@@ -24,6 +24,10 @@ type Thread struct {
 	Total  int // posts in the track
 	Topic  struct{ Slug, Name string }
 	Others int // other people learning Topic
+	Step   struct {
+		Title    string
+		Position int // 0 when the kuki has no step
+	}
 	Chunks []Chunk
 	Prev   *Link
 	Next   *Link
@@ -53,6 +57,7 @@ func (s *Service) Get(ctx context.Context, idOrSlug string) (*Thread, error) {
 	}
 	t := &Thread{Post: row.Post, Author: row.User, Track: row.Track, Number: int(row.Number), Total: int(row.Total), Others: int(row.Others)}
 	t.Topic.Slug, t.Topic.Name = row.TopicSlug, row.TopicName
+	t.Step.Title, t.Step.Position = row.StepTitle, int(row.StepPosition)
 	if t.Chunks, err = s.q.ListChunks(ctx, row.Post.ID); err != nil {
 		return nil, err
 	}

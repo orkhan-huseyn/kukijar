@@ -268,3 +268,59 @@ func TestTitleSlugs(t *testing.T) {
 		t.Fatalf("untitled slug %q → %q", u.Slug, th.Post.Slug)
 	}
 }
+
+func TestPostSteps(t *testing.T) {
+	pool := dbtest.Pool(t)
+	ctx := context.Background()
+	us := users.NewService(pool)
+	s := NewService(pool, us, markdown.New(""))
+	a := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
+	if _, err := us.Onboard(ctx, a, users.OnboardInput{Handle: "aaa", DisplayName: "A"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{
+		`UPDATE users SET can_post = true, probation = false`,
+		`INSERT INTO tracks (id, owner_id, slug, title) VALUES ('t1', $1, 'one', 'One'), ('t2', $1, 'two', 'Two')`,
+		`INSERT INTO roadmaps (track_id) VALUES ('t1'), ('t2')`,
+		`INSERT INTO roadmap_steps (id, track_id, position, title) VALUES ('s1', 't1', 1, 'First'), ('s2', 't1', 2, 'Second'), ('x1', 't2', 1, 'Elsewhere')`,
+	} {
+		if _, err := pool.Exec(ctx, strings.ReplaceAll(sql, "$1", "'"+a.UserID+"'")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	with := func(step string, text string) Content { c := md(text); c.StepID = step; return c }
+
+	var ve *apperr.ValidationError
+	for _, step := range []string{"x1", "nope"} {
+		if _, err := s.Create(ctx, a, CreateInput{TrackID: "t1", Content: with(step, "wrong step")}); !errors.As(err, &ve) || ve.Field != "step" {
+			t.Errorf("step %s on t1: %v", step, err)
+		}
+	}
+	p, err := s.Create(ctx, a, CreateInput{TrackID: "t1", Content: with("s2", "on a step")})
+	if err != nil || p.StepID == nil || *p.StepID != "s2" {
+		t.Fatalf("create on a step: %v %v", err, p.StepID)
+	}
+	if th, _ := s.Get(ctx, p.ID); th.Step.Title != "Second" || th.Step.Position != 2 {
+		t.Errorf("thread step: %+v", th.Step)
+	}
+	plain, _ := s.Create(ctx, a, CreateInput{TrackID: "t1", Content: md("no step")})
+	if th, _ := s.Get(ctx, plain.ID); th.Step.Position != 0 || plain.StepID != nil {
+		t.Errorf("no step: %+v", th.Step)
+	}
+
+	// Edit moves the kuki to another step, or off its step; never to another track's step.
+	step := func() *string {
+		var id *string
+		pool.QueryRow(ctx, `SELECT step_id FROM posts WHERE id = $1`, p.ID).Scan(&id)
+		return id
+	}
+	if _, err := s.Update(ctx, a, p.ID, with("s1", "moved")); err != nil || step() == nil || *step() != "s1" {
+		t.Errorf("move step: %v %v", err, step())
+	}
+	if _, err := s.Update(ctx, a, p.ID, with("x1", "moved")); !errors.As(err, &ve) || *step() != "s1" {
+		t.Errorf("another track's step: %v", err)
+	}
+	if _, err := s.Update(ctx, a, p.ID, md("no step")); err != nil || step() != nil {
+		t.Errorf("clear step: %v %v", err, step())
+	}
+}

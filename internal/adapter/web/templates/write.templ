@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/roadmaps"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/tracks"
 )
 
@@ -14,6 +15,8 @@ type WritePage struct {
 	TrackTitle string // shown instead of the picker when editing
 	Tracks     []tracks.ListTracksByOwnerRow
 	TrackID    string
+	Steps      []roadmaps.Step // the track's roadmap; the picker shows only when there is one
+	PickStep   bool            // a new kuki: start on the current step
 	DraftID    string
 	Revision   int
 	Status     string // the draft's: editing or posted
@@ -107,9 +110,11 @@ templ Write(p Page, w WritePage) {
 							<span class="muted">Track</span>
 							<strong class="cmp-track-name">{ w.TrackTitle }</strong>
 							<input type="hidden" name="track_title" value={ w.TrackTitle }/>
+							<input type="hidden" name="track" value={ w.TrackID }/>
+							@StepPicker(w.Steps, w.Content.StepID, false)
 						} else {
 							<label class="muted d-only" for="cmp-track">Track</label>
-							<select id="cmp-track" name="track" disabled?={ w.Status == "posted" }>
+							<select id="cmp-track" name="track" disabled?={ w.Status == "posted" } hx-get="/write/steps" hx-trigger="change" hx-target="#cmp-step" hx-swap="outerHTML">
 								if w.TrackID == "" {
 									<option value="" selected>Choose a track</option>
 								}
@@ -118,6 +123,7 @@ templ Write(p Page, w WritePage) {
 								}
 								<option value="new">+ Start a new track</option>
 							</select>
+							@StepPicker(w.Steps, w.Content.StepID, w.Status == "posted")
 							<span class="cmp-status d-only" data-status>
 								if w.Saved {
 									Draft saved
@@ -437,4 +443,26 @@ templ NoInvite(p Page, ni NoInvitePage) {
 			</section>
 		</div>
 	}
+}
+
+// StepPicker is the roadmap step next to the track. It renders an empty box when the track has no
+// roadmap, so changing the track can swap a picker in.
+templ StepPicker(steps []roadmaps.Step, selected string, disabled bool) {
+	<span id="cmp-step" class="cmp-step">
+		if len(steps) > 0 {
+			<select id="cmp-step-sel" name="step" aria-label="Roadmap step (optional)" disabled?={ disabled }>
+				<option value="" selected?={ selected == "" }>No step</option>
+				for _, s := range steps {
+					<option value={ s.ID } selected?={ s.ID == selected }>{ stepOption(s) }</option>
+				}
+			</select>
+		}
+	</span>
+}
+
+func stepOption(s roadmaps.Step) string {
+	if s.CheckedAt != nil {
+		return "✓ " + s.Title
+	}
+	return s.Title
 }

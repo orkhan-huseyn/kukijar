@@ -14,6 +14,7 @@ import (
 	"github.com/orkhan-huseyn/kukijar/internal/adapter/web/templates"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/drafts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/roadmaps"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/analytics"
@@ -24,6 +25,7 @@ import (
 func (s *Server) writeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /write", s.writeForm)
 	mux.HandleFunc("POST /write", s.writeSubmit)
+	mux.HandleFunc("GET /write/steps", s.writeSteps)
 	mux.HandleFunc("POST /write/invite", s.writeInvite)
 	mux.HandleFunc("GET /p/{id}/edit", s.editForm)
 	mux.HandleFunc("POST /p/{id}/edit", s.editSubmit)
@@ -55,6 +57,9 @@ func (s *Server) writeForm(w http.ResponseWriter, r *http.Request) {
 		if d.PostID != nil {
 			wp.PostURL = "/p/" + *d.PostID
 		}
+	}
+	if wp.DraftID == "" { // ?step= comes from "Post a kuki to this step"
+		wp.Content.StepID, wp.PickStep = q.Get("step"), !q.Has("step")
 	}
 	wp.Saved = q.Get("saved") == "1"
 	analytics.Capture(userFrom(r.Context()).ID, "composer_opened", analytics.Props{"draft": wp.DraftID != ""})
@@ -174,6 +179,7 @@ func composerForm(r *http.Request) templates.WritePage {
 		wp.Content = posts.ParseContent(nil)
 	}
 	wp.Content.Title = f.Get("title")
+	wp.Content.StepID = f.Get("step")
 	return wp
 }
 
@@ -282,6 +288,17 @@ func (s *Server) renderWrite(w http.ResponseWriter, r *http.Request, status int,
 			wp.LimitMsg = limitMessage(wp.Limit)
 		}
 	}
+	if wp.TrackID != "" {
+		if wp.Steps, err = s.roadmaps.Steps(ctx, wp.TrackID); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	want := &wp.Content.StepID
+	if wp.PickStep {
+		want = nil
+	}
+	wp.Content.StepID = roadmaps.DefaultStep(wp.Steps, want)
 	p := s.page(r, title, "")
 	p.Content = true
 	w.Header().Set("Cache-Control", "no-store")
@@ -360,7 +377,10 @@ func (s *Server) editForm(w http.ResponseWriter, r *http.Request) {
 	}
 	c := posts.ContentOf(t.Chunks)
 	c.Title = t.Post.Title
-	s.renderWrite(w, r, http.StatusOK, templates.WritePage{PostID: t.Post.ID, TrackTitle: t.Track.Title, Content: c})
+	if t.Post.StepID != nil {
+		c.StepID = *t.Post.StepID
+	}
+	s.renderWrite(w, r, http.StatusOK, templates.WritePage{PostID: t.Post.ID, TrackTitle: t.Track.Title, TrackID: t.Post.TrackID, Content: c})
 }
 
 // editSubmit saves a posted kuki: JSON {content} from editor.js, or the plain form.
@@ -405,4 +425,21 @@ func postURL(id string, reopened bool) string {
 		return "/p/" + id + "?reopened=1"
 	}
 	return "/p/" + id
+}
+
+// writeSteps is the step picker for one of the viewer's tracks, swapped in when the track changes.
+func (s *Server) writeSteps(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	var steps []roadmaps.Step
+	t, err := s.tracks.Owned(r.Context(), auth.ActorFrom(r.Context()), r.URL.Query().Get("track"))
+	if err == nil {
+		steps, err = s.roadmaps.Steps(r.Context(), t.ID)
+	}
+	if err != nil && !errors.Is(err, apperr.ErrNotFound) {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, templates.StepPicker(steps, roadmaps.DefaultStep(steps, nil), false))
 }

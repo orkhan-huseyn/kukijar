@@ -32,7 +32,12 @@ templ Post(p Page, t *posts.Thread, following bool, social Social, fold PostFold
 				<article class="thread">
 					<header class="thread-head">
 						<div class="thread-track">
-							<a href={ templ.SafeURL(trackURL(t)) }>{ t.Track.Title }</a>
+							<div class="thread-where">
+								<a href={ templ.SafeURL(trackURL(t)) }>{ t.Track.Title }</a>
+								if t.Step.Position > 0 {
+									@stepLine(t)
+								}
+							</div>
 							<span class="muted small">
 								{ fmt.Sprintf("kuki %d on this track", t.Number) }
 								if isAuthor(p, t) {
@@ -187,4 +192,12 @@ func readTime(t *posts.Thread) string {
 		words += len(strings.Fields(c.BodyMd))
 	}
 	return fmt.Sprintf("%d min read", max(1, (words+199)/200))
+}
+
+// stepLine is "Roadmap › step" under the track name, for a kuki on a roadmap step.
+templ stepLine(t *posts.Thread) {
+	<a class="step-line" href={ templ.SafeURL(fmt.Sprintf("%s/roadmap#step-%d", trackURL(t), t.Step.Position)) } aria-label={ "Roadmap step: " + t.Step.Title + ". Open the roadmap" }>
+		<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2"></circle><circle cx="18" cy="5" r="2"></circle><path d="M8 19h7.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16"></path></svg>
+		<span>Roadmap</span><span class="step-sep" aria-hidden="true">›</span><span class="step-name">{ t.Step.Title }</span>
+	</a>
 }
