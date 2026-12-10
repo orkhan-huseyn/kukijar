@@ -65,6 +65,7 @@ templ RoadmapEdit(p Page, f RoadmapForm) {
 						} else {
 							Edit roadmap
 						}
+						<span class="rme-track m-only">{ f.TrackTitle }</span>
 					</h1>
 					if !f.isNew() {
 						<a class="rme-icon" href={ templ.SafeURL("/tracks/" + f.TrackID + "/roadmap/delete") } aria-haspopup="dialog" aria-label="Delete roadmap" title="Delete roadmap" data-delete-roadmap>
@@ -80,7 +81,10 @@ templ RoadmapEdit(p Page, f RoadmapForm) {
 					</button>
 				</div>
 			</div>
-			<p class="nt-sub">Steps in order. Open a step to paste what to learn and read.</p>
+			<p class="nt-sub">
+				<span class="d-only">Steps in order. Open a step to paste what to learn and read.</span>
+				<span class="m-only">Drag the handle to reorder. Open a step to paste what to learn and read. Lists and links are kept.</span>
+			</p>
 			<div class="nt-grid">
 				<form id="rme-form" class="card rme" method="post" action={ templ.SafeURL("/tracks/" + f.TrackID + "/roadmap/edit") } novalidate>
 					<input type="hidden" name="csrf" value={ p.CSRF }/>
@@ -137,7 +141,7 @@ templ RoadmapEdit(p Page, f RoadmapForm) {
 					</div>
 					<p class="sr-only" aria-live="polite" data-live></p>
 				</form>
-				<aside class="nt-aside">
+				<aside class="nt-aside d-only">
 					<div class="card nt-tips">
 						<h2>How roadmaps work</h2>
 						<ul>
