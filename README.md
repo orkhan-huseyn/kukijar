@@ -9,7 +9,8 @@
 
 Follow what people learn, not everything they post. People keep learning tracks and post short
 "kukis" to them; readers follow a person's tracks, react and save. A track can carry a roadmap: a
-checklist of steps the owner works through, with kukis posted to each step. A Go + templ + htmx app on
+checklist of steps the owner works through, with kukis posted to each step. Each reaction counts by
+the reactor's trust, which rises with steady posting and falls when their kukis fold. A Go + templ + htmx app on
 Postgres, with images in an S3-compatible bucket, all on Railway.
 
 ## Run it locally

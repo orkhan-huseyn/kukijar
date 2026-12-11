@@ -1,6 +1,6 @@
 # RFC 0002: Trust that moves
 
-- Status: Draft
+- Status: Implemented
 - Date: 2026-12-11
 
 ## 1. Project overview
