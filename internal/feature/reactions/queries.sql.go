@@ -287,7 +287,7 @@ func (q *Queries) Upsert(ctx context.Context, arg UpsertParams) error {
 }
 
 const weights = `-- name: Weights :many
-SELECT post_id, kind, sum(weight)::real AS weight
+SELECT post_id, kind, sum(weight)::real AS weight, count(*)::int AS people
 FROM reactions WHERE post_id = ANY($1::text[])
 GROUP BY post_id, kind
 `
@@ -296,6 +296,7 @@ type WeightsRow struct {
 	PostID string
 	Kind   string
 	Weight float32
+	People int32
 }
 
 // Summed weight per kind for each post; never leaves the service as a number.
@@ -308,7 +309,12 @@ func (q *Queries) Weights(ctx context.Context, postIds []string) ([]WeightsRow, 
 	var items []WeightsRow
 	for rows.Next() {
 		var i WeightsRow
-		if err := rows.Scan(&i.PostID, &i.Kind, &i.Weight); err != nil {
+		if err := rows.Scan(
+			&i.PostID,
+			&i.Kind,
+			&i.Weight,
+			&i.People,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

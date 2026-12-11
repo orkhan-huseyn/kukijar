@@ -42,10 +42,11 @@ func KindByID(id string) (Kind, bool) {
 	return Kinds[i], true
 }
 
-// Folding: weighted Slop above half the total, once the total weight is at least 3.
+// Folding: weighted Slop above half the total, once the total weight is at least 3, from at least 2 people.
 const (
-	foldShare     = 0.5
-	foldMinWeight = 3
+	foldShare         = 0.5
+	foldMinWeight     = 3
+	foldMinSlopPeople = 2
 )
 
 type Service struct {
@@ -157,13 +158,14 @@ func refold(ctx context.Context, tx pgx.Tx, q *Queries, postID, author string) e
 		return err
 	}
 	var total, slop float32
+	var slopPeople int32
 	for _, r := range rows {
 		total += r.Weight
 		if r.Kind == "slop" {
-			slop = r.Weight
+			slop, slopPeople = r.Weight, r.People
 		}
 	}
-	folded := total >= foldMinWeight && slop > foldShare*total
+	folded := total >= foldMinWeight && slop > foldShare*total && slopPeople >= foldMinSlopPeople
 	n, err := q.SetFolded(ctx, SetFoldedParams{ID: postID, Folded: folded})
 	if err != nil || n == 0 || !folded {
 		return err
