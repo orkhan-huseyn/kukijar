@@ -115,6 +115,50 @@ func TestReactAndFold(t *testing.T) {
 	}
 }
 
+// One reader can never fold a kuki alone, whatever their trust (RFC 0002, 2.7).
+func TestFoldNeedsTwoSlopPeople(t *testing.T) {
+	pool := dbtest.Pool(t)
+	ctx := context.Background()
+	s := NewService(pool, users.NewService(pool))
+	author := "00000000-0000-0000-0000-000000000000"
+	pool.Exec(ctx, `INSERT INTO users (id, handle, display_name, color, can_post) VALUES ($1, 'author', 'A', 'blue', true)`, author)
+	pool.Exec(ctx, `INSERT INTO tracks (id, owner_id, slug, title) VALUES ('t1', $1, 't', 'T')`, author)
+
+	type vote struct {
+		trust float32
+		kind  string
+	}
+	cases := []struct {
+		name  string
+		votes []vote
+		fold  bool
+	}{
+		{"one trusted slop", []vote{{2, "slop"}, {1, "sweet"}}, false},
+		{"two trusted slops", []vote{{2, "slop"}, {2, "slop"}}, true},
+		{"slop not over half", []vote{{2, "slop"}, {1, "slop"}, {1, "sweet"}, {1, "sweet"}, {1, "sweet"}, {1, "sweet"}}, false},
+		{"equal weights", []vote{{1, "slop"}, {1, "slop"}, {1, "sweet"}}, true},
+	}
+	reader := 0
+	for i, c := range cases {
+		post := fmt.Sprintf("p%d", i)
+		pool.Exec(ctx, `INSERT INTO posts (id, author_id, track_id) VALUES ($1, $2, 't1')`, post, author)
+		for _, v := range c.votes {
+			reader++
+			id := fmt.Sprintf("00000000-0000-0000-0000-%012d", reader)
+			pool.Exec(ctx, `INSERT INTO users (id, handle, display_name, color, can_post, trust) VALUES ($1, $2, 'R', 'blue', true, $3)`,
+				id, fmt.Sprintf("reader%d", reader), v.trust)
+			if err := s.React(ctx, &auth.Actor{UserID: id}, post, v.kind, "nothing new in this kuki"); err != nil {
+				t.Fatalf("%s: react: %v", c.name, err)
+			}
+		}
+		var folded bool
+		pool.QueryRow(ctx, `SELECT folded FROM posts WHERE id = $1`, post).Scan(&folded)
+		if folded != c.fold {
+			t.Errorf("%s: folded = %v, want %v", c.name, folded, c.fold)
+		}
+	}
+}
+
 // Reactions and saves end the author's probation in the same transaction, once every check passes.
 func TestReactEndsProbation(t *testing.T) {
 	pool := dbtest.Pool(t)

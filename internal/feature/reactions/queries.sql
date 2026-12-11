@@ -14,7 +14,7 @@ DELETE FROM reactions WHERE user_id = $1 AND post_id = $2;
 
 -- name: Weights :many
 -- Summed weight per kind for each post; never leaves the service as a number.
-SELECT post_id, kind, sum(weight)::real AS weight
+SELECT post_id, kind, sum(weight)::real AS weight, count(*)::int AS people
 FROM reactions WHERE post_id = ANY(sqlc.arg(post_ids)::text[])
 GROUP BY post_id, kind;
 
