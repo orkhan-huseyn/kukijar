@@ -33,7 +33,6 @@ func Register(mux *http.ServeMux, secret string, users Prober, notes Pruner, job
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
-		// Trust update and invite grants are added with their features.
 		if users != nil {
 			n, err := users.EndProbations(r.Context())
 			if err != nil {
@@ -53,13 +52,14 @@ func Register(mux *http.ServeMux, secret string, users Prober, notes Pruner, job
 			slog.Info("cron: notifications pruned", "deleted", n)
 		}
 		for _, j := range jobs {
+			start := time.Now()
 			n, err := j.Run(r.Context())
 			if err != nil {
 				slog.Error("cron: "+j.Name, "err", err, "done", n)
 				http.Error(w, j.Name+" failed", http.StatusInternalServerError)
 				return
 			}
-			slog.Info("cron: "+j.Name, "done", n)
+			slog.Info("cron: "+j.Name, "done", n, "took", time.Since(start))
 		}
 		slog.Info("cron ran")
 		w.WriteHeader(http.StatusNoContent)
