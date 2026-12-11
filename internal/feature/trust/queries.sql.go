@@ -232,7 +232,7 @@ const refund = `-- name: Refund :many
 UPDATE trust_events e SET refunded_at = $2::timestamptz
 WHERE e.user_id = $1 AND e.kind = 'fold' AND e.refunded_at IS NULL
   AND (e.ends_at <= $2::timestamptz OR EXISTS (SELECT 1 FROM posts p WHERE p.id = e.post_id AND NOT p.folded))
-RETURNING e.amount
+RETURNING e.amount, e.post_id, e.ends_at > $2::timestamptz AS unfolded
 `
 
 type RefundParams struct {
@@ -240,20 +240,26 @@ type RefundParams struct {
 	Now    time.Time
 }
 
+type RefundRow struct {
+	Amount   float32
+	PostID   *string
+	Unfolded bool
+}
+
 // Fold penalties that come back: the kuki is unfolded, or the penalty expired. A deleted kuki waits for expiry.
-func (q *Queries) Refund(ctx context.Context, arg RefundParams) ([]float32, error) {
+func (q *Queries) Refund(ctx context.Context, arg RefundParams) ([]RefundRow, error) {
 	rows, err := q.db.Query(ctx, refund, arg.UserID, arg.Now)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []float32
+	var items []RefundRow
 	for rows.Next() {
-		var amount float32
-		if err := rows.Scan(&amount); err != nil {
+		var i RefundRow
+		if err := rows.Scan(&i.Amount, &i.PostID, &i.Unfolded); err != nil {
 			return nil, err
 		}
-		items = append(items, amount)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

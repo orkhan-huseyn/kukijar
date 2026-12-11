@@ -31,6 +31,14 @@ const (
 	TrustLevel     = "trust_level"
 )
 
+// Why a trust level moved. Empty when steady gains raised it.
+const (
+	TrustFold    = "fold"    // a kuki folded; PostID and Until say which and when it comes back
+	TrustBreak   = "break"   // 60 days without a kuki
+	TrustUnfold  = "unfold"  // a folded kuki unfolded; PostID says which
+	TrustExpired = "expired" // a fold's 90 days passed
+)
+
 // Event is something that happened to Recipient. Actor is empty for system notices and always for Slop.
 type Event struct {
 	Kind      string
@@ -38,10 +46,12 @@ type Event struct {
 	Actor     string
 	PostID    string
 	TrackID   string
-	All       bool   // a follow of all the recipient's tracks
-	Reason    string // Slop only
-	Level     int    // TrustLevel only: the new level, 1 to 3
-	Up        bool   // TrustLevel only
+	All       bool      // a follow of all the recipient's tracks
+	Reason    string    // Slop only
+	Level     int       // TrustLevel only: the new level, 1 to 3
+	Up        bool      // TrustLevel only
+	Why       string    // TrustLevel only: TrustFold, ...
+	Until     time.Time // TrustFold only: when the fold's trust comes back at the latest
 }
 
 type Service struct {
@@ -118,7 +128,11 @@ func Notify(ctx context.Context, tx pgx.Tx, e Event) error {
 		in.Data, _ = json.Marshal(map[string]string{"slop_reason": e.Reason})
 	}
 	if e.Kind == TrustLevel {
-		in.Data, _ = json.Marshal(trustData{e.Level, e.Up})
+		d := trustData{Level: e.Level, Up: e.Up, Why: e.Why}
+		if !e.Until.IsZero() {
+			d.Until = &e.Until
+		}
+		in.Data, _ = json.Marshal(d)
 	}
 	return q.Insert(ctx, in)
 }
@@ -152,19 +166,23 @@ type Item struct {
 	PostSlug string
 	PostHTML string // first chunk, for the excerpt
 	Track    *Track
-	Reason   string // Slop
-	Prompt   string // new_track: "open", "added" or "dismissed"
-	Level    int    // trust_level: the new level, 1 to 3
-	Up       bool   // trust_level
-	New      bool   // since the last visit
+	Reason   string    // Slop
+	Prompt   string    // new_track: "open", "added" or "dismissed"
+	Level    int       // trust_level: the new level, 1 to 3
+	Up       bool      // trust_level
+	Why      string    // trust_level
+	Until    time.Time // trust_level, TrustFold
+	New      bool      // since the last visit
 	When     time.Time
 }
 
 type Track struct{ ID, Title, Slug, Handle string }
 
 type trustData struct {
-	Level int  `json:"level"`
-	Up    bool `json:"up"`
+	Level int        `json:"level"`
+	Up    bool       `json:"up"`
+	Why   string     `json:"why,omitempty"`
+	Until *time.Time `json:"until,omitempty"`
 }
 
 type Page struct {
@@ -247,7 +265,10 @@ func (s *Service) List(ctx context.Context, actor *auth.Actor, cursor string) (*
 		if r.Kind == TrustLevel {
 			var d trustData
 			json.Unmarshal(r.Data, &d)
-			it.Level, it.Up = d.Level, d.Up
+			it.Level, it.Up, it.Why = d.Level, d.Up, d.Why
+			if d.Until != nil {
+				it.Until = *d.Until
+			}
 		}
 		out.Items = append(out.Items, it)
 	}

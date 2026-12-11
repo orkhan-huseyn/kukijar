@@ -1051,6 +1051,11 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .note-sys { width: 40px; height: 40px; border-radius: 50%; background: var(--bg-soft); color: var(--text-body); display: flex; align-items: center; justify-content: center; font-size: 18px; }
 .note-slop { background: var(--bg-soft); }
 .note-ok { background: var(--success-bg); color: var(--success-text); }
+.note-trust { position: relative; font-size: 20px; line-height: 1; }
+.note-trend { position: absolute; right: -3px; bottom: -3px; width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: var(--bg-card); color: var(--text-secondary); box-shadow: 0 0 0 2px var(--bg-card), inset 0 0 0 1px var(--border-strong); }
+.note-trend.up { background: var(--success-bg); color: var(--success-text); box-shadow: 0 0 0 2px var(--bg-card); }
+.note-body p.note-text { font-size: 14px; color: var(--text-body); }
 .note-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-top: 9px; } /* centres the first line on the 40px avatar */
 .note-body p { margin: 0; font-size: 15px; line-height: 1.5; }
 .note-body strong { font-weight: 600; }
@@ -1107,6 +1112,9 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
   .note-icon .avatar, .note-stack, .note-sys { width: 36px; height: 36px; font-size: 12px; }
   .note-sys { font-size: 16px; }
   .note-sys svg { width: 18px; height: 18px; }
+  .note-trust { font-size: 18px; }
+  .note-trend { width: 16px; height: 16px; }
+  .note-trend svg { width: 10px; height: 10px; }
   .note-stack .avatar { width: 25px; height: 25px; font-size: 9px; }
   .note-stack .avatar:last-child { left: 11px; top: 11px; }
   .note-body { gap: 6px; padding-top: 8px; }

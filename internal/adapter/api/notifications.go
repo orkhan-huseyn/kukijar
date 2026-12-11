@@ -30,10 +30,12 @@ type Notification struct {
 	At        time.Time  `json:"at"`
 }
 
-// TrustNote is a level change: the new level (1 Rebuilding, 2 Steady, 3 Trusted) and whether it went up.
+// TrustNote is a level change: the new level (1 Rebuilding, 2 Steady, 3 Trusted), whether it went up, and why.
 type TrustNote struct {
-	Level int  `json:"level"`
-	Up    bool `json:"up"`
+	Level int        `json:"level"`
+	Up    bool       `json:"up"`
+	Why   string     `json:"why,omitempty"`
+	Until *time.Time `json:"until,omitempty"`
 }
 
 type Actor struct {
@@ -95,7 +97,10 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
 			n.Reactions = &rx
 		}
 		if it.Kind == notifications.TrustLevel {
-			n.Trust = &TrustNote{it.Level, it.Up}
+			n.Trust = &TrustNote{Level: it.Level, Up: it.Up, Why: it.Why}
+			if !it.Until.IsZero() {
+				n.Trust.Until = &it.Until
+			}
 		}
 		out.Items = append(out.Items, n)
 	}
