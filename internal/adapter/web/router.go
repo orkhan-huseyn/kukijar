@@ -23,6 +23,7 @@ import (
 	"github.com/orkhan-huseyn/kukijar/internal/feature/saves"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/sharecard"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/tracks"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/trust"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/analytics"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
@@ -41,6 +42,7 @@ type Deps struct {
 	Users         *users.Service
 	Tracks        *tracks.Service
 	Roadmaps      *roadmaps.Service
+	Trust         *trust.Service
 	Posts         *posts.Service
 	Media         *media.Service
 	Follows       *follows.Service
@@ -94,6 +96,7 @@ func NewRouter(d Deps) http.Handler {
 		jobs = []cron.Job{
 			{Name: "clean up drafts", Run: func(ctx context.Context) (int, error) { n, err := d.Drafts.Cleanup(ctx); return int(n), err }},
 			{Name: "prune unused pictures", Run: d.Media.PruneImages},
+			{Name: "update trust", Run: d.Trust.RunWeek},
 		}
 	}
 	cron.Register(mux, d.Cfg.CronSecret, prober, pruner, jobs...)

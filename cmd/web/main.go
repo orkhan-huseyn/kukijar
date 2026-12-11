@@ -29,6 +29,7 @@ import (
 	"github.com/orkhan-huseyn/kukijar/internal/feature/saves"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/sharecard"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/tracks"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/trust"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/analytics"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
@@ -86,6 +87,7 @@ func run() error {
 		deps.Users = users.NewService(pool)
 		deps.Tracks = tracks.NewService(pool, deps.Users)
 		deps.Roadmaps = roadmaps.NewService(pool, markdown.NewStep())
+		deps.Trust = trust.NewService(pool)
 		store, err := storage.New(cfg.BucketEndpoint, cfg.BucketRegion, cfg.BucketKey, cfg.BucketSecret, cfg.BucketName)
 		if err != nil {
 			return fmt.Errorf("image storage: %w", err)
