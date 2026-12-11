@@ -200,7 +200,7 @@ templ standing(pr ProfilePage) {
 			</li>
 			<li>
 				{{ level, name := users.TrustLevel(pr.User.Trust) }}
-				{{ tip := fmt.Sprintf("Trust: %s, level %d of 3. Rises with steady posting, positive reactions and saves; falls when readers fold your kukis.", name, level) }}
+				{{ tip := fmt.Sprintf("Trust: %s, level %d of 3. It goes up with steady posting, good reactions and saves. It goes down when your kukis fold.", name, level) }}
 				<span class="st-chip" tabindex="0" title={ tip } aria-label={ tip }>
 					<span class="st-bars" aria-hidden="true">
 						for i := 1; i <= 3; i++ {
