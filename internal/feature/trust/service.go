@@ -13,6 +13,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/oklog/ulid/v2"
+
+	"github.com/orkhan-huseyn/kukijar/internal/feature/notifications"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
 )
 
 const (
@@ -73,7 +76,7 @@ func (s *Service) runWeek(ctx context.Context, now time.Time) (int, error) {
 			return done, err
 		}
 		for _, id := range ids {
-			err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return runMember(ctx, s.q.WithTx(tx), id, week, now) })
+			err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return runMember(ctx, tx, id, week, now) })
 			if err != nil {
 				// one member's error rolls back only that member; the next hourly run tries them again
 				slog.Error("trust: member", "user", id, "err", err)
@@ -91,7 +94,8 @@ func (s *Service) runWeek(ctx context.Context, now time.Time) (int, error) {
 
 // runMember applies one week to one member, in the RFC's order: folds, refunds, gains, break.
 // A member more than a week behind gets only this week: old weeks are not caught up.
-func runMember(ctx context.Context, q *Queries, id string, week, now time.Time) error {
+func runMember(ctx context.Context, tx pgx.Tx, id string, week, now time.Time) error {
+	q := New(tx)
 	m, err := q.LockMember(ctx, id)
 	if err != nil {
 		return err
@@ -163,7 +167,15 @@ func runMember(ctx context.Context, q *Queries, id string, week, now time.Time) 
 		}
 	}
 
-	return q.SetTrust(ctx, SetTrustParams{ID: id, Trust: float32(trust), Week: date(week)})
+	if err := q.SetTrust(ctx, SetTrustParams{ID: id, Trust: float32(trust), Week: date(week)}); err != nil {
+		return err
+	}
+	from, _ := users.TrustLevel(m.Trust)
+	to, _ := users.TrustLevel(float32(trust))
+	if from == to {
+		return nil
+	}
+	return notifications.Notify(ctx, tx, notifications.Event{Kind: notifications.TrustLevel, Recipient: id, Level: to, Up: to > from})
 }
 
 type candidate struct {

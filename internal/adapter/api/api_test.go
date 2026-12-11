@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/feed"
@@ -169,6 +172,16 @@ func TestAPI(t *testing.T) {
 	}
 	if n := items(c.want(200, "GET", "/api/v1/notifications", amira, nil), "items")[0].(map[string]any); n["new"] != false {
 		t.Fatalf("still new after a visit: %v", n)
+	}
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		return notifications.Notify(ctx, tx, notifications.Event{Kind: notifications.TrustLevel, Recipient: "00000000-0000-0000-0000-00000000000a", Level: 3, Up: true})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := items(c.want(200, "GET", "/api/v1/notifications", amira, nil), "items")[0].(map[string]any); n["kind"] != "trust_level" ||
+		fmt.Sprint(n["trust"]) != "map[level:3 up:true]" {
+		t.Fatalf("trust level notice: %v", n)
 	}
 	if f := c.want(200, "GET", "/api/v1/tracks/"+trackID+"/followers", amira, nil); f["total"] != 1.0 {
 		t.Fatalf("followers: %v", f)

@@ -28,6 +28,7 @@ const (
 	Slop           = "slop"
 	Folded         = "folded"
 	ProbationEnded = "probation_ended"
+	TrustLevel     = "trust_level"
 )
 
 // Event is something that happened to Recipient. Actor is empty for system notices and always for Slop.
@@ -39,6 +40,8 @@ type Event struct {
 	TrackID   string
 	All       bool   // a follow of all the recipient's tracks
 	Reason    string // Slop only
+	Level     int    // TrustLevel only: the new level, 1 to 3
+	Up        bool   // TrustLevel only
 }
 
 type Service struct {
@@ -114,6 +117,9 @@ func Notify(ctx context.Context, tx pgx.Tx, e Event) error {
 	if e.Kind == Slop {
 		in.Data, _ = json.Marshal(map[string]string{"slop_reason": e.Reason})
 	}
+	if e.Kind == TrustLevel {
+		in.Data, _ = json.Marshal(trustData{e.Level, e.Up})
+	}
 	return q.Insert(ctx, in)
 }
 
@@ -148,11 +154,18 @@ type Item struct {
 	Track    *Track
 	Reason   string // Slop
 	Prompt   string // new_track: "open", "added" or "dismissed"
+	Level    int    // trust_level: the new level, 1 to 3
+	Up       bool   // trust_level
 	New      bool   // since the last visit
 	When     time.Time
 }
 
 type Track struct{ ID, Title, Slug, Handle string }
+
+type trustData struct {
+	Level int  `json:"level"`
+	Up    bool `json:"up"`
+}
 
 type Page struct {
 	Items []Item
@@ -230,6 +243,11 @@ func (s *Service) List(ctx context.Context, actor *auth.Actor, cursor string) (*
 			}
 			json.Unmarshal(r.Data, &d)
 			it.Reason = d.SlopReason
+		}
+		if r.Kind == TrustLevel {
+			var d trustData
+			json.Unmarshal(r.Data, &d)
+			it.Level, it.Up = d.Level, d.Up
 		}
 		out.Items = append(out.Items, it)
 	}

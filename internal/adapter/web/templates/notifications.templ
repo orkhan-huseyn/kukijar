@@ -201,7 +201,7 @@ templ noteRow(p Page, n NotificationsPage, it notifications.Item) {
 				}
 			case notifications.Slop, notifications.Folded:
 				<a class="note-link" href={ templ.SafeURL("/p/" + it.PostSlug) } aria-label={ "Open your kuki “" + postTitle(it) + "”" }></a>
-			case notifications.ProbationEnded:
+			case notifications.ProbationEnded, notifications.TrustLevel:
 				<a class="note-link" href={ templ.SafeURL("/@" + p.Viewer.Handle) } aria-label="See your standing"></a>
 		}
 		if it.New && !n.Older {
@@ -213,6 +213,8 @@ templ noteRow(p Page, n NotificationsPage, it notifications.Item) {
 					<span class="note-sys note-slop">🗑️</span>
 				case notifications.ProbationEnded:
 					<span class="note-sys note-ok"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg></span>
+				case notifications.TrustLevel:
+					<span class="note-sys">{ levelEmoji(it.Level) }</span>
 				case notifications.Folded:
 					<span class="note-sys"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M4 12h10M4 17h6"></path></svg></span>
 				default:
@@ -313,6 +315,10 @@ templ noteRow(p Page, n NotificationsPage, it notifications.Item) {
 					<span class="note-muted">It stays on your track, collapsed in feeds. Open it to read the reasons and edit.</span>
 				case notifications.ProbationEnded:
 					<p><strong>Your probation is over.</strong> <span class="d-only">Your kukis now show on Explore and topic pages, and you have invites to give.</span><span class="m-only">Your kukis now show on Explore. <span class="note-muted">· { Ago(it.When) }</span></span></p>
+				case notifications.TrustLevel:
+					{{ head, body := trustNotice(it) }}
+					<p><strong>{ head }</strong> <span class="note-muted m-only">· { Ago(it.When) }</span></p>
+					<span class="note-muted">{ body }</span>
 			}
 		</div>
 		<span class="note-when d-only">{ Ago(it.When) }</span>
@@ -325,4 +331,21 @@ func emojis(s reactions.Summary) string {
 		b.WriteString(k.Emoji)
 	}
 	return b.String()
+}
+
+func levelEmoji(level int) string {
+	return [...]string{"", "🌧️", "🌤️", "☀️"}[level]
+}
+
+// trustNotice is the RFC 3.2 text: the new level, then why it moved and what that changes.
+func trustNotice(it notifications.Item) (string, string) {
+	switch {
+	case it.Level == 3:
+		return "You’re now ☀️ Trusted.", "Steady posting, good reactions and saves raised your trust. Your reactions now count for more."
+	case it.Level == 2 && it.Up:
+		return "You’re back to 🌤️ Steady.", "Your trust recovered. Your reactions count fully again."
+	case it.Level == 2:
+		return "You’re now 🌤️ Steady.", "A folded kuki or a long break lowered your trust. Your reactions still count fully. Only you can see your level."
+	}
+	return "You’re now 🌧️ Rebuilding.", "Folded kukis lowered your trust, so your reactions count for less for now. Steady posting brings it back. Only you can see your level."
 }
