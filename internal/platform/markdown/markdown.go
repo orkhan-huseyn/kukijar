@@ -14,6 +14,7 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/renderer"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 
@@ -37,6 +38,7 @@ func New(imagePrefix string) *Renderer {
 			),
 		),
 		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(quoteSource{}, 100))),
+		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(mathRenderer{}, 500))),
 	)
 	return &Renderer{md: md, policy: policy(imagePrefix)}
 }
@@ -68,6 +70,35 @@ func codeWrapper(w util.BufWriter, ctx highlighting.CodeBlockContext, entering b
 	if !ctx.Highlighted() {
 		w.WriteString(`<pre tabindex="0" class="chroma"><code>`)
 	}
+}
+
+// mathRenderer replaces goldmark-mathjax's renderers (lower priority wins), which write TeX raw, so "a<b" read as a tag and vanished.
+type mathRenderer struct{}
+
+func (mathRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
+	reg.Register(mathjax.KindInlineMath, func(w util.BufWriter, src []byte, n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if entering {
+			var tex []byte
+			for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+				tex = append(tex, c.(*ast.Text).Segment.Value(src)...)
+			}
+			w.WriteString(`<span class="math inline">\(`)
+			w.Write(util.EscapeHTML(bytes.TrimSpace(bytes.ReplaceAll(tex, []byte("\n"), []byte(" ")))))
+			w.WriteString(`\)</span>`)
+		}
+		return ast.WalkSkipChildren, nil
+	})
+	reg.Register(mathjax.KindMathBlock, func(w util.BufWriter, src []byte, n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if entering {
+			w.WriteString(`<p><span class="math display">\[`)
+			for i := 0; i < n.Lines().Len(); i++ {
+				line := n.Lines().At(i)
+				w.Write(util.EscapeHTML(line.Value(src)))
+			}
+			w.WriteString("\\]</span></p>\n")
+		}
+		return ast.WalkSkipChildren, nil
+	})
 }
 
 // quoteSource marks a quote's last paragraph as its source when it starts with an em dash ("— Author").
