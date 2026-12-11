@@ -36,7 +36,7 @@ type ChunkContent struct {
 type Block struct {
 	ID   string `json:"id,omitempty"`
 	Type string `json:"type"`         // text, code, quote, picture, formula or diagram
-	MD   string `json:"md,omitempty"` // text: bold, italic, links, bulleted lists and inline code only
+	MD   string `json:"md,omitempty"` // text: bold, italic, links, bulleted lists, inline code and $inline formulas$ only
 	Lang string `json:"lang,omitempty"`
 	// LangAuto: the editor detected Lang; the writer didn't pick it, so detection may still change it.
 	LangAuto bool   `json:"lang_auto,omitempty"`
@@ -106,7 +106,7 @@ func (s *Service) Length(c ChunkContent) int {
 	n := 0
 	if t := c.Text(); t != "" {
 		if h, err := s.md.Render(t); err == nil {
-			n += visible(markdown.Plain(h))
+			n += visible(markdown.Plain(h)) - 4*strings.Count(h, `class="math inline"`) // formulas count their TeX, not \( \)
 		}
 	}
 	for _, a := range c.Blocks {

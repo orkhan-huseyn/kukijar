@@ -1592,7 +1592,9 @@ h2.cmp-title { margin: 0; font-size: 28px; line-height: 1.25; font-weight: 700; 
 .cmp-text p { margin: 0 0 .6em; }
 .cmp-text p:last-child { margin-bottom: 0; }
 .cmp-text strong, .cmp-text b { font-weight: 650; }
-.cmp-text code { font-family: var(--mono); font-size: .86em; background: var(--bg-soft); border-radius: 5px; padding: 1px 6px; }
+.cmp-text code, .cmp-text var { font-family: var(--mono); font-size: .86em; background: var(--bg-soft); border-radius: 5px; padding: 1px 6px; }
+.cmp-text var { font-style: normal; }
+.cmp-text var::before, .cmp-text var::after { content: "$"; color: var(--text-muted); }
 .cmp-text ul, .cmp-text ol { margin: 4px 0; padding-left: 20px; }
 .cmp-text a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 .cmp-text > .cmp-att { margin: 10px 0; white-space: normal; cursor: auto; font-size: 16px; line-height: 1.5; }

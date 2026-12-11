@@ -59,6 +59,10 @@ func TestContentMarkdown(t *testing.T) {
 	if n := s.Length(NewChunk("", "**ab** [cd](https://example.com/long)\n- e", []Block{{Type: "picture", Alt: "free"}, {Type: "quote", Text: "fg", Source: "h"}})); n != 9 {
 		t.Errorf("length %d, want 9", n)
 	}
+	// An inline formula counts its TeX, as the editor does.
+	if n := s.Length(NewChunk("", "If $x<1$ ok", nil)); n != 9 {
+		t.Errorf("formula length %d, want 9", n)
+	}
 }
 
 func TestFromOldMarkdown(t *testing.T) {
