@@ -118,4 +118,3 @@ passing. Database tests use `dbtest.Pool(t)` from `internal/platform/db/dbtest`.
 - Never commit `.env`, secrets, `bin/`, `tmp/`, `.claude/` or `todo.md` (a local planning file).
 - Deploys are manual (Actions → **deploy**). Pushing to `main` deploys nothing; don't trigger a deploy
   unless asked.
-- Cron schedules use round times (`0 * * * *`, `00:00`), not odd minutes.
