@@ -106,6 +106,7 @@ flowchart TD
 **Fold:**
 - The fold check runs at week end. If a kuki folds and unfolds in the same week, nothing happens.
 - Each fold is a new penalty. Three folds cost 0.45.
+- A kuki that stays folded costs trust one time only. If its penalty expires while it is still folded, it costs nothing more. It can cost trust again only after a week end sees it unfolded and it then folds again.
 - If you delete a folded kuki, the penalty does not come back early. It comes back after 90 days.
 - Trust never goes below 0.3. If the floor stops part of a penalty, only the real loss comes back.
 - A refund never takes trust above 2.0.
@@ -238,11 +239,12 @@ CREATE TABLE trust_events (
     counted_by  uuid[] NOT NULL DEFAULT '{}', -- kuki gains: the counting members
     ends_at     timestamptz,      -- fold: when the penalty expires
     refunded_at timestamptz,      -- fold: when it came back
+    closed_at   timestamptz,      -- fold: when a run saw the kuki unfolded; until then it can't be charged again
     created_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX trust_events_weekly ON trust_events (user_id, kind, week) WHERE kind IN ('week', 'break');
 CREATE UNIQUE INDEX trust_events_kuki ON trust_events (kind, post_id) WHERE kind IN ('kuki', 'saves');
-CREATE UNIQUE INDEX trust_events_open_fold ON trust_events (post_id) WHERE kind = 'fold' AND refunded_at IS NULL;
+CREATE UNIQUE INDEX trust_events_open_fold ON trust_events (post_id) WHERE kind = 'fold' AND closed_at IS NULL;
 CREATE INDEX trust_events_user_created ON trust_events (user_id, created_at);
 ALTER TABLE trust_events ENABLE ROW LEVEL SECURITY;
 
@@ -297,7 +299,7 @@ flowchart TD
 ```
 
 - The floor 0.3 applies at each penalty. The event saves the real loss.
-- Step 1 does not add a penalty to a kuki that has an open fold event.
+- Step 1 does not add a penalty to a kuki that has an open fold event (`closed_at` is empty). Step 2 closes the fold events of kukis that are unfolded now.
 - Step 2 does not refund a deleted kuki early. It refunds it when `ends_at` comes.
 - Step 3 records the counting members of each kuki gain in `counted_by`.
 - The gains of one week share the 0.05 limit in the order weekly, kuki, saves. A gain that gets 0 after the limit is still recorded with amount 0. So the kuki cannot earn it again.

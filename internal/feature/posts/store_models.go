@@ -6,6 +6,8 @@ package posts
 
 import (
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Chunk struct {
@@ -59,4 +61,5 @@ type User struct {
 	NotifyFollows       bool
 	NotifyNewTracks     bool
 	Theme               string
+	TrustWeek           pgtype.Date
 }
