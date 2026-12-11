@@ -111,19 +111,23 @@ templ Notifications(p Page, n NotificationsPage) {
 						</ul>
 					</section>
 				}
-				if len(earlier) > 0 {
+				if len(earlier) > 0 || n.List.Next != "" {
 					<section class="notes-group" aria-labelledby="h-earlier">
 						<h2 id="h-earlier" class="section-label">Earlier</h2>
-						<ul class="notes-list">
+						<ul id="notes-earlier" class="notes-list">
 							for _, it := range earlier {
 								@noteRow(p, n, it)
 							}
 						</ul>
 					</section>
 				}
-				if n.List.Next != "" {
-					<a class="btn older" href={ templ.SafeURL("/notifications?cursor=" + n.List.Next) }>Show older</a>
-				}
+				<div id="notes-more" class="contents">
+					if n.List.Next != "" {
+						@loadMore("/notifications?cursor="+n.List.Next, "#notes-earlier", "#notes-more", "click") {
+							Show older
+						}
+					}
+				</div>
 				<p class="notes-foot d-only">Notifications older than 90 days are cleared.</p>
 			</div>
 			<aside id="settings" class="post-aside notes-aside d-only" aria-label="Notification settings">
