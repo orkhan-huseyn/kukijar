@@ -295,9 +295,7 @@ label, legend { font-size: 14px; font-weight: 600; }
 a.st-link { border: 1px solid var(--border); background: var(--bg-card); color: var(--ink); }
 a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .st-dim { font-weight: 500; color: var(--text-secondary); }
-.st-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 13px; }
-.st-bars span { width: 3px; border-radius: 1px; background: var(--border-strong); }
-.st-bars span.on { background: var(--ink); }
+.st-emoji { font-size: 15px; line-height: 1; }
 .st-steps { display: inline-flex; gap: 3px; margin-left: 2px; }
 .st-steps span { width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); }
 .st-steps span.on { background: var(--ink); }
