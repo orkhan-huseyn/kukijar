@@ -6,6 +6,8 @@ package feed
 
 import (
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Post struct {
@@ -41,4 +43,5 @@ type User struct {
 	NotifyFollows       bool
 	NotifyNewTracks     bool
 	Theme               string
+	TrustWeek           pgtype.Date
 }
