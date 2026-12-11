@@ -878,7 +878,7 @@ components:
             properties:
               id: { type: string }
               type: { type: string, enum: [text, code, quote, picture, formula] }
-              md: { type: string, description: "text: bold, italic, http(s) links, bulleted lists and inline code, written as Markdown." }
+              md: { type: string, description: "text: bold, italic, http(s) links, bulleted lists, inline code and inline formulas ($TeX$), written as Markdown." }
               lang: { type: string, description: code }
               lang_auto: { type: boolean, description: "code: the language was detected, not picked" }
               text: { type: string, description: code or quote }

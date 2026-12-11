@@ -74,6 +74,9 @@
         const run = Math.max(0, ...(t.match(/`+/g) || []).map((r) => r.length)) + 1;
         const f = "`".repeat(run), pad = /^`|`$/.test(t) ? " " : "";
         out += f + pad + t + pad + f;
+      } else if (tag === "VAR") { // an inline formula
+        const tex = n.textContent.replace(/\$/g, "").replace(/\s+/g, " ").trim(); // a $ would end the formula early
+        if (tex) out += "$" + tex + "$";
       } else if (tag === "A") {
         const href = n.getAttribute("href") || "", text = inlineMD(n);
         out += /^https?:\/\//i.test(href) && text.trim() ? `[${text}](<${href.replace(/[<>]/g, encodeURIComponent)}>)` : text;
@@ -123,7 +126,7 @@
   };
   // inlineHTML turns common Markdown marks into escaped HTML; everything else stays text.
   const inlineHTML = (s) => {
-    const re = /`([^`]+)`|\*\*(.+?)\*\*|__(.+?)__|(?<![\w*])\*(?!\s)(.+?)\*(?![\w*])|(?<![\w_])_(?!\s)(.+?)_(?![\w_])|\[([^\]]+)\]\(<?([^)\s>]+)>?\)|(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g;
+    const re = /`([^`]+)`|\*\*(.+?)\*\*|__(.+?)__|(?<![\w*])\*(?!\s)(.+?)\*(?![\w*])|(?<![\w_])_(?!\s)(.+?)_(?![\w_])|\[([^\]]+)\]\(<?([^)\s>]+)>?\)|(https?:\/\/[^\s<]+[^\s<.,;:!?)])|(?<!\\)\$([^\s$](?:[^$\n]*[^\s$\\])?)\$/g;
     let out = "", at = 0, m;
     while ((m = re.exec(s))) {
       out += escHTML(s.slice(at, m.index).replace(/\\([\\`*_[\]<>~$|&#+.!-])/g, "$1"));
@@ -132,7 +135,8 @@
       else if (m[2] != null || m[3] != null) out += `<strong>${inlineHTML(m[2] ?? m[3])}</strong>`;
       else if (m[4] != null || m[5] != null) out += `<em>${inlineHTML(m[4] ?? m[5])}</em>`;
       else if (m[6] != null) { const u = safeURL(m[7]); out += u ? `<a href="${escHTML(u)}">${inlineHTML(m[6])}</a>` : escHTML(m[0]); }
-      else { const u = safeURL(m[8]); out += u ? `<a href="${escHTML(u)}">${escHTML(m[8])}</a>` : escHTML(m[8]); }
+      else if (m[8] != null) { const u = safeURL(m[8]); out += u ? `<a href="${escHTML(u)}">${escHTML(m[8])}</a>` : escHTML(m[8]); }
+      else out += `<var>${escHTML(m[9])}</var>`;
     }
     return out + escHTML(s.slice(at).replace(/\\([\\`*_[\]<>~$|&#+.!-])/g, "$1"));
   };
@@ -249,7 +253,7 @@
   const chunks = () => $$(".cmp-chunk", chunksBox);
   const textOf = (sec) => $(".cmp-text", sec);
 
-  // Toolbar: + menu, B, I, link, list, inline code. One element, under the active chunk (fixed at the bottom on phones).
+  // Toolbar: + menu, B, I, link, list, inline code, inline formula. One element, under the active chunk (fixed at the bottom on phones).
   const menu = h("div", { class: "cmp-menu", role: "menu", "aria-label": "Add to this chunk", hidden: true });
   const plusBtn = h("button", { type: "button", class: "cmp-plus", "aria-label": "Add a quote, picture, formula, code or diagram", title: "Add",
     "aria-haspopup": "menu", "aria-expanded": "false", onclick: () => toggleMenu() }, icon(I.plus));
@@ -259,12 +263,13 @@
   const italicBtn = fmtBtn("Italic", "I", () => exec("italic"), { "aria-pressed": "false", class: "cmp-tool cmp-i" });
   const linkBtn = fmtBtn("Link", I.link, () => openLink());
   const listBtn = fmtBtn("List", I.list, () => exec("insertUnorderedList"));
-  const codeBtn = fmtBtn("Code in a sentence", I.code, () => inlineCode());
+  const codeBtn = fmtBtn("Code in a sentence", I.code, () => inlineWrap("code", (t) => `<code>${t}</code>`, "code"));
+  const mathBtn = fmtBtn("Formula in a sentence", I.formula, () => inlineWrap("var", (t) => `<var>${t}</var>`, "x^2"));
   const linkInput = h("input", { class: "cmp-link-input", type: "url", "aria-label": "Link address", placeholder: "Paste a link", inputmode: "url" });
   const linkBox = h("div", { class: "cmp-link", hidden: true }, linkInput,
     h("button", { type: "button", class: "btn-text", text: "Add link", onclick: () => addLink() }),
     h("button", { type: "button", class: "cmp-tool", "aria-label": "Cancel link", title: "Cancel link", onclick: () => closeLink(true) }, icon(I.x)));
-  const fmtGroup = h("div", { class: "cmp-fmt" }, boldBtn, italicBtn, linkBtn, listBtn, codeBtn);
+  const fmtGroup = h("div", { class: "cmp-fmt" }, boldBtn, italicBtn, linkBtn, listBtn, codeBtn, mathBtn);
   const toolbar = h("div", { class: "cmp-toolbar", role: "toolbar", "aria-label": "Add and format" },
     h("div", { class: "cmp-plus-wrap" }, plusBtn, menu), h("span", { class: "cmp-sep", "aria-hidden": "true" }), fmtGroup, linkBox);
   // Up, down and × for the active chunk: at the toolbar's right end on web, the chunk's bottom right on phones.
@@ -320,10 +325,11 @@
     return t;
   };
   function exec(cmd, arg) { restore(); document.execCommand(cmd, false, arg); changed(); }
-  function inlineCode() {
+  // inlineWrap turns the selection into inline code or a formula, or one back into plain text.
+  function inlineWrap(match, wrap, sample) {
     const t = restore(), s = getSelection(), r = s.getRangeAt(0);
     const host = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
-    const code = host.closest("code");
+    const code = host.closest(match);
     if (code && t.contains(code)) { // turn it back into plain text
       const sel = document.createRange();
       sel.selectNode(code);
@@ -332,7 +338,9 @@
       document.execCommand("insertText", false, code.textContent);
     } else {
       const text = r.toString();
-      document.execCommand("insertHTML", false, `<code>${escHTML(text || "code")}</code>`);
+      document.execCommand("insertHTML", false, wrap(escHTML(text || sample)));
+      const el = !text && s.anchorNode?.parentElement?.closest(match);
+      if (el) s.selectAllChildren(el); // typing replaces the sample
     }
     changed();
   }
@@ -379,6 +387,7 @@
       const part = h("div");
       part.innerHTML = ((htmls || [])[i] || blocksHTML(b.md || "")).replace(/>\s*\n\s*</g, "><").trim(); // newlines would show: the box keeps white space
       part.querySelectorAll("img").forEach((x) => x.remove()); // pictures are their own blocks
+      part.querySelectorAll(".math.inline").forEach((x) => x.replaceWith(h("var", { text: x.textContent.replace(/^\\\(|\\\)$/g, "") })));
       text.append(...part.childNodes);
     });
     keepLine(text);
