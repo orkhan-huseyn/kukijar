@@ -98,7 +98,7 @@ One-time setup:
      the workflow passes them to Railway as `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
 
 The `cron` workflow (ends probations, prunes old notifications, cleans up drafts and unused pictures, and does
-the weekly trust update) runs daily at 00:00 UTC and uses the same `APP_URL` and `CRON_SECRET`.
+the weekly trust update) runs daily at 03:17 UTC and uses the same `APP_URL` and `CRON_SECRET`.
 
 ## Layout
 

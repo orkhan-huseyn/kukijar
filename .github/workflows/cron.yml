@@ -1,8 +1,8 @@
 name: cron
-# Daily at 00:00 UTC, so the weekly trust update runs right after the week ends at Monday 00:00; also runnable by hand.
+# Daily at 03:17 UTC, off the top of the hour, when GitHub delays or drops scheduled runs; also runnable by hand.
 on:
   schedule:
-    - cron: "0 0 * * *"
+    - cron: "17 3 * * *"
   workflow_dispatch:
 jobs:
   scheduled:
