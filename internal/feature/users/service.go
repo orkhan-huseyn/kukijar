@@ -269,7 +269,7 @@ func (s *Service) MaybeEndProbation(ctx context.Context, tx pgx.Tx, userID strin
 	return true, notifications.Notify(ctx, tx, notifications.Event{Kind: notifications.ProbationEnded, Recipient: userID})
 }
 
-// EndProbations is the hourly sweep for the time-based checks: everyone still on probation, one transaction each.
+// EndProbations is the daily sweep for the time-based checks: everyone still on probation, one transaction each.
 func (s *Service) EndProbations(ctx context.Context) (ended int, err error) {
 	ids, err := s.q.OnProbation(ctx)
 	if err != nil {

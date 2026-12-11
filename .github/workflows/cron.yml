@@ -1,8 +1,8 @@
 name: cron
-# Hourly at :17 (GitHub delays or drops runs at the top of the hour); also runnable by hand.
+# Daily at 00:00 UTC, so the weekly trust update runs right after the week ends at Monday 00:00; also runnable by hand.
 on:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "0 0 * * *"
   workflow_dispatch:
 jobs:
   scheduled:
@@ -11,8 +11,6 @@ jobs:
       APP_URL: ${{ vars.APP_URL }}
       CRON_SECRET: ${{ secrets.CRON_SECRET }}
     steps:
-      - name: Check the site and database
-        run: curl -fsS --retry 3 --retry-all-errors --max-time 60 "$APP_URL/healthz?db=1"
       - name: Run scheduled jobs
         run: |
           curl -fsS --retry 3 --retry-all-errors --max-time 60 -X POST \

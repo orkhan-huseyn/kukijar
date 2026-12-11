@@ -97,8 +97,8 @@ One-time setup:
      GitHub refuses repo secrets and variables whose names start with `GITHUB_`, hence the `OAUTH_` prefix;
      the workflow passes them to Railway as `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
 
-The `cron` workflow (checks the site and database, then ends probations, prunes old notifications, cleans up
-drafts and unused pictures) runs hourly and uses the same `APP_URL` and `CRON_SECRET`.
+The `cron` workflow (ends probations, prunes old notifications, cleans up drafts and unused pictures, and does
+the weekly trust update) runs daily at 00:00 UTC and uses the same `APP_URL` and `CRON_SECRET`.
 
 ## Layout
 
