@@ -16,7 +16,7 @@ func (s *Server) notificationRoutes(mux *http.ServeMux) {
 // Notification is structured, never a sentence: the app words it from kind.
 type Notification struct {
 	ID        string     `json:"id"`
-	Kind      string     `json:"kind"` // reaction, follow, new_track, invite_accepted, slop, folded, probation_ended
+	Kind      string     `json:"kind"` // reaction, follow, new_track, invite_accepted, slop, folded, probation_ended, trust_level
 	Actors    []Actor    `json:"actors"`
 	HasMore   bool       `json:"has_more"` // "and others"
 	PostID    string     `json:"post_id,omitempty"`
@@ -25,8 +25,15 @@ type Notification struct {
 	Reason    string     `json:"reason,omitempty"` // slop
 	Prompt    string     `json:"prompt,omitempty"` // new_track: open, added or dismissed
 	Reactions *Reactions `json:"reactions,omitempty"`
-	New       bool       `json:"new"` // since the last visit
+	Trust     *TrustNote `json:"trust,omitempty"` // trust_level
+	New       bool       `json:"new"`             // since the last visit
 	At        time.Time  `json:"at"`
+}
+
+// TrustNote is a level change: the new level (1 Rebuilding, 2 Steady, 3 Trusted) and whether it went up.
+type TrustNote struct {
+	Level int  `json:"level"`
+	Up    bool `json:"up"`
 }
 
 type Actor struct {
@@ -86,6 +93,9 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
 			rx := reactionsOf(sums[it.PostID])
 			rx.Mine = nil
 			n.Reactions = &rx
+		}
+		if it.Kind == notifications.TrustLevel {
+			n.Trust = &TrustNote{it.Level, it.Up}
 		}
 		out.Items = append(out.Items, n)
 	}
