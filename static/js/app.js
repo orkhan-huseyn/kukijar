@@ -20,8 +20,11 @@ document.addEventListener("input", (e) => {
   if (e.target.name === "color") form.querySelector('[data-preview="initials"]').className = "avatar avatar-lg c-" + e.target.value;
 });
 
-// Post content: copy buttons on code blocks and KaTeX math, on load and after htmx swaps.
+// Post content: copy buttons on code blocks, KaTeX math and the share menu, on load and after htmx swaps.
 function enhance(root) {
+  // Copy link and the phone's share sheet need JS, so they appear only where they work.
+  root.querySelectorAll("[data-copy]").forEach((b) => (b.hidden = !navigator.clipboard));
+  root.querySelectorAll("[data-native-share]").forEach((b) => (b.hidden = !navigator.share));
   root.querySelectorAll(".code:not([data-ready])").forEach((block) => {
     block.dataset.ready = "1";
     // Code without a language in kukis posted before the fix was saved without <pre><code>.
@@ -335,9 +338,7 @@ document.addEventListener("click", (e) => {
   pick.dispatchEvent(new Event("input", { bubbles: true }));
 });
 
-// Share menu: Copy link and the phone's share sheet need JS, so they appear only where they work.
-document.querySelectorAll("[data-copy]").forEach((b) => (b.hidden = !navigator.clipboard));
-document.querySelectorAll("[data-native-share]").forEach((b) => (b.hidden = !navigator.share));
+// Share menu: Copy link and the phone's share sheet (shown by enhance).
 document.addEventListener("click", async (e) => {
   const menu = e.target.closest("details.share");
   const item = menu && e.target.closest(".share-opt");
@@ -430,12 +431,13 @@ document.querySelectorAll("details.followers").forEach((d) => {
 });
 
 // Who reacted (kuki author only): the tabs filter the rows already on the page.
-document.querySelectorAll("details.reactors").forEach((d) => {
-  const tabs = d.querySelectorAll("[data-rx-kind]");
-  tabs.forEach((t) => t.addEventListener("click", () => {
-    tabs.forEach((x) => x.setAttribute("aria-selected", String(x === t)));
-    d.querySelectorAll("[data-rx]").forEach((r) => { r.hidden = !!t.dataset.rxKind && r.dataset.rx !== t.dataset.rxKind; });
-  }));
+// Delegated, so cards the feed loads while scrolling work too.
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("details.reactors [data-rx-kind]");
+  if (!t) return;
+  const d = t.closest("details.reactors");
+  d.querySelectorAll("[data-rx-kind]").forEach((x) => x.setAttribute("aria-selected", String(x === t)));
+  d.querySelectorAll("[data-rx]").forEach((r) => { r.hidden = !!t.dataset.rxKind && r.dataset.rx !== t.dataset.rxKind; });
 });
 
 // Roadmap: a #step-N link opens that step. The current step is open without this.
