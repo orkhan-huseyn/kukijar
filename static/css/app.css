@@ -476,6 +476,8 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .feed-main { flex: 999 1 560px; min-width: 0; max-width: 700px; display: flex; flex-direction: column; gap: 16px; }
 .feed-note { margin: 8px 0 0; text-align: center; font-size: 13px; color: var(--text-muted); }
 .older { align-self: center; }
+/* Wrappers htmx appends into or swaps, invisible to the flex layout around them. */
+.contents { display: contents; }
 .chips-row { display: none; }
 @media (max-width: 760px) {
   .feed-side { display: none; }
@@ -1035,6 +1037,7 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .notes-main { gap: 20px; }
 .notes-group { display: flex; flex-direction: column; gap: 10px; }
 .notes-group h2 { margin: 0; }
+.notes-group:has(> .notes-list:empty) { display: none; } /* Earlier, before Show older fills it */
 .notes-list { list-style: none; margin: 0; padding: 0; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r-card); overflow: hidden; }
 .note { position: relative; display: flex; gap: 14px; padding: 16px 20px; }
 .note + .note { border-top: 1px solid var(--border-soft); }

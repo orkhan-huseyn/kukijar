@@ -134,3 +134,12 @@ templ face(name string, photo *string) {
 		{ Initials(name) }
 	}
 }
+
+// loadMore appends the next page's children of list to it in place and swaps in the next page's
+// own more (the next link, or nothing on the last page). Without JS it is a link to that page.
+templ loadMore(url, list, more, trigger string) {
+	<a class="btn older" href={ templ.SafeURL(url) } hx-get={ url } hx-trigger={ trigger } hx-sync="this:drop"
+		hx-target={ list } hx-swap="beforeend" hx-select={ list + " > *" } hx-select-oob={ more }>
+		{ children... }
+	</a>
+}
