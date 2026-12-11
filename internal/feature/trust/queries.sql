@@ -26,7 +26,7 @@ ORDER BY p.id;
 UPDATE trust_events e SET refunded_at = @now::timestamptz
 WHERE e.user_id = $1 AND e.kind = 'fold' AND e.refunded_at IS NULL
   AND (e.ends_at <= @now::timestamptz OR EXISTS (SELECT 1 FROM posts p WHERE p.id = e.post_id AND NOT p.folded))
-RETURNING e.amount;
+RETURNING e.amount, e.post_id, e.ends_at > @now::timestamptz AS unfolded;
 
 -- name: CloseUnfolded :exec
 UPDATE trust_events e SET closed_at = @now::timestamptz FROM posts p

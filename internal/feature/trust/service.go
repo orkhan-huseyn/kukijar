@@ -121,7 +121,9 @@ func runMember(ctx context.Context, tx pgx.Tx, id string, week, now time.Time) e
 		return err
 	}
 	endsAt := weekEnd.AddDate(0, 0, penaltyDays)
+	notice := notifications.Event{Kind: notifications.TrustLevel, Recipient: id} // why the level moved, if it does
 	for _, postID := range folds {
+		notice.Why, notice.PostID, notice.Until = notifications.TrustFold, postID, endsAt
 		loss := round(max(foldPenalty, floor-trust))
 		trust = round(trust + loss)
 		if err := event("fold", &postID, loss, nil, &endsAt); err != nil {
@@ -134,8 +136,15 @@ func runMember(ctx context.Context, tx pgx.Tx, id string, week, now time.Time) e
 	if err != nil {
 		return err
 	}
-	for _, amount := range refunds {
-		trust = round(min(ceiling, trust-float64(amount)))
+	var back notifications.Event
+	for _, r := range refunds {
+		trust = round(min(ceiling, trust-float64(r.Amount)))
+		switch {
+		case r.Unfolded && back.PostID == "":
+			back.Why, back.PostID = notifications.TrustUnfold, *r.PostID
+		case back.Why == "":
+			back.Why = notifications.TrustExpired // its kuki may be deleted, so no post
+		}
 	}
 	if err := q.CloseUnfolded(ctx, CloseUnfoldedParams{UserID: id, Now: now}); err != nil {
 		return err
@@ -165,6 +174,9 @@ func runMember(ctx context.Context, tx pgx.Tx, id string, week, now time.Time) e
 		if err := event("break", nil, drift, nil, nil); err != nil {
 			return err
 		}
+		if notice.Why == "" {
+			notice.Why = notifications.TrustBreak
+		}
 	}
 
 	if err := q.SetTrust(ctx, SetTrustParams{ID: id, Trust: float32(trust), Week: date(week)}); err != nil {
@@ -175,7 +187,11 @@ func runMember(ctx context.Context, tx pgx.Tx, id string, week, now time.Time) e
 	if from == to {
 		return nil
 	}
-	return notifications.Notify(ctx, tx, notifications.Event{Kind: notifications.TrustLevel, Recipient: id, Level: to, Up: to > from})
+	notice.Level, notice.Up = to, to > from
+	if notice.Up {
+		notice.Why, notice.PostID, notice.Until = back.Why, back.PostID, time.Time{} // no refund: steady gains
+	}
+	return notifications.Notify(ctx, tx, notice)
 }
 
 type candidate struct {

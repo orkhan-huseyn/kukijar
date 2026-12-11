@@ -201,8 +201,12 @@ templ noteRow(p Page, n NotificationsPage, it notifications.Item) {
 				}
 			case notifications.Slop, notifications.Folded:
 				<a class="note-link" href={ templ.SafeURL("/p/" + it.PostSlug) } aria-label={ "Open your kuki “" + postTitle(it) + "”" }></a>
-			case notifications.ProbationEnded, notifications.TrustLevel:
+			case notifications.ProbationEnded:
 				<a class="note-link" href={ templ.SafeURL("/@" + p.Viewer.Handle) } aria-label="See your standing"></a>
+			case notifications.TrustLevel:
+				if it.PostSlug != "" {
+					<a class="note-link" href={ templ.SafeURL("/p/" + it.PostSlug) } aria-label={ trustHead(it) + ". Open the kuki" }></a>
+				}
 		}
 		if it.New && !n.Older {
 			<span class="note-dot" aria-hidden="true"></span>
@@ -214,7 +218,18 @@ templ noteRow(p Page, n NotificationsPage, it notifications.Item) {
 				case notifications.ProbationEnded:
 					<span class="note-sys note-ok"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg></span>
 				case notifications.TrustLevel:
-					<span class="note-sys">{ levelEmoji(it.Level) }</span>
+					<span class="note-sys note-trust">
+						{ levelEmoji(it.Level) }
+						<span class={ "note-trend", templ.KV("up", it.Up) }>
+							<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+								if it.Up {
+									<path d="M12 19V5M6 11l6-6 6 6"></path>
+								} else {
+									<path d="M12 5v14M6 13l6 6 6-6"></path>
+								}
+							</svg>
+						</span>
+					</span>
 				case notifications.Folded:
 					<span class="note-sys"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M4 12h10M4 17h6"></path></svg></span>
 				default:
@@ -316,9 +331,32 @@ templ noteRow(p Page, n NotificationsPage, it notifications.Item) {
 				case notifications.ProbationEnded:
 					<p><strong>Your probation is over.</strong> <span class="d-only">Your kukis now show on Explore and topic pages, and you have invites to give.</span><span class="m-only">Your kukis now show on Explore. <span class="note-muted">· { Ago(it.When) }</span></span></p>
 				case notifications.TrustLevel:
-					{{ head, body := trustNotice(it) }}
-					<p><strong>{ head }</strong> <span class="note-muted m-only">· { Ago(it.When) }</span></p>
-					<span class="note-muted">{ body }</span>
+					<p><strong>{ trustHead(it) }</strong> <span class="note-muted m-only">· { Ago(it.When) }</span></p>
+					switch it.Why {
+						case notifications.TrustFold:
+							if it.Level == 1 {
+								<p class="note-text">Readers folded one of your kukis, so your reactions count for less for now.</p>
+							} else {
+								<p class="note-text">Readers folded one of your kukis, and that lowered your trust.</p>
+							}
+							if it.PostSlug != "" {
+								<span class="note-excerpt">{ markdown.Excerpt(it.PostHTML, 90) }</span>
+							}
+							if it.Level == 1 {
+								<span class="note-muted">Each fold’s trust comes back when the kuki unfolds, or 90 days after it folded. Editing it is the fastest way back.</span>
+							} else {
+								<span class="note-muted">{ "The trust comes back when it unfolds, or on " + it.Until.Format("January 2") + " at the latest." }</span>
+							}
+						case notifications.TrustUnfold:
+							<p class="note-text">Readers unfolded <strong>{ "“" + postTitle(it) + "”" }</strong>, so its trust came back. { trustGain(it.Level) }</p>
+						case notifications.TrustExpired:
+							<p class="note-text">The trust a folded kuki cost you came back after 90 days. { trustGain(it.Level) }</p>
+						case notifications.TrustBreak:
+							<p class="note-text">You haven’t posted a kuki in over 60 days, so your trust drifted back. It stops as soon as you post.</p>
+							<div class="note-actions"><a class="btn btn-outline" href="/write">Post a kuki</a></div>
+						default:
+							<p class="note-text">{ trustSteady(it) }</p>
+					}
 			}
 		</div>
 		<span class="note-when d-only">{ Ago(it.When) }</span>
@@ -337,15 +375,31 @@ func levelEmoji(level int) string {
 	return [...]string{"", "🌧️", "🌤️", "☀️"}[level]
 }
 
-// trustNotice is the RFC 3.2 text: the new level, then why it moved and what that changes.
-func trustNotice(it notifications.Item) (string, string) {
-	switch {
-	case it.Level == 3:
-		return "You’re now ☀️ Trusted.", "Steady posting, good reactions and saves raised your trust. Your reactions now count for more."
-	case it.Level == 2 && it.Up:
-		return "You’re back to 🌤️ Steady.", "Your trust recovered. Your reactions count fully again."
-	case it.Level == 2:
-		return "You’re now 🌤️ Steady.", "A folded kuki or a long break lowered your trust. Your reactions still count fully. Only you can see your level."
+func trustHead(it notifications.Item) string {
+	name := [...]string{"", "Rebuilding", "Steady", "Trusted"}[it.Level]
+	if it.Up && it.Level == 2 {
+		return "You’re back to " + levelEmoji(it.Level) + " " + name
 	}
-	return "You’re now 🌧️ Rebuilding.", "Folded kukis lowered your trust, so your reactions count for less for now. Steady posting brings it back. Only you can see your level."
+	return "You’re now " + levelEmoji(it.Level) + " " + name
+}
+
+// trustGain is what a rise changes for the member.
+func trustGain(level int) string {
+	if level == 3 {
+		return "Your reactions now count for more."
+	}
+	return "Your reactions count as before."
+}
+
+// trustSteady explains a move with no single cause: steady gains, or a drop noticed before notices kept their cause.
+func trustSteady(it notifications.Item) string {
+	switch {
+	case it.Up && it.Level == 3:
+		return "Months of weekly kukis that members reacted to and saved got you here. " + trustGain(3)
+	case it.Up:
+		return "Steady posting brought your trust back. " + trustGain(2)
+	case it.Level == 2:
+		return "A folded kuki or a long break lowered your trust."
+	}
+	return "Folded kukis lowered your trust, so your reactions count for less for now."
 }

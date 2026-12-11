@@ -333,17 +333,26 @@ func TestBreak(t *testing.T) {
 func TestLevelNotice(t *testing.T) {
 	f := newFixture(t)
 	up, same, down := f.member(1.48), f.member(1.2), f.member(0.85)
+	refunded, quiet := f.member(1.6), f.member(1.51)
 	f.post(up, w1.Add(time.Hour), false)
 	f.post(same, w1.Add(time.Hour), false)
-	f.post(down, w1.Add(time.Hour), true)
+	fold := f.post(down, w1.Add(time.Hour), true)
+	unfold := f.post(refunded, w1.AddDate(0, 0, -30), true) // old: no weekly gain, no break
+	f.post(quiet, w1.AddDate(0, 0, -60), false)
 	f.run(w1)
 	f.want(up, 1.5, "weekly gain")
 	f.want(same, 1.22, "weekly gain")
 	f.want(down, 0.7, "fold")
+	f.want(refunded, 1.45, "fold")
+	f.want(quiet, 1.49, "drift")
+	f.setFolded(unfold, false)
+	f.run(weeks(1))
+	f.want(refunded, 1.6, "unfold")
 
 	notices := func(id string) []string {
 		t.Helper()
-		rows, err := f.pool.Query(f.ctx, `SELECT data::text FROM notifications WHERE recipient_id = $1 AND kind = 'trust_level'`, id)
+		rows, err := f.pool.Query(f.ctx, `SELECT data::text || ' ' || coalesce(post_id, '-') FROM notifications
+			WHERE recipient_id = $1 AND kind = 'trust_level' ORDER BY created_at, id`, id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -360,9 +369,14 @@ func TestLevelNotice(t *testing.T) {
 		id   string
 		want []string
 	}{
-		{up, []string{`{"up": true, "level": 3}`}},
+		{up, []string{`{"up": true, "level": 3} -`}},
 		{same, nil},
-		{down, []string{`{"up": false, "level": 1}`}},
+		{down, []string{`{"up": false, "why": "fold", "level": 1, "until": "2027-03-14T00:00:00Z"} ` + fold}},
+		{refunded, []string{
+			`{"up": false, "why": "fold", "level": 2, "until": "2027-03-14T00:00:00Z"} ` + unfold,
+			`{"up": true, "why": "unfold", "level": 3} ` + unfold,
+		}},
+		{quiet, []string{`{"up": false, "why": "break", "level": 2} -`}},
 	} {
 		if got := notices(c.id); fmt.Sprint(got) != fmt.Sprint(c.want) {
 			t.Errorf("%s: notices %v, want %v", c.id, got, c.want)

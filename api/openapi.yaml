@@ -1178,6 +1178,11 @@ components:
           properties:
             level: { type: integer, minimum: 1, maximum: 3, description: 1 Rebuilding, 2 Steady, 3 Trusted. }
             up: { type: boolean }
+            why:
+              type: string
+              enum: [fold, break, unfold, expired]
+              description: "What moved it. fold and unfold name the kuki in post_id. Absent when steady gains raised it."
+            until: { type: string, format: date-time, description: "fold only: when that fold's trust comes back at the latest." }
         new: { type: boolean, description: Since the last visit. }
         at: { type: string, format: date-time }
 
