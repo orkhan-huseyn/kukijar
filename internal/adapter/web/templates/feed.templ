@@ -78,12 +78,19 @@ templ Feed(p Page, f FeedPage) {
 				if len(f.Cards) == 0 {
 					@emptyFeed(f)
 				}
-				for _, c := range f.Cards {
-					@PostCard(p, c)
-				}
-				if f.Next != "" {
-					<a class="btn older" href={ templ.SafeURL(filterURL(f.Active) + sep(f.Active) + "cursor=" + f.Next) }>Older kukis</a>
-				}
+				<div id="feed-cards" class="contents">
+					for _, c := range f.Cards {
+						@PostCard(p, c)
+					}
+				</div>
+				<div id="feed-more" class="contents">
+					if f.Next != "" {
+						{{ next := filterURL(f.Active) + sep(f.Active) + "cursor=" + f.Next }}
+						@loadMore(next, "#feed-cards", "#feed-more", "intersect once, click") {
+							Older kukis
+						}
+					}
+				</div>
 				if len(f.Cards) > 0 {
 					<p class="feed-note">Newest first, only from tracks you follow.</p>
 				}

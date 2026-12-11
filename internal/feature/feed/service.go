@@ -14,6 +14,9 @@ import (
 
 const pageSize = 20
 
+// feedPageSize is smaller: the web feed loads the next page as the reader scrolls.
+const feedPageSize = 10
+
 type Service struct{ q *Queries }
 
 func NewService(pool *pgxpool.Pool) *Service { return &Service{q: New(pool)} }
@@ -38,14 +41,14 @@ func (s *Service) Page(ctx context.Context, actor *auth.Actor, trackID, cursor s
 			return nil, "", apperr.Invalid("cursor", "Bad page link")
 		}
 	}
-	rows, err := s.q.Feed(ctx, FeedParams{FollowerID: actor.UserID, TrackID: trackID, BeforeAt: at, BeforeID: id, Lim: pageSize})
+	rows, err := s.q.Feed(ctx, FeedParams{FollowerID: actor.UserID, TrackID: trackID, BeforeAt: at, BeforeID: id, Lim: feedPageSize})
 	if err != nil {
 		return nil, "", err
 	}
 	for _, r := range rows {
 		items = append(items, Item{Post: r.Post, Author: r.User, TrackTitle: r.TrackTitle, TrackSlug: r.TrackSlug, FirstHTML: r.BodyHtml})
 	}
-	if len(rows) == pageSize {
+	if len(rows) == feedPageSize {
 		last := rows[len(rows)-1].Post
 		next = posts.EncodeCursor(last.CreatedAt, last.ID)
 	}
