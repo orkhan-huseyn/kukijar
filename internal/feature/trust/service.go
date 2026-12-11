@@ -61,7 +61,7 @@ func lastFullWeek(t time.Time) time.Time { return weekStart(t).AddDate(0, 0, -7)
 func round(x float64) float64 { return math.Round(x*1000) / 1000 }
 
 // RunWeek does the weekly update for every member not done for the last full week, and returns how many it did.
-// The hourly cron calls it; after the first run of a week it finds nobody.
+// The daily cron calls it; after the first run of a week it finds nobody.
 func (s *Service) RunWeek(ctx context.Context) (int, error) {
 	return s.runWeek(ctx, time.Now())
 }
@@ -78,7 +78,7 @@ func (s *Service) runWeek(ctx context.Context, now time.Time) (int, error) {
 		for _, id := range ids {
 			err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return runMember(ctx, tx, id, week, now) })
 			if err != nil {
-				// one member's error rolls back only that member; the next hourly run tries them again
+				// one member's error rolls back only that member; the next daily run tries them again
 				slog.Error("trust: member", "user", id, "err", err)
 				errs = append(errs, err)
 				continue

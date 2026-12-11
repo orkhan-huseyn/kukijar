@@ -1,4 +1,4 @@
-// Package cron exposes scheduled jobs as authenticated endpoints, called hourly by GitHub Actions.
+// Package cron exposes scheduled jobs as authenticated endpoints, called daily by GitHub Actions.
 package cron
 
 import (
@@ -25,7 +25,7 @@ type Job struct {
 	Run  func(context.Context) (int, error)
 }
 
-// Register adds the scheduled-jobs endpoint (its path predates the hourly schedule). users and notes may be nil when there is no database.
+// Register adds the scheduled-jobs endpoint. users and notes may be nil when there is no database.
 func Register(mux *http.ServeMux, secret string, users Prober, notes Pruner, jobs ...Job) {
 	mux.HandleFunc("POST /internal/cron/daily", func(w http.ResponseWriter, r *http.Request) {
 		got := r.Header.Get("X-Cron-Secret")

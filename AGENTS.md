@@ -55,7 +55,7 @@ The deployed database holds real users' kukis, tracks and accounts.
 | `internal/feature/<name>/` | The rules. One package per feature: `service.go` (a `Service` built with `NewService(pool, ...)`), `queries.sql` for sqlc, and tests against Postgres. |
 | `internal/adapter/web/` | HTTP handlers: parse the request, call one service, render templ (`templates/*.templ`). No business rules. |
 | `internal/adapter/api/` | The same for the mobile JSON API. Contract: `api/openapi.yaml`. |
-| `internal/adapter/cron/` | Endpoints the hourly `cron` GitHub workflow calls. |
+| `internal/adapter/cron/` | Endpoints the daily `cron` GitHub workflow calls. |
 | `internal/platform/` | Shared plumbing: config, auth, db, markdown, storage, logging, analytics, telemetry. |
 | `cmd/web`, `cmd/seed` | The server and the local demo-data seeder. |
 | `migrations/` | goose SQL migrations; also sqlc's schema source. The app migrates itself on startup. |
