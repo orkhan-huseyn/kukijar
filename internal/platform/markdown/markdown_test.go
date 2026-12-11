@@ -24,6 +24,8 @@ func TestRendersFields(t *testing.T) {
 		"```nosuchlang\na < b\n```":            {`<pre tabindex="0" class="chroma"><code>a &lt; b`, "</code></pre></div>"},
 		"Area is $\\pi r^2$ here":              {`class="math inline"`, `\pi r^2`},
 		"$$\n\\int_0^1 x_i dx\n$$":             {`class="math display"`, `x_i`},
+		"If $0<x<1$ then":                      {`<span class="math inline">\(0&lt;x&lt;1\)</span> then`},
+		"$$\na<b\n$$":                          {`<span class="math display">\[a&lt;b`},
 		"> Kadı sicilleri\n>\n> — Bursa, 1650": {"<blockquote>", `<p class="source">— Bursa, 1650</p>`},
 		"[repo](https://github.com/a/b)":       {`href="https://github.com/a/b"`, `rel="nofollow noopener"`, `target="_blank"`},
 		"- one\n- two":                         {"<ul>", "<li>one</li>"},
