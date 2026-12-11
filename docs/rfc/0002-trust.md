@@ -175,15 +175,16 @@ A job runs at week end. It changes the trust of each member. See 4.3 for the ste
 
 ### 3.2 Level change notification
 
-The member gets one notification when their level changes.
+The member gets one notification when their level changes. It says what changed in bold, then why and what it means.
 
 | Change | Text |
 |---|---|
-| Up to ☀️ Trusted | "You're now ☀️ Trusted. Your reactions count for more." |
-| Up to 🌤️ Steady | "You're back to 🌤️ Steady." |
-| Down to 🌤️ Steady | "You're now 🌤️ Steady." |
-| Down to 🌧️ Rebuilding | "You're now 🌧️ Rebuilding. Steady posting brings it back." |
+| Up to ☀️ Trusted | "**You're now ☀️ Trusted.** Steady posting, good reactions and saves raised your trust. Your reactions now count for more." |
+| Up to 🌤️ Steady | "**You're back to 🌤️ Steady.** Your trust recovered. Your reactions count fully again." |
+| Down to 🌤️ Steady | "**You're now 🌤️ Steady.** A folded kuki or a long break lowered your trust. Your reactions still count fully. Only you can see your level." |
+| Down to 🌧️ Rebuilding | "**You're now 🌧️ Rebuilding.** Folded kukis lowered your trust, so your reactions count for less for now. Steady posting brings it back. Only you can see your level." |
 
+- Only folds can lower trust below 🌤️ Steady, because a break stops at 1.0. That is why the Rebuilding text names folds alone.
 - The notification has no actor, no kuki and no number.
 - It always shows. There is no switch to turn it off. This is the same as for probation notices.
 
