@@ -2,159 +2,151 @@
 
 - Status: Implemented
 - Date: 2026-12-09
-- Design: "Kukijar — app design" canvas (https://claude.ai/artifact/V1GvCuPLpXZ8NqWhcZ48Ff). Artboards: Roadmap, Roadmap-Reader, Roadmap-Empty, RoadmapEdit-New, RoadmapEdit, RoadmapEdit-Delete, M-RoadmapEdit-Step, Post-Step, Compose-Step. Each has mobile and dark versions.
+- Design: "Kukijar — app design" canvas (https://claude.ai/artifact/V1GvCuPLpXZ8NqWhcZ48Ff). Artboards: Roadmap, Roadmap-Reader, Roadmap-Empty, RoadmapEdit-New, RoadmapEdit, RoadmapEdit-Delete, M-RoadmapEdit-Step, Post-Step, Compose-Step, with mobile and dark versions.
 
 ## 1. Project overview
 
-A roadmap is a plan in a track. It is a list of steps. Each step tells what to learn and what to read.
+A roadmap is the plan of a track. It is a list of steps. Each step tells what to learn and what to read. The owner checks a step when it is done. The owner attaches kukis to steps. Readers see the plan, the progress and the kukis of each step.
 
-The owner pastes the steps from a document or an AI chat. The owner checks a step when it is done. The owner attaches kukis to steps.
+```mermaid
+flowchart LR
+    T["Track"] --> R["Roadmap<br/>0 or 1"]
+    R --> S1["Step 1 ✓"] & S2["Step 2 (current)"] & S3["Step 3"]
+    S1 --> K1["Kukis"]
+    S2 --> K2["Kukis"]
+```
 
-Readers see the plan, the progress, and the kukis for each step.
+**Why:** Many people start a track with a plan. The plan is outside Kukijar, and readers cannot see it. A roadmap keeps the plan near the work.
 
-**Why:** Many people start a track with a plan. Now the plan is outside Kukijar. Readers cannot see it. A roadmap keeps the plan near the work.
-
-**Limits:** A roadmap is not a course or a to-do app. It makes no notifications, no feed items and no badges.
+**Out of scope:** A roadmap is not a course or a to-do app. It makes no notifications, feed items or badges.
 
 | Word | Meaning |
 |---|---|
-| Roadmap | The plan of one track. A track has zero or one roadmap. |
-| Step | One item in a roadmap. It has a title and text. |
-| Current step | The first step that is not checked. |
-| Faint step | A checked step that has no kuki. It shows dim. |
+| Roadmap | The plan of one track. A track has 0 or 1 roadmap. |
+| Step | One item of a roadmap. It has a title and text. |
+| Current step | The first step that is not checked |
+| Faint step | A checked step with no kuki. It shows dim. |
 
 ## 2. Core requirements
 
-### Access
-- Only the track owner can change a roadmap.
-- Each track owner can make a roadmap. This includes users on probation.
-- The track does not need a kuki first.
-- All other users can only read the roadmap.
+### 2.1 Access and limits
 
-### Limits
-- One roadmap for each track. It is optional.
-- Maximum 30 steps.
-- Step title: 1 to 80 characters. It is necessary.
-- Step text: 0 to 2,000 visible characters. Link addresses do not count.
-- A counter shows "N left" from 150 characters.
-- You cannot save when a step is over the limit.
+| Item | Rule |
+|---|---|
+| Who changes a roadmap | Only the track owner, also on probation. No kuki is necessary first. |
+| Who reads a roadmap | All users |
+| Roadmaps for each track | 0 or 1 |
+| Steps | 30 maximum |
+| Step title | 1 to 80 characters, necessary |
+| Step text | 0 to 2,000 visible characters. Link addresses do not count. |
+| Counter | Shows "N left" from 150 characters. Save stops if a step is over the limit. |
 
-### Text format
-- Step text keeps bold, italic, links and lists. Lists have one sub-level.
-- When you paste, headings change to bold lines.
-- Code, tables and quotes change to plain text.
-- Images are removed.
+### 2.2 Text format
 
-### Kukis and steps
-- A kuki has zero or one step.
-- The step must be in the same track as the kuki.
-- The owner can change the step in Edit cookie.
+| Pasted item | Result |
+|---|---|
+| Bold, italic, links | Kept |
+| Lists | Kept, with one sub-level |
+| Headings | Bold lines |
+| Code, tables, quotes | Plain text |
+| Images | Removed |
+
+### 2.3 Kukis and steps
+
+- A kuki has 0 or 1 step.
+- The step and the kuki must be in the same track.
+- The owner changes the step in Edit cookie.
 - Each step has a fixed ID. Checks and kuki links stay with the step when the order changes.
 
-### Checks
-- Only the owner can check a step.
-- The owner can check steps in any order.
-- The owner can remove a check.
+### 2.4 Checks
+
+```mermaid
+stateDiagram-v2
+    [*] --> Open
+    Open --> Checked: owner checks
+    Checked --> Open: owner removes check
+    Checked --> Faint: no kuki on the step
+    Faint --> Checked: kuki attached
+```
+
+- Only the owner checks a step, in any order.
 - A check saves immediately.
-- A check does not change the track status. The track status does not change checks.
+- Checks and the track status do not change each other.
 
-### Delete
-- When you delete a step, its kukis stay. They have no step after this.
-- When you delete the roadmap, all kukis stay.
-- Kukis keep their reactions and saves.
-- When you delete a track, its roadmap is also deleted.
+### 2.5 Delete
 
-### Visibility
+| Delete | Result |
+|---|---|
+| Step | Its kukis stay, with no step |
+| Roadmap | All kukis stay |
+| Track | The roadmap is deleted too |
+
+Kukis keep their reactions and saves.
+
+### 2.6 Visibility
+
 - The roadmap shows only on the Roadmap tab of the track page.
 - The kuki page shows one line: "Roadmap › {step title}".
-- Feed cards, profile cards, RSS, share cards and Explore do not show roadmap data.
+- Feed cards, profile cards, RSS, share cards and Explore show no roadmap data.
 - A check makes no notification and no feed item.
-- The Roadmap tab uses the same `noindex` rule as the track page.
-- Links in step text use the same sanitizer as kuki links.
-- The kukis under a step use the same rules as the Kukis tab.
+- The Roadmap tab uses the `noindex` rule of the track page.
+- Links in step text use the kuki link sanitizer.
+- Kukis under a step use the rules of the Kukis tab.
 
-### Platforms
-- Web only, desktop and mobile, light and dark.
-- The API and the iOS app come later.
+### 2.7 Platforms
+
+Web only: desktop and mobile, light and dark. The API and the iOS app come later.
 
 ## 3. Core features
 
-### 3.1 Roadmap tab, owner
-- The track page has two tabs: Kukis and Roadmap.
-- The tab shows "{done} of {total} steps done" and a progress bar.
-- The steps show as a timeline. Each step has a checkbox, a title and a status line.
-- The current step is open. The owner can open each step.
-- An open step shows its text and "Kukis on this step".
-- An open step has "Post a kuki to this step". This opens the composer with the step selected.
-- The checkbox sends one htmx request. The list updates in place.
-- A faint step has a dashed checkbox and the text "Checked, no kuki yet".
-- Each step has an anchor, `#step-{n}`. The anchor opens the step.
+| Feature | Content |
+|---|---|
+| Roadmap tab, owner | Tabs Kukis and Roadmap. "{done} of {total} steps done" and a progress bar. Timeline with a checkbox, title and status line for each step. The current step is open. An open step shows its text, its kukis and **Post a kuki to this step**. Anchor `#step-{n}` opens a step. |
+| Roadmap tab, reader | The same view, read-only. No tab if there is no roadmap. |
+| No roadmap, owner | "Plan this track as steps" and **Create roadmap**. |
+| Editor | Separate page. Each row: drag handle (also arrow keys), title, open, delete. Text box with Bold, Italic, Link, List. **Add step** at the end. A new roadmap starts with 2 empty steps. |
+| Delete roadmap | Dialog "Delete this roadmap?" It tells that the kukis stay. |
+| Delete step | Dialog "Delete this step?" The delete occurs on save. |
+| Step picker, composer | Next to the track picker, only if the track has a roadmap. First option "No step". Checked steps start with "✓". |
+| Step picker, Edit cookie | The same picker. Use it to attach old kukis one at a time. |
+| Step line, kuki page | Under the track name. Links to `/@{handle}/{track}/roadmap#step-{n}`. No line if no step. |
 
-### 3.2 Roadmap tab, reader
-- The same view, but read-only.
-- There is no "Edit roadmap" and no "Post a kuki to this step".
-- If the track has no roadmap, the reader does not see the Roadmap tab.
+Editor save:
 
-### 3.3 No roadmap, owner
-- The tab shows "Plan this track as steps" and a **Create roadmap** button.
+```mermaid
+flowchart TD
+    A["Select Save"] --> B["Remove empty steps"]
+    B --> C{"Step with text<br/>and no title?"}
+    C -->|yes| E1["Show error"]
+    C -->|no| D{"Version same?"}
+    D -->|no| E2["'This roadmap changed elsewhere.<br/>Reload to see it.'"]
+    D -->|yes| F["Save all steps<br/>in one transaction"]
+```
 
-### 3.4 Create and edit
-- The editor is a separate page.
-- Each step row has a drag handle, a title field, an open button and a delete button.
-- The drag handle also moves the step with the arrow keys.
-- An open step has a text box with Bold, Italic, Link and List.
-- "Add step" adds a new step at the end.
-- A new roadmap starts with two empty steps.
-- The page saves all steps at one time.
-- The save sends the version of the roadmap. If the version changed, the save stops. The page shows "This roadmap changed elsewhere. Reload to see it."
-- If you leave with unsaved changes, the browser asks you to confirm.
-- On save, empty steps are removed. A step with text must have a title.
+If you leave with changes that are not saved, the browser asks you to confirm.
 
-### 3.5 Delete roadmap
-- A dialog asks: "Delete this roadmap?"
-- The dialog tells that the kukis stay.
-
-### 3.6 Delete step
-- A dialog asks: "Delete this step?"
-- The step is removed from the form. The delete occurs when you save.
-
-### 3.7 Step picker in the composer
-- The picker is next to the track picker.
-- It shows only when the track has a roadmap.
-- The first option is "No step". Checked steps start with "✓".
-- Default selection:
+Default step in the composer:
 
 | Start | Selected step |
 |---|---|
 | Normal compose | The current step. "No step" if all steps are checked. |
-| "Post a kuki to this step" | That step. |
-| Draft | The step in the draft. The current step if that step is deleted. |
+| **Post a kuki to this step** | That step |
+| Draft | The draft step. The current step if the draft step is deleted. |
 
-- A draft keeps its step.
-
-### 3.8 Step picker in Edit cookie
-- The same picker. It shows the step of the kuki.
-- Use it to attach old kukis to steps, one at a time.
-
-### 3.9 Step line on the kuki page
-- The line shows under the track name.
-- It links to `/@{handle}/{track}/roadmap#step-{n}`.
-- If the kuki has no step, the line does not show.
-
-### Not in this release
-- API and iOS app.
-- Bulk attach of old kukis. A later version can show a list "Kukis without a step".
-- Reader progress and roadmap copies.
-- A link between roadmap progress and track status.
-- Roadmap data on cards, RSS, share cards, Explore or search.
-- Notifications about roadmaps.
-- Due dates, estimates, sub-steps and change history.
+**Not in this release:** API and iOS app, bulk attach of old kukis, reader progress, roadmap copies, a link to track status, roadmap data on cards, RSS, share cards, Explore or search, notifications, due dates, estimates, sub-steps, change history.
 
 ## 4. Core components
 
 ### 4.1 Data model
 
-One new goose migration. It only adds tables and columns. It does not change existing data.
+One goose migration. It adds tables and columns. It does not change existing data.
+
+```mermaid
+erDiagram
+    tracks ||--o| roadmaps : has
+    roadmaps ||--|{ roadmap_steps : has
+    roadmap_steps ||--o{ posts : "step_id"
+```
 
 ```sql
 CREATE TABLE roadmaps (
@@ -183,17 +175,17 @@ ALTER TABLE roadmap_steps ENABLE ROW LEVEL SECURITY;
 
 - Drafts keep `step_id` in their JSON content.
 - Go code checks that the step and the kuki are in the same track.
-- The current step is calculated. It is not stored.
-- Kuki soft delete is not in the schema yet. When it lands, its PR adds the deleted-kuki filter to the step queries: the kuki counts in `Get` and the kukis listed under each step.
+- The system calculates the current step. It does not store it.
+- Kuki soft delete is not in the schema yet. Its PR must add the deleted-kuki filter to the step queries.
 
 ### 4.2 Go packages
-- New package `internal/feature/roadmaps`. It uses the same layout as `tracks`.
-  - `Get`: the roadmap, its steps and the kuki count for each step.
-  - `Save`: replaces the steps in one transaction. It returns `ErrConflict` if the version is old.
-  - `Delete`, `SetChecked`, `Steps`.
-- `posts`: writes `step_id` on create and edit.
-- `drafts`: keeps `step_id`.
-- Step text uses goldmark and bluemonday. The allowed tags are `strong`, `em`, `a`, `ul`, `ol`, `li`, `p` and `br`.
+
+| Package | Change |
+|---|---|
+| `roadmaps` (new) | Layout of `tracks`. `Get` (roadmap, steps, kuki count for each step). `Save` (replaces steps in one transaction, `ErrConflict` on an old version). `Delete`, `SetChecked`, `Steps`. |
+| `posts` | Writes `step_id` on create and edit |
+| `drafts` | Keeps `step_id` |
+| Step text | goldmark and bluemonday. Tags: `strong`, `em`, `a`, `ul`, `ol`, `li`, `p`, `br`. |
 
 ### 4.3 Web routes
 
@@ -201,44 +193,41 @@ ALTER TABLE roadmap_steps ENABLE ROW LEVEL SECURITY;
 |---|---|
 | `GET /@{handle}/{track}/roadmap` | Roadmap tab |
 | `POST /tracks/{id}/roadmap/steps/{step}/check` | Check or uncheck a step |
-| `GET /tracks/{id}/roadmap/edit` | Editor |
-| `POST /tracks/{id}/roadmap/edit` | Save |
-| `GET /tracks/{id}/roadmap/delete` | Delete page, used without JS |
-| `POST /tracks/{id}/roadmap/delete` | Delete the roadmap |
-| `GET /write/steps?track={id}` | Step picker for another track, for htmx |
+| `GET`, `POST /tracks/{id}/roadmap/edit` | Editor, save |
+| `GET`, `POST /tracks/{id}/roadmap/delete` | Delete page (no JS), delete |
+| `GET /write/steps?track={id}` | Step picker for another track (htmx) |
 | `GET /write?track={id}&step={step}` | Composer with a step selected |
 
 - templ components: `RoadmapTab`, `RoadmapSteps`, `RoadmapEmpty`, `RoadmapForm`, `StepPicker`, `StepLine`.
-- JS file `roadmap-edit.js` does these tasks:
-  - drag and arrow-key order
-  - paste cleanup
-  - counters
-  - dialogs
-  - the unsaved-changes warning
+- `roadmap-edit.js`: drag and arrow-key order, paste cleanup, counters, dialogs, warning for changes that are not saved.
 - Without JS, up and down buttons and a plain text area do the same work.
 
 ## 5. App and user flow
 
-**Owner makes a plan**
-1. Open the track. Select the Roadmap tab.
-2. Select **Create roadmap**.
-3. Type a title for each step. Paste the text.
-4. Select **Create roadmap**. The Roadmap tab opens. Step 1 is current.
+```mermaid
+flowchart TD
+    subgraph Owner
+        O1["Open track, Roadmap tab"] --> O2["Create roadmap"]
+        O2 --> O3["Type step titles, paste text"]
+        O3 --> O4["Save. Step 1 is current."]
+        O4 --> O5["Post a kuki to the step"]
+        O5 --> O6["Check the step.<br/>Next step is current."]
+        O6 --> O5
+    end
+    subgraph Reader
+        R1["Open track"] --> R2{"Roadmap?"}
+        R2 -->|yes| R3["Roadmap tab: plan and kukis"]
+        R4["Kuki page"] -->|"Roadmap › step"| R3
+    end
+```
 
-**Owner does the work**
-1. Select **Post a kuki to this step**. Or select **Post**. The composer selects the current step.
-2. Post the kuki. The kuki shows under the step.
-3. Check the step when it is done. The next step becomes current.
+Owner corrections:
 
-**Owner corrects errors**
-- Wrong step on a kuki: use Edit cookie.
-- Plan changes: use Edit roadmap.
-- Plan stops: delete the roadmap. The kukis stay.
-
-**Reader**
-1. Open a track. The Roadmap tab shows only if a roadmap exists.
-2. Open a step. Read the plan and the kukis.
-3. On a kuki page, select "Roadmap › {step}" to go to the step.
+| Problem | Action |
+|---|---|
+| Wrong step on a kuki | Edit cookie |
+| The plan changes | Edit roadmap |
+| The plan stops | Delete the roadmap. The kukis stay. |
 
 ## 6. Tech stack
 
@@ -249,7 +238,7 @@ No new dependencies.
 | Go, `net/http` | New routes |
 | templ | Pages and components |
 | htmx | Check a step without a reload |
-| Postgres, pgx, sqlc, goose | Tables and one migration |
+| Postgres, pgx, sqlc, goose | Tables, one migration |
 | goldmark, bluemonday | Step text |
 | Vanilla JS | Editor tasks |
 | Plain CSS | Timeline, faint steps, dark mode |
@@ -258,14 +247,16 @@ No new dependencies.
 
 Make one PR for each phase. Use rebase merge.
 
-1. **Schema and service.** Add the migration and the `roadmaps` package. Add tests for these items:
-   - reorder keeps IDs, checks and kuki links
-   - an old version gives a conflict
-   - the limits
-   - only the owner can write
-   - delete keeps the kukis
-2. **Read-only tab.** Add the tabs, the owner and reader views, the empty state and the anchors.
-3. **Editor.** Add the form without JS first. Then add `roadmap-edit.js` and the delete dialogs.
-4. **Checks.** Add the htmx check request.
-5. **Kukis on steps.** Add `posts.step_id`, the pickers, the draft step and the kuki page line.
-6. **Docs and tests.** Set this RFC to Implemented; it is the feature's doc. Do an accessibility test. Test in the browser on desktop and mobile, light and dark.
+```mermaid
+flowchart LR
+    P1["1 Schema + service"] --> P2["2 Read-only tab"] --> P3["3 Editor"] --> P4["4 Checks"] --> P5["5 Kukis on steps"] --> P6["6 Docs + tests"]
+```
+
+| Phase | Content | Tests |
+|---|---|---|
+| 1. Schema and service | Migration, `roadmaps` package | Reorder keeps IDs, checks and kuki links. Old version gives a conflict. Limits. Only the owner writes. Delete keeps kukis. |
+| 2. Read-only tab | Tabs, owner and reader views, empty state, anchors | — |
+| 3. Editor | Form without JS, then `roadmap-edit.js` and delete dialogs | — |
+| 4. Checks | htmx check request | — |
+| 5. Kukis on steps | `posts.step_id`, pickers, draft step, kuki page line | — |
+| 6. Docs and tests | Set this RFC to Implemented. It is the feature doc. | Accessibility. Browser: desktop, mobile, light, dark. |
