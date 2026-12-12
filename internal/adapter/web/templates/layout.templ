@@ -171,8 +171,19 @@ templ document(p Page) {
 		</head>
 		<body hx-headers={ `{"X-CSRF-Token":"` + p.CSRF + `"}` }>
 			{ children... }
+			@cookieNotice()
 		</body>
 	</html>
+}
+
+// cookieNotice stays hidden until app.js finds no earlier "OK, got it" in this browser.
+templ cookieNotice() {
+	<section class="cookies" role="region" aria-labelledby="cookies-h" hidden>
+		<h2 id="cookies-h">We use cookies</h2>
+		<p>We use essential cookies for basic site functions and for analytics. By using kukijar, you agree to this.</p>
+		<button type="button" class="btn btn-primary" data-cookies-ok>OK, got it</button>
+		<a href="/privacy">Privacy policy</a>
+	</section>
 }
 
 templ Layout(p Page) {
