@@ -6,6 +6,17 @@ try {
   if (tz) document.cookie = `tz=${tz}; path=/; max-age=31536000; samesite=lax`;
 } catch {}
 
+// Cookie notice: shown until the reader clicks "OK, got it" once in this browser.
+try {
+  const notice = document.querySelector(".cookies");
+  if (notice && !localStorage.getItem("kk-cookies-ok")) notice.hidden = false;
+} catch {}
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-cookies-ok]")) return;
+  e.target.closest(".cookies").hidden = true;
+  try { localStorage.setItem("kk-cookies-ok", "1"); } catch {}
+});
+
 // Welcome page: live preview of name, handle and color.
 document.addEventListener("input", (e) => {
   const form = e.target.closest(".welcome");
