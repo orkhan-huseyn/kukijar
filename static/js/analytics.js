@@ -9,7 +9,6 @@
     _i: [[meta.content, {
       api_host: host,
       defaults: "2026-08-30",
-      cookieless_mode: "always", // no cookies or banner; needs cookieless mode on in PostHog project settings
       disable_session_recording: true,
       capture_exceptions: true,
     }, "posthog"]],
