@@ -173,3 +173,8 @@ LIMIT sqlc.arg(lim);
 -- The viewer's step for a chapter, for the "post to this chapter" link.
 SELECT s.id FROM club_members m JOIN roadmap_steps s ON s.track_id = m.track_id
 WHERE m.club_id = $1 AND m.user_id = $2 AND s.chapter_id = $3;
+
+-- name: TrackChapters :many
+-- A member track's steps with their chapter numbers, for the composer.
+SELECT s.id, ch.position FROM roadmap_steps s JOIN club_chapters ch ON ch.id = s.chapter_id
+WHERE s.track_id = $1 ORDER BY ch.position;

@@ -1,6 +1,7 @@
 package clubs
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -87,4 +88,45 @@ func TestReadModels(t *testing.T) {
 	k.exec("UPDATE clubs SET ended_at = now()")
 	p, err = k.s.Get(ctx, nil, slug)
 	state("ended", StateClosed, p, err)
+}
+
+// The Start page asks who may host; the composer asks which chapters are open.
+func TestMayHostAndOpenSteps(t *testing.T) {
+	k := newClub(t)
+	ctx := k.ctx
+
+	if _, busy, err := k.s.MayHost(ctx, k.host); !errors.Is(err, ErrHostBusy) || busy == nil || busy.Title != "Book" || !busy.EndsOn.Equal(k.c.EndsOn(3)) {
+		t.Fatalf("busy host: %+v %v", busy, err)
+	}
+	a := k.person()
+	if _, _, err := k.s.MayHost(ctx, a); !errors.Is(err, ErrHostProbation) {
+		t.Fatalf("probation: %v", err)
+	}
+	k.exec("UPDATE users SET probation = false, trust = 0.5 WHERE id = $1", a.UserID)
+	if _, _, err := k.s.MayHost(ctx, a); !errors.Is(err, ErrHostTrust) {
+		t.Fatalf("low trust: %v", err)
+	}
+	k.exec("UPDATE users SET trust = 1.0 WHERE id = $1", a.UserID)
+	if n, _, err := k.s.MayHost(ctx, a); err != nil || n != CapSteady {
+		t.Fatalf("steady: %d %v", n, err)
+	}
+	k.exec("UPDATE users SET trust = 2.0 WHERE id = $1", a.UserID)
+	if n, _, err := k.s.MayHost(ctx, a); err != nil || n != CapTrusted {
+		t.Fatalf("trusted: %d %v", n, err)
+	}
+
+	// The read started today: only chapter 1 is open. A normal track is no club track.
+	tr := k.track(k.host)
+	ids, club, err := k.s.OpenSteps(ctx, tr)
+	if err != nil || !club || len(ids) != 1 || ids[0] != k.step(tr, 1) {
+		t.Fatalf("open steps: %v %v %v", ids, club, err)
+	}
+	k.exec("UPDATE clubs SET starts_on = starts_on - 7")
+	if ids, _, _ := k.s.OpenSteps(ctx, tr); len(ids) != 2 || ids[1] != k.step(tr, 2) {
+		t.Fatalf("a week later: %v", ids)
+	}
+	k.exec("INSERT INTO tracks (id, owner_id, slug, title) VALUES ('plain', $1, 'plain', 'Plain')", a.UserID)
+	if ids, club, err := k.s.OpenSteps(ctx, "plain"); err != nil || club || ids != nil {
+		t.Fatalf("plain track: %v %v %v", ids, club, err)
+	}
 }
