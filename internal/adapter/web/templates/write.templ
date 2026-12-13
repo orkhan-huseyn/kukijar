@@ -17,6 +17,7 @@ type WritePage struct {
 	TrackID    string
 	Steps      []roadmaps.Step // the track's roadmap; the picker shows only when there is one
 	PickStep   bool            // a new kuki: start on the current step
+	Club       bool            // a book club track: Steps are its open chapters, and a kuki needs one
 	DraftID    string
 	Revision   int
 	Status     string // the draft's: editing or posted
@@ -113,7 +114,7 @@ templ Write(p Page, w WritePage) {
 							</span>
 							<input type="hidden" name="track_title" value={ w.TrackTitle }/>
 							<input type="hidden" name="track" value={ w.TrackID }/>
-							@StepPicker(w.Steps, w.Content.StepID, false)
+							@StepPicker(w.Steps, w.Content.StepID, false, w.Club)
 						} else {
 							<span class="cmp-pick">
 							@trackIcon()
@@ -127,7 +128,7 @@ templ Write(p Page, w WritePage) {
 								<option value="new">+ Start a new track</option>
 							</select>
 							</span>
-							@StepPicker(w.Steps, w.Content.StepID, w.Status == "posted")
+							@StepPicker(w.Steps, w.Content.StepID, w.Status == "posted", w.Club)
 							<span class="cmp-status d-only" data-status>
 								if w.Saved {
 									Draft saved
@@ -370,13 +371,15 @@ func autoValue(b bool) string {
 }
 
 // StepPicker is the roadmap step next to the track. It renders an empty box when the track has no
-// roadmap, so changing the track can swap a picker in.
-templ StepPicker(steps []roadmaps.Step, selected string, disabled bool) {
+// roadmap, so changing the track can swap a picker in. On a club track (club) a kuki needs a chapter.
+templ StepPicker(steps []roadmaps.Step, selected string, disabled, club bool) {
 	<span id="cmp-step" class="cmp-step">
 		if len(steps) > 0 {
 			<svg class="cmp-pick-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"></circle><circle cx="18" cy="5" r="2.5"></circle><path d="M8.5 19H17a3.5 3.5 0 0 0 0-7H7a3.5 3.5 0 0 1 0-7h8.5"></path></svg>
-			<select id="cmp-step-sel" name="step" aria-label="Roadmap step (optional)" disabled?={ disabled }>
-				<option value="" selected?={ selected == "" }>No step</option>
+			<select id="cmp-step-sel" name="step" aria-label={ ifElse(club, "Chapter", "Roadmap step (optional)") } disabled?={ disabled }>
+				if !club {
+					<option value="" selected?={ selected == "" }>No step</option>
+				}
 				for _, s := range steps {
 					<option value={ s.ID } selected?={ s.ID == selected }>{ stepOption(s) }</option>
 				}

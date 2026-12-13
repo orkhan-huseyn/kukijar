@@ -1,0 +1,131 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/orkhan-huseyn/kukijar/internal/feature/clubs"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/follows"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/reactions"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/roadmaps"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/saves"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/tracks"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/config"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/db/dbtest"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/markdown"
+)
+
+func TestClubPages(t *testing.T) {
+	pool := dbtest.Pool(t)
+	ctx := context.Background()
+	cfg := config.Config{AppURL: "http://app", SessionSecret: "k"}
+	verifier := auth.NewVerifier(cfg.SessionSecret)
+	us := users.NewService(pool)
+	cs := clubs.NewService(pool)
+	h := NewRouter(Deps{Cfg: cfg, Pool: pool, Verifier: verifier, Users: us, Tracks: tracks.NewService(pool, us),
+		Roadmaps: roadmaps.NewService(pool, markdown.NewStep()), Clubs: cs, Posts: posts.NewService(pool, us, markdown.New("")),
+		Follows: follows.NewService(pool), Discover: discover.NewService(pool), Reactions: reactions.NewService(pool, us),
+		Saves: saves.NewService(pool, us)})
+
+	host := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
+	reader := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000002"}
+	for i, a := range []*auth.Actor{host, reader} {
+		if _, err := us.Onboard(ctx, a, users.OnboardInput{Handle: []string{"host", "reader"}[i], DisplayName: "U"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(ctx, "UPDATE users SET probation = false, trust = 1.0 WHERE id = $1", host.UserID); err != nil {
+		t.Fatal(err)
+	}
+
+	const csrfCookie = "c"
+	token := (&Server{cfg: cfg}).csrfToken(csrfCookie)
+	do := func(method, path string, as *auth.Actor, form url.Values, csrf bool) (int, string, string) {
+		req := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if csrf {
+			req.Header.Set("X-CSRF-Token", token)
+			req.AddCookie(&http.Cookie{Name: cookieCSRF, Value: csrfCookie})
+		}
+		if as != nil {
+			req.AddCookie(&http.Cookie{Name: cookieAccess, Value: verifier.Issue(*as)})
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code, rec.Header().Get("Location"), rec.Body.String()
+	}
+
+	// Start a read: the form, then a read with two chapters that opened a week ago.
+	if code, _, body := do("GET", "/reads/new", host, nil, true); code != 200 || !strings.Contains(body, "You can host") {
+		t.Fatalf("start form: %d", code)
+	}
+	start := url.Values{"book": {"Proofs"}, "question": {"Why?"}, "title": {"One", "", "Two"}, "pace_days": {"7"},
+		"starts_on": {clubs.Today().Format("2006-01-02")}, "track_name": {"Reading proofs"}, "topics": {"Logic"}}
+	if code, _, _ := do("POST", "/reads", host, start, false); code != 403 {
+		t.Errorf("start without CSRF: %d", code)
+	}
+	code, loc, _ := do("POST", "/reads", host, start, true)
+	if code != 303 || loc != "/reads/proofs" {
+		t.Fatalf("start: %d %s", code, loc)
+	}
+	if code, _, body := do("GET", "/reads/new", host, nil, true); code != 200 || !strings.Contains(body, "You already host a read") {
+		t.Errorf("busy host: %d", code)
+	}
+	// A newcomer sees why, and a send is refused with the reason by the form.
+	if code, _, body := do("POST", "/reads", reader, start, true); code != 422 || !strings.Contains(body, "You can’t host yet") || !strings.Contains(body, "Only full members can host.") {
+		t.Errorf("newcomer start: %d", code)
+	}
+
+	// Pages anyone can read, the ones that don’t exist, and the join form, which needs a sign-in.
+	for path, want := range map[string]int{"/reads/proofs": 200, "/reads/proofs/1": 200, "/reads/proofs/2": 200,
+		"/reads/proofs/3": 404, "/reads/proofs/x": 404, "/reads/nope": 404, "/reads/proofs/join": 303} {
+		if code, _, _ := do("GET", path, nil, nil, false); code != want {
+			t.Errorf("GET %s: %d, want %d", path, code, want)
+		}
+	}
+
+	// The reader asks, the host approves. Without CSRF, nothing happens.
+	if code, _, _ := do("POST", "/reads/proofs/requests", reader, url.Values{"answer": {"To learn"}, "track_name": {"My proofs"}}, false); code != 403 {
+		t.Errorf("request without CSRF: %d", code)
+	}
+	if code, loc, _ := do("POST", "/reads/proofs/requests", reader, url.Values{"answer": {"To learn"}, "track_name": {"My proofs"}}, true); code != 303 || loc != "/reads/proofs" {
+		t.Fatalf("request: %d %s", code, loc)
+	}
+	if code, _, _ := do("POST", "/reads/proofs/requests/"+reader.UserID+"/approve", reader, nil, true); code != 403 {
+		t.Errorf("approve by the reader: %d", code)
+	}
+	if code, loc, _ := do("POST", "/reads/proofs/requests/"+reader.UserID+"/approve", host, nil, true); code != 303 || !strings.HasPrefix(loc, "/reads/proofs") {
+		t.Fatalf("approve: %d %s", code, loc)
+	}
+
+	// The composer on the club track: only the open chapter, and no "No step".
+	var track string
+	if err := pool.QueryRow(ctx, "SELECT track_id FROM club_members WHERE user_id = $1", reader.UserID).Scan(&track); err != nil {
+		t.Fatal(err)
+	}
+	_, _, body := do("GET", "/write/steps?track="+track, reader, nil, true)
+	if strings.Contains(body, "No step") || !strings.Contains(body, ">One<") || strings.Contains(body, ">Two<") {
+		t.Errorf("club steps: %s", body)
+	}
+	if code, _, body := do("GET", "/write?track="+track, reader, nil, true); code != 200 || strings.Contains(body, "No step") {
+		t.Errorf("composer on the club track: %d", code)
+	}
+	_, _, body = do("GET", "/reads/proofs/1", reader, nil, true)
+	if !strings.Contains(body, "Post a kuki to this chapter") {
+		t.Error("chapter 1: no post button for a member")
+	}
+	if _, err := pool.Exec(ctx, "UPDATE clubs SET starts_on = starts_on - 7"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, body = do("GET", "/write/steps?track="+track, reader, nil, true); !strings.Contains(body, `selected>Two<`) {
+		t.Errorf("a week later: %s", body)
+	}
+}

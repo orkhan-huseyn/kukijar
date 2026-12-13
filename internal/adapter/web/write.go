@@ -283,12 +283,20 @@ func (s *Server) renderWrite(w http.ResponseWriter, r *http.Request, status int,
 			s.fail(w, r, err)
 			return
 		}
+		if wp.Steps, wp.Club, err = s.openChapters(ctx, wp.TrackID, wp.Steps); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	want := &wp.Content.StepID
 	if wp.PickStep {
 		want = nil
 	}
-	wp.Content.StepID = roadmaps.DefaultStep(wp.Steps, want)
+	if wp.Club {
+		wp.Content.StepID = chapterDefault(wp.Steps, want)
+	} else {
+		wp.Content.StepID = roadmaps.DefaultStep(wp.Steps, want)
+	}
 	p := s.page(r, title, "")
 	p.Content = true
 	w.Header().Set("Cache-Control", "no-store")
@@ -369,13 +377,21 @@ func (s *Server) writeSteps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var steps []roadmaps.Step
+	club := false
 	t, err := s.tracks.Owned(r.Context(), auth.ActorFrom(r.Context()), r.URL.Query().Get("track"))
 	if err == nil {
 		steps, err = s.roadmaps.Steps(r.Context(), t.ID)
+	}
+	if err == nil {
+		steps, club, err = s.openChapters(r.Context(), t.ID, steps)
 	}
 	if err != nil && !errors.Is(err, apperr.ErrNotFound) {
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, templates.StepPicker(steps, roadmaps.DefaultStep(steps, nil), false))
+	selected := roadmaps.DefaultStep(steps, nil)
+	if club {
+		selected = chapterDefault(steps, nil)
+	}
+	s.render(w, r, http.StatusOK, templates.StepPicker(steps, selected, false, club))
 }

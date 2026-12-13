@@ -11,6 +11,7 @@ import (
 	"github.com/orkhan-huseyn/kukijar/internal/adapter/api"
 	"github.com/orkhan-huseyn/kukijar/internal/adapter/cron"
 	"github.com/orkhan-huseyn/kukijar/internal/adapter/web/templates"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/clubs"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/drafts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/feed"
@@ -42,6 +43,7 @@ type Deps struct {
 	Users         *users.Service
 	Tracks        *tracks.Service
 	Roadmaps      *roadmaps.Service
+	Clubs         *clubs.Service
 	Trust         *trust.Service
 	Posts         *posts.Service
 	Media         *media.Service
@@ -64,6 +66,7 @@ type Server struct {
 	users     *users.Service
 	tracks    *tracks.Service
 	roadmaps  *roadmaps.Service
+	clubs     *clubs.Service
 	posts     *posts.Service
 	media     *media.Service
 	follows   *follows.Service
@@ -78,7 +81,7 @@ type Server struct {
 }
 
 func NewRouter(d Deps) http.Handler {
-	s := &Server{cfg: d.Cfg, pool: d.Pool, auth: d.Auth, verifier: d.Verifier, users: d.Users, tracks: d.Tracks, roadmaps: d.Roadmaps, posts: d.Posts, media: d.Media,
+	s := &Server{cfg: d.Cfg, pool: d.Pool, auth: d.Auth, verifier: d.Verifier, users: d.Users, tracks: d.Tracks, roadmaps: d.Roadmaps, clubs: d.Clubs, posts: d.Posts, media: d.Media,
 		follows: d.Follows, feed: d.Feed, reactions: d.Reactions, saves: d.Saves, discover: d.Discover, sharecard: d.Sharecard,
 		notes: d.Notifications, drafts: d.Drafts, store: d.Store}
 	templates.PostHogKey, templates.PostHogHost = d.Cfg.PostHogKey, d.Cfg.PostHogHost
@@ -106,6 +109,7 @@ func NewRouter(d Deps) http.Handler {
 	s.myInviteRoutes(mux)
 	s.trackRoutes(mux)
 	s.roadmapRoutes(mux)
+	s.clubRoutes(mux)
 	s.writeRoutes(mux)
 	s.draftRoutes(mux)
 	s.postRoutes(mux)
