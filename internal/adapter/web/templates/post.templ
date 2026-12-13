@@ -38,12 +38,12 @@ templ Post(p Page, t *posts.Thread, following bool, social Social, fold PostFold
 									@stepLine(t)
 								}
 							</div>
-							<span class="muted small">
-								{ fmt.Sprintf("kuki %d on this track", t.Number) }
+							<div class="thread-meta">
+								<span class="muted small">{ fmt.Sprintf("kuki %d on this track", t.Number) }</span>
 								if isAuthor(p, t) {
-									· <a class="edit-link" href={ templ.SafeURL("/p/" + t.Post.ID + "/edit") }>Edit</a>
+									@postMenu(t)
 								}
-							</span>
+							</div>
 						</div>
 						if t.Post.Title != "" {
 							<h1 class="thread-title">{ t.Post.Title }</h1>
@@ -116,6 +116,62 @@ templ Post(p Page, t *posts.Thread, following bool, social Social, fold PostFold
 					</p>
 				}
 			</aside>
+		</div>
+		if isAuthor(p, t) {
+			<dialog class="cmp-dialog rme-dialog" id="delete-kuki" closedby="any" aria-labelledby="del-h" aria-describedby="del-d">
+				<h2 id="del-h">Delete this kuki?</h2>
+				<p id="del-d">It disappears from your track, your followers’ feeds, Explore, RSS and everyone’s saved lists. Its reactions go with it.</p>
+				<span class="muted small">Deleting doesn’t give back today’s kuki.</span>
+				<form method="post" action={ templ.SafeURL("/p/" + t.Post.ID + "/delete") }>
+					<input type="hidden" name="csrf" value={ p.CSRF }/>
+					<button class="cmp-dlg-btn danger-fill" type="submit">Delete kuki</button>
+				</form>
+				<button class="cmp-dlg-btn" type="button" commandfor="delete-kuki" command="close" autofocus>Cancel</button>
+			</dialog>
+		}
+	}
+}
+
+// postMenu is the author's ⋯ menu: a dropdown on desktop, a bottom sheet on phones.
+templ postMenu(t *posts.Thread) {
+	<details class="post-menu">
+		<summary aria-label="More kuki options">
+			<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>
+		</summary>
+		<span class="sheet-backdrop" aria-hidden="true"></span>
+		<div class="share-menu" role="menu" aria-label="Kuki options">
+			<span class="sheet-grip" aria-hidden="true"></span>
+			<a class="share-opt" role="menuitem" href={ templ.SafeURL("/p/" + t.Post.ID + "/edit") }>
+				<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"></path></svg>
+				Edit kuki
+			</a>
+			<button class="share-opt danger" type="button" role="menuitem" commandfor="delete-kuki" command="show-modal" aria-haspopup="dialog">
+				<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg>
+				Delete kuki
+			</button>
+			<a class="cmp-dlg-btn sheet-close m-only" href={ templ.SafeURL("/p/" + t.Post.Slug) }>Cancel</a>
+		</div>
+	</details>
+}
+
+// PostDeleted confirms a delete and offers Undo.
+templ PostDeleted(p Page, d posts.Deleted) {
+	@Layout(p) {
+		<div class="post-layout">
+			<div class="post-main">
+				<section class="card deleted-box" role="status">
+					<h1>Kuki deleted</h1>
+					<p><span class="d-only">{ "“" + d.Label + "” is gone" }</span><span class="m-only">It’s gone</span> from your track, feeds, Explore and RSS.</p>
+					<div class="deleted-actions">
+						<form method="post" action={ templ.SafeURL("/p/" + d.ID + "/restore") }>
+							<input type="hidden" name="csrf" value={ p.CSRF }/>
+							<button class="btn btn-primary" type="submit">Undo</button>
+						</form>
+						<a class="btn" href={ templ.SafeURL("/@" + d.Handle + "/" + d.TrackSlug) }>Back to your track</a>
+					</div>
+					<span class="muted small">Undo works until you leave this page.</span>
+				</section>
+			</div>
 		</div>
 	}
 }

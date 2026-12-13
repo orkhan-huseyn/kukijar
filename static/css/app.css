@@ -417,7 +417,34 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .others-side { margin: 0; font-size: 15px; line-height: 1.5; }
 .others-side a { color: var(--text); font-weight: 600; }
 @media (max-width: 760px) { .thread-head, .thread-body { padding-left: 18px; padding-right: 18px; } .post-aside { max-width: none; } }
-.thread-track .edit-link { font-size: 12px; font-weight: 600; color: var(--text); text-decoration: underline; }
+.thread-meta { display: flex; align-items: center; gap: 6px; }
+/* Kuki page, author only: the ⋯ menu (a dropdown, a bottom sheet on phones) and the page after a delete. */
+.post-menu { position: relative; }
+.post-menu > summary { list-style: none; cursor: pointer; width: 36px; height: 36px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; color: var(--text); }
+.post-menu > summary::-webkit-details-marker { display: none; }
+.post-menu > summary:hover, .post-menu[open] > summary { background: var(--bg-soft); }
+.post-menu .share-menu { bottom: auto; top: calc(100% + 6px); width: 200px; }
+.post-menu .share-opt, .post-menu .share-opt:hover { width: 100%; gap: 10px; font: 500 14px var(--sans); color: var(--text); text-decoration: none; }
+.post-menu .share-opt.danger { color: var(--danger); }
+.cmp-dlg-btn.danger-fill { background: var(--danger-fill); color: #fff; }
+.deleted-box { padding: 28px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.deleted-box h1 { margin: 0; font-size: 20px; font-weight: 700; }
+.deleted-box p { margin: 0; font-size: 15px; line-height: 1.55; color: var(--text-secondary); }
+.deleted-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.deleted-actions form { margin: 0; }
+@media (max-width: 760px) {
+  .post-menu > summary { width: 44px; height: 44px; border: 0; }
+  .post-menu[open] .sheet-backdrop { display: block; position: fixed; inset: 0; z-index: 30; background: var(--bg-overlay); }
+  .post-menu .share-menu { position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 31; width: auto; border: 0; border-radius: 22px 22px 0 0;
+    padding: 10px 16px calc(32px + env(safe-area-inset-bottom)); gap: 4px; box-shadow: none; }
+  .post-menu .share-opt, .post-menu .share-opt:hover { min-height: 52px; gap: 12px; font-size: 16px; }
+  .post-menu .share-opt.danger { border-top: 1px solid var(--border-soft); border-radius: 0; }
+  .post-menu .sheet-close { margin-top: 8px; background: var(--bg-soft); color: var(--text); }
+  .deleted-box { padding: 20px; align-items: stretch; }
+  .deleted-actions { flex-direction: column; }
+  .deleted-actions .btn { width: 100%; height: 48px; justify-content: center; }
+}
 .thread-where { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .thread-track .step-line { align-self: flex-start; min-height: 28px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500;
   color: var(--text-muted); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }

@@ -135,7 +135,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 // Follow picker, share and status menus: click outside (or the sheet backdrop) or Esc closes them.
-const popovers = "details.follow-picker[open], details.share[open], details.status-menu[open], details.notes-sheet[open], details.followers[open], details.reactors[open]";
+const popovers = "details.follow-picker[open], details.share[open], details.status-menu[open], details.post-menu[open], details.notes-sheet[open], details.followers[open], details.reactors[open]";
 document.addEventListener("click", (e) => {
   document.querySelectorAll(popovers).forEach((d) => {
     if (!d.contains(e.target) || e.target.closest(".sheet-backdrop")) d.open = false;

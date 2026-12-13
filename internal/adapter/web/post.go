@@ -12,6 +12,9 @@ import (
 
 func (s *Server) postRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /p/{id}", s.postPage)
+	mux.HandleFunc("POST /p/{id}/delete", s.postDelete)
+	mux.HandleFunc("GET /p/{id}/deleted", s.postDeleted)
+	mux.HandleFunc("POST /p/{id}/restore", s.postRestore)
 }
 
 func (s *Server) postPage(w http.ResponseWriter, r *http.Request) {
@@ -69,4 +72,41 @@ func (s *Server) postPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.render(w, r, http.StatusOK, templates.Post(p, t, st.Follows(t.Track.ID), soc, fold))
+}
+
+func (s *Server) postDelete(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	id := r.PathValue("id")
+	if err := s.posts.Delete(r.Context(), auth.ActorFrom(r.Context()), id); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/p/"+id+"/deleted", http.StatusSeeOther)
+}
+
+// postDeleted offers Undo right after a delete.
+func (s *Server) postDeleted(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	d, err := s.posts.GetDeleted(r.Context(), auth.ActorFrom(r.Context()), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, templates.PostDeleted(s.page(r, "Kuki deleted · kukijar", ""), d))
+}
+
+func (s *Server) postRestore(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	slug, err := s.posts.Restore(r.Context(), auth.ActorFrom(r.Context()), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/p/"+slug, http.StatusSeeOther)
 }
