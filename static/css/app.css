@@ -2194,7 +2194,7 @@ div.bc-cover-list span { display: none; }
 .bc-chapter { gap: 16px; }
 
 @media (max-width: 760px) {
-  body:has(.bc-page) .m-header { display: none; }
+  body:has(.bc-page:not(.bc-reads)) .m-header { display: none; }
   .bc-mhead > span:first-of-type { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bc-chead { padding: 16px; gap: 6px; }
   .bc-start { margin-top: 0; }

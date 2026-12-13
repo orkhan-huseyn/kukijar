@@ -245,9 +245,6 @@ templ topBar(p Page) {
 				<span class="wordmark" aria-hidden="true">kukijar</span>
 			</a>
 			<nav class="nav" aria-label="Main">
-				if p.Viewer != nil {
-					<a href="/" aria-current={ current(p, "feed") }>Feed</a>
-				}
 				<a href="/explore" aria-current={ current(p, "explore") }>Explore</a>
 				<a href="/reads" aria-current={ current(p, "reads") }>Reads</a>
 			</nav>
