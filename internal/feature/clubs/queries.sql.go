@@ -64,6 +64,32 @@ func (q *Queries) ClubBySlug(ctx context.Context, slug string) (Club, error) {
 	return i, err
 }
 
+const clubOfTrack = `-- name: ClubOfTrack :one
+SELECT c.id, c.slug, c.host_id, c.title, c.authors, c.isbn, c.cover_path, c.question, c.starts_on, c.pace_days, c.cap, c.ended_at, c.created_at FROM clubs c JOIN club_members m ON m.club_id = c.id WHERE m.track_id = $1
+`
+
+// The club a member's track belongs to; no rows for any other track.
+func (q *Queries) ClubOfTrack(ctx context.Context, trackID string) (Club, error) {
+	row := q.db.QueryRow(ctx, clubOfTrack, trackID)
+	var i Club
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.HostID,
+		&i.Title,
+		&i.Authors,
+		&i.Isbn,
+		&i.CoverPath,
+		&i.Question,
+		&i.StartsOn,
+		&i.PaceDays,
+		&i.Cap,
+		&i.EndedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const clubSlugsLike = `-- name: ClubSlugsLike :many
 SELECT slug FROM clubs WHERE slug = $1 OR slug LIKE $1 || '-%'
 `
@@ -270,4 +296,16 @@ func (q *Queries) OpenClubsOfHost(ctx context.Context, hostID *string) ([]OpenCl
 		return nil, err
 	}
 	return items, nil
+}
+
+const stepChapter = `-- name: StepChapter :one
+SELECT COALESCE(ch.position, 0)::int FROM roadmap_steps s LEFT JOIN club_chapters ch ON ch.id = s.chapter_id WHERE s.id = $1
+`
+
+// The chapter position of a step; 0 when the step has no chapter.
+func (q *Queries) StepChapter(ctx context.Context, id string) (int32, error) {
+	row := q.db.QueryRow(ctx, stepChapter, id)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }

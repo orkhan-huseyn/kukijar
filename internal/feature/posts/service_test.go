@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/orkhan-huseyn/kukijar/internal/feature/clubs"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/apperr"
@@ -393,5 +394,50 @@ func TestDelete(t *testing.T) {
 	}
 	if err := s.Restore(ctx, a, ids[1]); !errors.Is(err, apperr.ErrNotFound) {
 		t.Fatalf("restore of a live kuki: %v", err)
+	}
+}
+
+// A kuki on a club track needs an open chapter, on create and on edit.
+func TestClubChapters(t *testing.T) {
+	pool := dbtest.Pool(t)
+	ctx := context.Background()
+	us := users.NewService(pool)
+	s := NewService(pool, us, markdown.New(""))
+	a := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
+	if _, err := us.Onboard(ctx, a, users.OnboardInput{Handle: "host", DisplayName: "H"}); err != nil {
+		t.Fatal(err)
+	}
+	pool.Exec(ctx, "UPDATE users SET probation = false")
+	c, err := clubs.NewService(pool).Start(ctx, a, clubs.StartInput{Title: "Book", Question: "Why?",
+		Chapters: []string{"One", "Two"}, StartsOn: clubs.Today(), PaceDays: 7, TrackName: "Reading"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var track, open, closed string
+	if err := pool.QueryRow(ctx, `SELECT m.track_id,
+			(SELECT id FROM roadmap_steps WHERE track_id = m.track_id AND position = 1),
+			(SELECT id FROM roadmap_steps WHERE track_id = m.track_id AND position = 2)
+		FROM club_members m WHERE m.club_id = $1`, c.ID).Scan(&track, &open, &closed); err != nil {
+		t.Fatal(err)
+	}
+	with := func(step string) Content { k := md("on a chapter"); k.StepID = step; return k }
+
+	var ve *apperr.ValidationError
+	for _, step := range []string{"", closed} {
+		if _, err := s.Create(ctx, a, CreateInput{TrackID: track, Content: with(step)}); !errors.As(err, &ve) || ve.Field != "step" {
+			t.Errorf("step %q: %v", step, err)
+		}
+	}
+	p, err := s.Create(ctx, a, CreateInput{TrackID: track, Content: with(open)})
+	if err != nil {
+		t.Fatalf("open chapter: %v", err)
+	}
+	for _, step := range []string{"", closed} {
+		if _, err := s.Update(ctx, a, p.ID, with(step)); !errors.As(err, &ve) || ve.Field != "step" {
+			t.Errorf("edit to step %q: %v", step, err)
+		}
+	}
+	if _, err := s.Update(ctx, a, p.ID, with(open)); err != nil {
+		t.Errorf("edit on the open chapter: %v", err)
 	}
 }
