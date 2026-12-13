@@ -51,6 +51,7 @@ func (s *Server) postDelete(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	t.Total-- // the track card beside it counts what's left
 	s.render(w, r, http.StatusOK, templates.PostDeleted(s.page(r, "Kuki deleted · kukijar", ""), t))
 }
 
