@@ -69,16 +69,14 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, handle, tab str
 	active := ""
 	if pr.IsMe {
 		active = "me"
-		if u.CanPost {
-			if pr.PostsLeft, pr.PostsLimit, err = s.posts.Allowance(r.Context(), auth.ActorFrom(r.Context())); err != nil {
+		if pr.PostsLeft, pr.PostsLimit, err = s.posts.Allowance(r.Context(), auth.ActorFrom(r.Context())); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if u.Probation {
+			if pr.Probation, err = s.users.Probation(r.Context(), u.ID); err != nil {
 				s.fail(w, r, err)
 				return
-			}
-			if u.Probation {
-				if pr.Probation, err = s.users.Probation(r.Context(), u.ID); err != nil {
-					s.fail(w, r, err)
-					return
-				}
 			}
 		}
 		switch tab {

@@ -206,13 +206,13 @@ func (s *Service) Save(ctx context.Context, actor *auth.Actor, id string, in Sav
 	return revision, savedAt, err
 }
 
-// canWrite: only people who can post write drafts. Those who lost access may still open and delete theirs.
+// canWrite: only people who finished onboarding write drafts.
 func (s *Service) canWrite(ctx context.Context, actor *auth.Actor) error {
 	if actor == nil {
 		return apperr.ErrForbidden
 	}
-	u, err := s.users.Get(ctx, actor.UserID)
-	if errors.Is(err, apperr.ErrNotFound) || (err == nil && !u.CanPost) {
+	_, err := s.users.Get(ctx, actor.UserID)
+	if errors.Is(err, apperr.ErrNotFound) {
 		return apperr.ErrForbidden
 	}
 	return err

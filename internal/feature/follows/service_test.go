@@ -24,7 +24,6 @@ func TestFollows(t *testing.T) {
 	for i, a := range []*auth.Actor{author, sel, all} {
 		us.Onboard(ctx, a, users.OnboardInput{Handle: "user" + string(rune('a'+i)), DisplayName: "U"})
 	}
-	pool.Exec(ctx, "UPDATE users SET can_post = true")
 	inf, _ := ts.Create(ctx, author, tracks.CreateInput{Title: "Inference"})
 	ddia, _ := ts.Create(ctx, author, tracks.CreateInput{Title: "DDIA"})
 

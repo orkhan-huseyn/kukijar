@@ -102,25 +102,19 @@ func (q *Queries) LastPostAt(ctx context.Context, authorID string) (time.Time, e
 }
 
 const lockMember = `-- name: LockMember :one
-SELECT trust, probation, invited_by, trust_week FROM users WHERE id = $1 FOR UPDATE
+SELECT trust, probation, trust_week FROM users WHERE id = $1 FOR UPDATE
 `
 
 type LockMemberRow struct {
 	Trust     float32
 	Probation bool
-	InvitedBy *string
 	TrustWeek pgtype.Date
 }
 
 func (q *Queries) LockMember(ctx context.Context, id string) (LockMemberRow, error) {
 	row := q.db.QueryRow(ctx, lockMember, id)
 	var i LockMemberRow
-	err := row.Scan(
-		&i.Trust,
-		&i.Probation,
-		&i.InvitedBy,
-		&i.TrustWeek,
-	)
+	err := row.Scan(&i.Trust, &i.Probation, &i.TrustWeek)
 	return i, err
 }
 
@@ -291,17 +285,14 @@ FROM (
     SELECT s.post_id, s.user_id, true FROM saves s WHERE s.post_id = ANY($1::text[])
 ) v
 JOIN users m ON m.id = v.user_id
-WHERE m.can_post AND NOT m.probation AND m.trust >= 0.8 AND v.user_id <> $2::uuid
-  AND NOT ($3::bool AND v.user_id IS NOT DISTINCT FROM $4::uuid)
+WHERE NOT m.probation AND m.trust >= 0.8 AND v.user_id <> $2::uuid
 GROUP BY v.post_id, v.user_id
 ORDER BY v.post_id, v.user_id
 `
 
 type ValuedParams struct {
-	PostIds         []string
-	Author          string
-	AuthorProbation bool
-	Inviter         *string
+	PostIds []string
+	Author  string
 }
 
 type ValuedRow struct {
@@ -312,12 +303,7 @@ type ValuedRow struct {
 
 // Counting members of each kuki (RFC 2.3, items 1-3): one row per member, saved when they also saved it.
 func (q *Queries) Valued(ctx context.Context, arg ValuedParams) ([]ValuedRow, error) {
-	rows, err := q.db.Query(ctx, valued,
-		arg.PostIds,
-		arg.Author,
-		arg.AuthorProbation,
-		arg.Inviter,
-	)
+	rows, err := q.db.Query(ctx, valued, arg.PostIds, arg.Author)
 	if err != nil {
 		return nil, err
 	}

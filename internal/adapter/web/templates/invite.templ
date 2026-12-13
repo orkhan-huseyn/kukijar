@@ -10,7 +10,8 @@ type InvitePage struct {
 	InviterPhoto  *string
 	Note          string
 	Expires       string
-	CanPost       bool // signed-in viewer already has posting rights
+	Member        bool // signed-in viewer is a full member already
+	OnProbation   bool // signed-in viewer is on probation and has started a track
 	Error         string
 	Login         LoginState
 	InviterTracks []Link // up to two active tracks, for "Lena is learning …"
@@ -48,9 +49,9 @@ templ Invite(p Page, inv InvitePage) {
 				<div class="invite-perks">
 					<h2>What this invite gives you</h2>
 					<ul>
-						@perk("✍️", "Post your kukis", "Start tracks and share what you learn as kukis, in short chunks.")
+						@perk("✍️", "Start as a full member", "You skip probation. Your kukis show in feeds, on Explore and on topic pages from the first one.")
 						@perk("🤝", firstName(inv.InviterName)+" vouches for you", "Your profile shows “Invited by "+inv.InviterName+"”. How you post reflects on both of you.")
-						@perk("🎟️", "Invite others later", "You get your own invites once readers value your kukis: a good reaction or a save.")
+						@perk("🎟️", "Invite others right away", "You get 2 invites of your own when you accept.")
 					</ul>
 				</div>
 				<details class="invite-rules">
@@ -75,12 +76,19 @@ templ Invite(p Page, inv InvitePage) {
 							</span>
 							<span>Signed in as <strong>{ p.Viewer.Name }</strong> · { "@" + p.Viewer.Handle }</span>
 						</div>
-						if inv.CanPost {
-							<p class="hint">You can already post, so you don’t need this invite. Pass it on to someone else.</p>
+						if inv.Member {
+							<p class="hint">You’re already a full member, so you don’t need this invite. Pass it on to someone else.</p>
 						} else {
+							if inv.OnProbation {
+								<p class="invite-prob">You’re on probation now. Accepting ends it: you become a full member and get 2 invites to give.</p>
+							}
 							<form method="post" action={ templ.SafeURL("/invite/" + inv.Code + "/accept") }>
 								<input type="hidden" name="csrf" value={ p.CSRF }/>
-								<button class="btn-auth btn-primary" type="submit">Accept invite and start a track</button>
+								if inv.OnProbation {
+									<button class="btn-auth btn-primary" type="submit">Accept invite and become a full member</button>
+								} else {
+									<button class="btn-auth btn-primary" type="submit">Accept invite and start a track</button>
+								}
 							</form>
 						}
 						<form method="post" action="/logout" class="center-text">
@@ -100,17 +108,17 @@ templ Invite(p Page, inv InvitePage) {
 				<div class="icon-circle neutral" aria-hidden="true">🎟️</div>
 				if inv.State == "used" {
 					<h1 id="dead-h">This invite has already been used</h1>
-					<p>{ "Each invite works for one person. Ask " + inv.InviterName + " for a new one, or keep reading without posting." }</p>
+					<p>{ "Each invite works for one person. Ask " + inv.InviterName + " for a new one" + deadEnd(p.Viewer == nil) }</p>
 				} else if inv.State == "cancelled" {
 					<h1 id="dead-h">This invite was cancelled</h1>
-					<p>{ "Ask " + inv.InviterName + " for a new one, or keep reading without posting." }</p>
+					<p>{ "Ask " + inv.InviterName + " for a new one" + deadEnd(p.Viewer == nil) }</p>
 				} else {
 					<h1 id="dead-h">This invite has expired</h1>
-					<p>{ "Invites last 14 days. Ask " + inv.InviterName + " to send a new one, or keep reading without posting." }</p>
+					<p>{ "Invites last 14 days. Ask " + inv.InviterName + " to send a new one" + deadEnd(p.Viewer == nil) }</p>
 				}
 				<a class="btn-auth btn-primary" href="/explore">Explore kukijar</a>
 				if p.Viewer == nil {
-					<a class="btn-auth btn-secondary" href="/login">Sign in to read and react</a>
+					<a class="btn-auth btn-secondary" href="/login">Sign in without an invite</a>
 				}
 			</section>
 		}
@@ -122,6 +130,14 @@ templ perk(icon, title, text string) {
 		<span class="perk-icon" aria-hidden="true">{ icon }</span>
 		<span class="perk-text"><strong>{ title }</strong><span>{ text }</span></span>
 	</li>
+}
+
+// deadEnd ends the text of an invite that can't be used: signed out, it offers signing in without one.
+func deadEnd(signedOut bool) string {
+	if signedOut {
+		return ", or sign in without one. You start on probation."
+	}
+	return "."
 }
 
 func firstName(name string) string {

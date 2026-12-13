@@ -59,7 +59,7 @@ func (s *Service) Invite(ctx context.Context, code string) (*InviteView, error) 
 		State: InviteStateAt(row.Invite, time.Now())}, nil
 }
 
-// CreateInvite spends one of the actor's invites. Only posters off probation have invites.
+// CreateInvite spends one of the actor's invites. Only full members have invites.
 // forName is a private label for the creator; note is shown on the invite page.
 func (s *Service) CreateInvite(ctx context.Context, actor *auth.Actor, forName, note string) (*Invite, error) {
 	if actor == nil {
@@ -91,7 +91,7 @@ func (s *Service) CreateInvite(ctx context.Context, actor *auth.Actor, forName, 
 	return &inv, err
 }
 
-// AcceptInvite gives the actor posting rights, recording who vouched for them. Each invite works once.
+// AcceptInvite ends the actor's probation, with its 2 invites, and records who vouched for them. Each invite works once.
 func (s *Service) AcceptInvite(ctx context.Context, actor *auth.Actor, code string) error {
 	if actor == nil {
 		return apperr.ErrForbidden
@@ -116,27 +116,29 @@ func (s *Service) AcceptInvite(ctx context.Context, actor *auth.Actor, code stri
 			return apperr.Invalid("invite", "This invite can't be used anymore")
 		case inv.CreatedBy == u.ID:
 			return apperr.Invalid("invite", "You can't accept your own invite")
-		case u.CanPost:
-			return apperr.Invalid("invite", "You can already post")
+		case !u.Probation:
+			return apperr.Invalid("invite", "You’re already a full member")
 		}
 		if err := q.UseInvite(ctx, UseInviteParams{Code: code, UsedBy: &u.ID}); err != nil {
 			return err
 		}
-		if err := q.SetCanPost(ctx, SetCanPostParams{ID: u.ID, InvitedBy: &inv.CreatedBy}); err != nil {
+		if err := q.SetInvitedBy(ctx, SetInvitedByParams{ID: u.ID, InvitedBy: &inv.CreatedBy}); err != nil {
+			return err
+		}
+		if _, err := q.EndProbation(ctx, u.ID); err != nil {
 			return err
 		}
 		inviter = inv.CreatedBy
 		return notifications.Notify(ctx, tx, notifications.Event{Kind: notifications.InviteAccepted, Recipient: inv.CreatedBy, Actor: u.ID})
 	})
 	if err == nil {
-		analytics.Capture(actor.UserID, "invite_accepted", analytics.Props{"inviter_id": inviter, "$set": map[string]any{"inviter_id": inviter}})
+		analytics.Capture(actor.UserID, "invite_accepted", analytics.Props{"inviter_id": inviter, "$set": map[string]any{"inviter_id": inviter, "probation": false}})
 	}
 	return err
 }
 
 type MyInvites struct {
 	Left      int32
-	CanPost   bool
 	Probation bool
 	Invites   []ListInvitesRow
 }
@@ -164,7 +166,7 @@ func (s *Service) MyInvites(ctx context.Context, actor *auth.Actor) (*MyInvites,
 		} else if err != nil {
 			return err
 		}
-		out.Left, out.CanPost, out.Probation = u.InvitesLeft, u.CanPost, u.Probation
+		out.Left, out.Probation = u.InvitesLeft, u.Probation
 		out.Invites, err = q.ListInvites(ctx, actor.UserID)
 		return err
 	})

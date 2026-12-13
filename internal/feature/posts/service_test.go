@@ -30,10 +30,11 @@ func TestPosts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.Create(ctx, a, CreateInput{Content: md("hi")}); !errors.Is(err, apperr.ErrForbidden) {
-		t.Fatalf("reader posted: %v", err)
+	stranger := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000009"} // signed in, no profile yet
+	if _, err := s.Create(ctx, stranger, CreateInput{Content: md("hi")}); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("someone without a profile posted: %v", err)
 	}
-	pool.Exec(ctx, "UPDATE users SET can_post = true, probation = false")
+	pool.Exec(ctx, "UPDATE users SET probation = false")
 	tr, _ := ts.Create(ctx, a, tracks.CreateInput{Title: "Inference"})
 	other, _ := ts.Create(ctx, b, tracks.CreateInput{Title: "Theirs"})
 
@@ -137,7 +138,7 @@ func TestUpdateAndImageCap(t *testing.T) {
 	b := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000002"}
 	us.Onboard(ctx, a, users.OnboardInput{Handle: "aaa", DisplayName: "A"})
 	us.Onboard(ctx, b, users.OnboardInput{Handle: "bbb", DisplayName: "B"})
-	pool.Exec(ctx, "UPDATE users SET can_post = true, probation = false")
+	pool.Exec(ctx, "UPDATE users SET probation = false")
 	tr, _ := ts.Create(ctx, a, tracks.CreateInput{Title: "T"})
 
 	pic := func(n int) []Block {
@@ -221,7 +222,7 @@ func TestTitleSlugs(t *testing.T) {
 	s := NewService(pool, us, markdown.New(""))
 	a := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
 	us.Onboard(ctx, a, users.OnboardInput{Handle: "aaa", DisplayName: "A"})
-	pool.Exec(ctx, "UPDATE users SET can_post = true, probation = false")
+	pool.Exec(ctx, "UPDATE users SET probation = false")
 	tr, _ := ts.Create(ctx, a, tracks.CreateInput{Title: "T"})
 	titled := func(title string, chunks ...string) Content { c := md(chunks...); c.Title = title; return c }
 
@@ -279,7 +280,7 @@ func TestPostSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, sql := range []string{
-		`UPDATE users SET can_post = true, probation = false`,
+		`UPDATE users SET probation = false`,
 		`INSERT INTO tracks (id, owner_id, slug, title) VALUES ('t1', $1, 'one', 'One'), ('t2', $1, 'two', 'Two')`,
 		`INSERT INTO roadmaps (track_id) VALUES ('t1'), ('t2')`,
 		`INSERT INTO roadmap_steps (id, track_id, position, title) VALUES ('s1', 't1', 1, 'First'), ('s2', 't1', 2, 'Second'), ('x1', 't2', 1, 'Elsewhere')`,
@@ -336,7 +337,7 @@ func TestDelete(t *testing.T) {
 	for i, x := range []*auth.Actor{a, b} {
 		us.Onboard(ctx, x, users.OnboardInput{Handle: fmt.Sprintf("user%d", i), DisplayName: "U"})
 	}
-	pool.Exec(ctx, "UPDATE users SET can_post = true, probation = false")
+	pool.Exec(ctx, "UPDATE users SET probation = false")
 	tr, _ := ts.Create(ctx, a, tracks.CreateInput{Title: "Inference"})
 	var ids []string
 	for i := 1; i <= 3; i++ {

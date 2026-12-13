@@ -29,6 +29,7 @@ const (
 	Folded         = "folded"
 	ProbationEnded = "probation_ended"
 	TrustLevel     = "trust_level"
+	PostingOpen    = "posting_open" // sent once, by the migration that opened posting to everyone
 )
 
 // Why a trust level moved. Empty when steady gains raised it.

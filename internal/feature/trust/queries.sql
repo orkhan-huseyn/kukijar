@@ -5,7 +5,7 @@ WHERE (trust_week IS NULL OR trust_week < @week::date) AND id > @after::uuid
 ORDER BY id LIMIT @lim;
 
 -- name: LockMember :one
-SELECT trust, probation, invited_by, trust_week FROM users WHERE id = $1 FOR UPDATE;
+SELECT trust, probation, trust_week FROM users WHERE id = $1 FOR UPDATE;
 
 -- name: SetTrust :exec
 UPDATE users SET trust = $2, trust_week = @week::date WHERE id = $1;
@@ -57,8 +57,7 @@ FROM (
     SELECT s.post_id, s.user_id, true FROM saves s WHERE s.post_id = ANY(@post_ids::text[])
 ) v
 JOIN users m ON m.id = v.user_id
-WHERE m.can_post AND NOT m.probation AND m.trust >= 0.8 AND v.user_id <> @author::uuid
-  AND NOT (@author_probation::bool AND v.user_id IS NOT DISTINCT FROM sqlc.narg(inviter)::uuid)
+WHERE NOT m.probation AND m.trust >= 0.8 AND v.user_id <> @author::uuid
 GROUP BY v.post_id, v.user_id
 ORDER BY v.post_id, v.user_id;
 

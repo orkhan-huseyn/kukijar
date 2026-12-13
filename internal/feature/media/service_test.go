@@ -56,11 +56,6 @@ func TestUpload(t *testing.T) {
 	a := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
 	us.Onboard(ctx, a, users.OnboardInput{Handle: "orkan", DisplayName: "O"})
 
-	if _, err := s.Upload(ctx, a, bytes.NewReader(pngBytes(2, 2))); !errors.Is(err, apperr.ErrForbidden) {
-		t.Fatalf("reader uploaded: %v", err)
-	}
-	pool.Exec(ctx, "UPDATE users SET can_post = true")
-
 	img, err := s.Upload(ctx, a, bytes.NewReader(pngBytes(30, 20)))
 	if err != nil || img.Width != 30 || img.Height != 20 || !strings.HasPrefix(img.URL, "https://cdn/"+a.UserID+"/") {
 		t.Fatalf("png: %+v %v", img, err)
@@ -167,7 +162,6 @@ func TestPrivateAndPrune(t *testing.T) {
 	s := NewService(pool, store, us)
 	a := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
 	us.Onboard(ctx, a, users.OnboardInput{Handle: "aaa", DisplayName: "A"})
-	pool.Exec(ctx, "UPDATE users SET can_post = true")
 
 	img, err := s.Upload(ctx, a, bytes.NewReader(pngBytes(2, 2)))
 	if err != nil {

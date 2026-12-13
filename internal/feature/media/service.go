@@ -57,8 +57,8 @@ func (s *Service) Upload(ctx context.Context, actor *auth.Actor, r io.Reader) (*
 	if actor == nil {
 		return nil, apperr.ErrForbidden
 	}
-	u, err := s.users.Get(ctx, actor.UserID)
-	if errors.Is(err, apperr.ErrNotFound) || (err == nil && !u.CanPost) {
+	_, err := s.users.Get(ctx, actor.UserID)
+	if errors.Is(err, apperr.ErrNotFound) {
 		return nil, apperr.ErrForbidden
 	} else if err != nil {
 		return nil, err

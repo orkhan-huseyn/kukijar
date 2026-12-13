@@ -86,9 +86,6 @@ func (s *Service) allowance(ctx context.Context, q *Queries, actor *auth.Actor) 
 	if err != nil {
 		return 0, 0, err
 	}
-	if !u.CanPost {
-		return 0, 0, nil
-	}
 	limit = dailyLimit
 	if u.Probation {
 		limit = probationCap
@@ -113,8 +110,6 @@ func (s *Service) Reserve(ctx context.Context, tx pgx.Tx, actor *auth.Actor) err
 	switch {
 	case err != nil:
 		return err
-	case limit == 0:
-		return apperr.ErrForbidden
 	case left == 0:
 		analytics.Capture(actor.UserID, "rate_limited", analytics.Props{"limit": limit})
 		return apperr.ErrRateLimited

@@ -79,11 +79,11 @@ func (f *fixture) exec(sql string, args ...any) {
 	}
 }
 
-// member adds an established member (can post, past probation) with the given trust.
+// member adds an established member (past probation) with the given trust.
 func (f *fixture) member(trust float32) string {
 	f.n++
 	id := fmt.Sprintf("00000000-0000-0000-0000-%012d", f.n)
-	f.exec(`INSERT INTO users (id, handle, display_name, color, can_post, probation, trust) VALUES ($1, $2, 'U', 'blue', true, false, $3)`,
+	f.exec(`INSERT INTO users (id, handle, display_name, color, probation, trust) VALUES ($1, $2, 'U', 'blue', false, $3)`,
 		id, fmt.Sprintf("member%d", f.n), trust)
 	f.exec(`INSERT INTO tracks (id, owner_id, slug, title) VALUES ($1::text, $1::uuid, 't', 'T')`, id)
 	return id
@@ -270,25 +270,24 @@ func TestGains(t *testing.T) {
 
 func TestCountingMembers(t *testing.T) {
 	f := newFixture(t)
-	inviter, r1, r2 := f.member(1.0), f.member(1.0), f.member(1.0)
-	newbie, low, reader := f.member(1.0), f.member(0.7), f.member(1.0)
+	r1, r2, r3 := f.member(1.0), f.member(1.0), f.member(1.0)
+	newbie, low := f.member(1.0), f.member(0.7)
 	f.exec(`UPDATE users SET probation = true WHERE id = $1`, newbie)
-	f.exec(`UPDATE users SET can_post = false WHERE id = $1`, reader)
 	author := f.member(1.0)
-	f.exec(`UPDATE users SET probation = true, invited_by = $2 WHERE id = $1`, author, inviter)
+	f.exec(`UPDATE users SET probation = true WHERE id = $1`, author)
 
 	k := f.post(author, w1.AddDate(0, 0, -3), false)
-	for _, u := range []string{inviter, r1, r2, newbie, low, reader} {
+	for _, u := range []string{r1, r2, newbie, low} {
 		f.react(u, k)
 	}
 	f.run(w1)
 	if f.events(author, "kuki") != 0 {
-		t.Fatal("counted the inviter, a member on probation, low trust or a reader")
+		t.Fatal("counted a member on probation or with low trust")
 	}
-	f.exec(`UPDATE users SET probation = false WHERE id = $1`, author)
+	f.react(r3, k)
 	f.run(weeks(1))
 	if f.events(author, "kuki") != 1 {
-		t.Fatal("the inviter should count after probation")
+		t.Fatal("3 established members should count")
 	}
 
 	// One member helps with at most 3 kukis of one author in 30 days.
@@ -298,7 +297,7 @@ func TestCountingMembers(t *testing.T) {
 		p := f.post(busy, w1.AddDate(0, 0, -3), false)
 		f.react(r1, p)
 		f.react(r2, p)
-		f.react(inviter, p)
+		f.react(r3, p)
 		ks = append(ks, p)
 	}
 	f.run(w1)

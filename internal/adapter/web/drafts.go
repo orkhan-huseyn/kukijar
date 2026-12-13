@@ -68,7 +68,7 @@ func (s *Server) draftFail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, apperr.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "This draft was deleted on another device."})
 	case errors.Is(err, apperr.ErrForbidden):
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Posting opens with an invite."})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "You can’t change this draft."})
 	case errors.Is(err, apperr.ErrRateLimited):
 		_, limit, _ := s.posts.Allowance(r.Context(), auth.ActorFrom(r.Context()))
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": limitMessage(limit)})

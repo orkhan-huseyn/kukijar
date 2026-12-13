@@ -16,7 +16,7 @@ func (s *Server) notificationRoutes(mux *http.ServeMux) {
 // Notification is structured, never a sentence: the app words it from kind.
 type Notification struct {
 	ID        string     `json:"id"`
-	Kind      string     `json:"kind"` // reaction, follow, new_track, invite_accepted, slop, folded, probation_ended, trust_level
+	Kind      string     `json:"kind"` // reaction, follow, new_track, invite_accepted, slop, folded, probation_ended, trust_level, posting_open
 	Actors    []Actor    `json:"actors"`
 	HasMore   bool       `json:"has_more"` // "and others"
 	PostID    string     `json:"post_id,omitempty"`

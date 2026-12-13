@@ -25,8 +25,8 @@ func TestOnboard(t *testing.T) {
 	if err != nil || u.Handle != "orkan" || u.DisplayName != "Orkan" || !slices.Contains(Colors, u.Color) {
 		t.Fatalf("onboard: %+v %v", u, err)
 	}
-	if u.CanPost || !u.Probation {
-		t.Fatalf("new users must not post yet: %+v", u)
+	if !u.Probation {
+		t.Fatalf("new users start on probation: %+v", u)
 	}
 	again, err := s.Onboard(ctx, a, OnboardInput{Handle: "other", DisplayName: "X"})
 	if err != nil || again.Handle != "orkan" {

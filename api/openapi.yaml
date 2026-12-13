@@ -307,7 +307,7 @@ paths:
     post:
       tags: [Kukis]
       summary: Post a kuki
-      description: Uses one of the day's posts (see standing.posts_left). Needs posting access (an accepted invite).
+      description: Uses one of the day's posts (see standing.posts_left). Needs a profile first.
       requestBody:
         required: true
         content:
@@ -661,7 +661,6 @@ paths:
                 type: object
                 properties:
                   left: { type: integer }
-                  can_post: { type: boolean }
                   probation: { type: boolean, description: Invites open after probation. }
                   invites: { type: array, items: { $ref: "#/components/schemas/Invite" } }
         "401": { $ref: "#/components/responses/Error" }
@@ -719,8 +718,8 @@ paths:
   /api/v1/invites/{code}/accept:
     post:
       tags: [Invites]
-      summary: Accept an invite, which opens posting
-      description: Needs a profile first (403 before onboarding).
+      summary: Accept an invite, which ends probation and gives 2 invites
+      description: Needs a profile first (403 before onboarding). 422 for a full member.
       parameters: [{ name: code, in: path, required: true, schema: { type: string } }]
       responses:
         "204": { description: Accepted }
@@ -933,7 +932,6 @@ components:
       type: object
       description: '"Your standing": only the person sees it.'
       properties:
-        can_post: { type: boolean }
         trust: { type: string, enum: [Rebuilding, Steady, Trusted] }
         posts_left: { type: integer, description: "Posts left today: the day resets at midnight in the X-Timezone headers zone (IANA name, e.g. Europe/Berlin), UTC without it." }
         posts_limit: { type: integer }
@@ -1152,7 +1150,7 @@ components:
       description: Structured, never a sentence; the app words it from kind.
       properties:
         id: { type: string }
-        kind: { type: string, enum: [reaction, follow, new_track, invite_accepted, slop, folded, probation_ended, trust_level] }
+        kind: { type: string, enum: [reaction, follow, new_track, invite_accepted, slop, folded, probation_ended, trust_level, posting_open] }
         actors:
           type: array
           maxItems: 2

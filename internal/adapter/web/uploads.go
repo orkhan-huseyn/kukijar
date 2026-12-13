@@ -77,7 +77,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		case errors.As(err, &tooBig):
 			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "Images can be up to 5 MB"})
 		case errors.Is(err, apperr.ErrForbidden):
-			writeJSON(w, http.StatusForbidden, map[string]any{"error": "Posting opens with an invite"})
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "You can’t upload images here"})
 		default:
 			logErr(r, "upload", err)
 			writeJSON(w, http.StatusBadGateway, map[string]any{"error": "Upload failed. Try again."})

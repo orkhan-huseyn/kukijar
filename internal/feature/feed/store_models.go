@@ -31,7 +31,6 @@ type User struct {
 	Color               string
 	InvitedBy           *string
 	Trust               float32
-	CanPost             bool
 	Probation           bool
 	InvitesLeft         int32
 	IsModerator         bool

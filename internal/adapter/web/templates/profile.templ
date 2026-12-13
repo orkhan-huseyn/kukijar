@@ -57,19 +57,17 @@ templ Profile(p Page, pr ProfilePage) {
 				@FollowPicker(p, pr.User.DisplayName, pr.User.ID, pr.Tracks, pr.Follow, "/@"+pr.User.Handle)
 			}
 		</section>
-		if pr.IsMe && pr.User.CanPost {
+		if pr.IsMe {
 			@standing(pr)
 		}
 		if pr.IsMe {
 			<nav class="profile-tabs" aria-label="Your profile">
 				<div class="profile-tabs-links" role="tablist">
 					<a role="tab" href={ templ.SafeURL("/@" + pr.User.Handle) } aria-selected={ boolString(pr.Tab == "") } aria-current={ ariaCurrent(pr.Tab == "") }>Tracks</a>
-					if pr.User.CanPost || len(pr.Drafts) > 0 {
-						<a role="tab" href="/drafts" aria-selected={ boolString(pr.Tab == "drafts") } aria-current={ ariaCurrent(pr.Tab == "drafts") }>
-							Drafts
-							<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
-						</a>
-					}
+					<a role="tab" href="/drafts" aria-selected={ boolString(pr.Tab == "drafts") } aria-current={ ariaCurrent(pr.Tab == "drafts") }>
+						Drafts
+						<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+					</a>
 					<a role="tab" href="/saved" aria-selected={ boolString(pr.Tab == "saved") } aria-current={ ariaCurrent(pr.Tab == "saved") }>
 						Saved
 						<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
@@ -79,7 +77,7 @@ templ Profile(p Page, pr ProfilePage) {
 					<span class="muted">Only you can see your drafts</span>
 				} else if pr.Tab == "saved" {
 					<span class="muted">Only you can see what you save</span>
-				} else if pr.User.CanPost {
+				} else {
 					<a class="btn btn-sm" href="/tracks/new">
 						@plusIcon("14")
 						New track
@@ -122,10 +120,8 @@ templ profileTracks(p Page, pr ProfilePage) {
 	<section class="profile-tracks" role="tabpanel" aria-label="Tracks">
 		if len(pr.Tracks) == 0 {
 			<p class="empty">
-				if pr.IsMe && pr.User.CanPost {
+				if pr.IsMe {
 					You haven’t started a track yet. <a href="/tracks/new">Start one</a>{ " for the first thing you’re learning." }
-				} else if pr.IsMe {
-					You can read, follow, react and save. Posting opens with an invite from a member.
 				} else {
 					{ pr.User.DisplayName } hasn’t started a track yet.
 				}
@@ -179,18 +175,30 @@ templ standing(pr ProfilePage) {
 			<span class="d-only">Your standing</span><span class="m-only">Only you</span>
 		</span>
 		<ul class="standing-chips">
-			<li>
+			<li class="st-tipwrap">
 				if pr.User.Probation {
-					{{ tip := probationTip(pr.Probation) }}
-					<span class="st-chip" tabindex="0" title={ tip } aria-label={ tip }>
+					<span class="st-chip" tabindex="0" aria-label={ probationTip(pr.Probation) } aria-describedby="st-post-tip">
 						<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
 						Probation
 						<span class="st-steps" aria-hidden="true">
-							for _, ok := range []bool{pr.Probation.PeopleOK(), pr.Probation.PostsOK(), !pr.Probation.Folded, pr.Probation.WeekOK()} {
-								<span class={ templ.KV("on", ok) }></span>
+							for _, c := range probationChecks(pr.Probation) {
+								<span class={ templ.KV("on", c.ok) }></span>
 							}
 						</span>
 					</span>
+					<div id="st-post-tip" class="st-tip" role="tooltip">
+						<p class="st-tip-h">On probation</p>
+						<p>Your kukis reach only your followers for now.</p>
+						<ul>
+							for _, c := range probationChecks(pr.Probation) {
+								<li class={ templ.KV("on", c.ok) }>
+									<span aria-hidden="true">{ tipMark(c.ok) }</span>
+									{ c.txt }
+								</li>
+							}
+						</ul>
+						<p class="st-tip-foot">An invite from a full member ends it now.</p>
+					</div>
 				} else {
 					<span class="st-chip st-full" tabindex="0" title="Full member: your kukis show in feeds, on Explore and on topic pages." aria-label="Full member: your kukis show in feeds, on Explore and on topic pages.">
 						<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg>
@@ -240,7 +248,40 @@ templ lockIcon(size string) {
 	<svg aria-hidden="true" width={ size } height={ size } viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
 }
 
-// probationTip lists the four checks for leaving probation, in the house rules' order.
+type probationCheck struct {
+	ok  bool
+	txt string
+}
+
+// probationChecks are the four checks for leaving probation, in the house rules' order, as the tooltip words them.
+func probationChecks(p users.Probation) []probationCheck {
+	people := fmt.Sprintf("%d of 3 members so far", p.People)
+	if p.PeopleOK() {
+		people = "3 members valued your kukis"
+	}
+	posts := fmt.Sprintf("Only %d %s so far", p.Posts, plural(p.Posts, "kuki", "kukis"))
+	if p.PostsOK() {
+		posts = "Across 2 kukis"
+	}
+	folded := "Nothing folded"
+	if p.Folded {
+		folded = "A kuki is folded"
+	}
+	week := fmt.Sprintf("%d more %s", p.DaysLeft, plural(p.DaysLeft, "day", "days"))
+	if p.WeekOK() {
+		week = "A week since your first kuki"
+	}
+	return []probationCheck{{p.PeopleOK(), people}, {p.PostsOK(), posts}, {!p.Folded, folded}, {p.WeekOK(), week}}
+}
+
+func tipMark(ok bool) string {
+	if ok {
+		return "✓"
+	}
+	return "○"
+}
+
+// probationTip is the chip's label: the same four checks in one line.
 func probationTip(p users.Probation) string {
 	people := fmt.Sprintf("%d of 3 members so far", p.People)
 	if p.PeopleOK() {
@@ -258,7 +299,7 @@ func probationTip(p users.Probation) string {
 	if p.WeekOK() {
 		week = "✓ a week since your first kuki"
 	}
-	return "On probation: your kukis reach only your followers. " + strings.Join([]string{people, posts, folded, week}, " · ") + "."
+	return "On probation: your kukis reach only your followers. " + strings.Join([]string{people, posts, folded, week}, " · ") + ". An invite from a full member ends it now."
 }
 
 func boolString(b bool) string {

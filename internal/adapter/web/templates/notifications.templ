@@ -207,6 +207,8 @@ templ noteRow(p Page, n NotificationsPage, it notifications.Item) {
 				<a class="note-link" href={ templ.SafeURL("/p/" + it.PostSlug) } aria-label={ "Open your kuki “" + postTitle(it) + "”" }></a>
 			case notifications.ProbationEnded:
 				<a class="note-link" href={ templ.SafeURL("/@" + p.Viewer.Handle) } aria-label="See your standing"></a>
+			case notifications.PostingOpen:
+				<a class="note-link" href="/tracks/new" aria-label="Start a track"></a>
 			case notifications.TrustLevel:
 				if it.PostSlug != "" {
 					<a class="note-link" href={ templ.SafeURL("/p/" + it.PostSlug) } aria-label={ trustHead(it) + ". Open the kuki" }></a>
@@ -219,6 +221,8 @@ templ noteRow(p Page, n NotificationsPage, it notifications.Item) {
 			switch it.Kind {
 				case notifications.Slop:
 					<span class="note-sys note-slop">🗑️</span>
+				case notifications.PostingOpen:
+					<span class="note-sys note-ok"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"></path></svg></span>
 				case notifications.ProbationEnded:
 					<span class="note-sys note-ok"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></svg></span>
 				case notifications.TrustLevel:
@@ -332,6 +336,8 @@ templ noteRow(p Page, n NotificationsPage, it notifications.Item) {
 				case notifications.Folded:
 					<p>Readers folded <strong>{ "“" + postTitle(it) + "”" }</strong> <span class="note-muted m-only">· { Ago(it.When) }</span></p>
 					<span class="note-muted">It stays on your track, collapsed in feeds. Open it to read the reasons and edit.</span>
+				case notifications.PostingOpen:
+					<p><strong>You can post now.</strong> <span class="d-only">Start a track: your kukis reach your followers while you’re on probation.</span><span class="m-only">Start a track. <span class="note-muted">· { Ago(it.When) }</span></span></p>
 				case notifications.ProbationEnded:
 					<p><strong>Your probation is over.</strong> <span class="d-only">Your kukis now show on Explore and topic pages, and you have invites to give.</span><span class="m-only">Your kukis now show on Explore. <span class="note-muted">· { Ago(it.When) }</span></span></p>
 				case notifications.TrustLevel:

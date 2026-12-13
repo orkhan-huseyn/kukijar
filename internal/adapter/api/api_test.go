@@ -116,10 +116,10 @@ func TestAPI(t *testing.T) {
 
 	tomas := v.Issue(auth.Actor{UserID: "00000000-0000-0000-0000-00000000000b", Provider: "google"})
 	c.want(201, "POST", "/api/v1/me", tomas, map[string]string{"handle": "tomas", "display_name": "Tomás Ruiz"})
-	pool.Exec(ctx, "UPDATE users SET can_post = true, probation = false, invites_left = 2")
+	pool.Exec(ctx, "UPDATE users SET probation = false, invites_left = 2")
 
 	me := c.want(200, "PATCH", "/api/v1/me", amira, map[string]string{"bio": "Historian."})
-	if me["bio"] != "Historian." || me["name"] != "Amira Haddad" || me["standing"].(map[string]any)["can_post"] != true {
+	if me["bio"] != "Historian." || me["name"] != "Amira Haddad" || me["standing"].(map[string]any)["probation"] != nil {
 		t.Fatalf("me: %v", me)
 	}
 

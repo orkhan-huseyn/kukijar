@@ -25,7 +25,7 @@ func TestInvites(t *testing.T) {
 	if _, err := s.CreateInvite(ctx, lena, "", "hi"); !errors.Is(err, apperr.ErrForbidden) {
 		t.Fatalf("user without invites created one: %v", err)
 	}
-	pool.Exec(ctx, "UPDATE users SET can_post = true, probation = false, invites_left = 1 WHERE id = $1", lena.UserID)
+	pool.Exec(ctx, "UPDATE users SET probation = false, invites_left = 1 WHERE id = $1", lena.UserID)
 	inv, err := s.CreateInvite(ctx, lena, " Amira ", " Start a track! ")
 	if err != nil || len(inv.Code) != 12 || inv.Note != "Start a track!" || inv.ForName != "Amira" {
 		t.Fatalf("create: %+v %v", inv, err)
@@ -49,8 +49,8 @@ func TestInvites(t *testing.T) {
 		t.Fatalf("accept: %v", err)
 	}
 	u, _ := s.Get(ctx, amira.UserID)
-	if !u.CanPost || !u.Probation || u.InvitedBy == nil || *u.InvitedBy != lena.UserID {
-		t.Fatalf("after accept: %+v", u)
+	if u.Probation || u.InvitesLeft != 2 || u.ProbationEndedAt == nil || u.InvitedBy == nil || *u.InvitedBy != lena.UserID {
+		t.Fatalf("after accept: a full member with 2 invites, invited by lena: %+v", u)
 	}
 	if view, _ := s.Invite(ctx, inv.Code); view.State != InviteUsed {
 		t.Fatalf("state after use: %s", view.State)
@@ -74,6 +74,9 @@ func TestInvites(t *testing.T) {
 	pending, err := s.CreateInvite(ctx, lena, "", "")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if err := s.AcceptInvite(ctx, amira, pending.Code); !errors.As(err, &ve) {
+		t.Fatalf("a full member accepted a second invite: %v", err)
 	}
 	if err := s.CancelInvite(ctx, amira, pending.Code); !errors.As(err, &ve) {
 		t.Fatalf("someone else cancelled it: %v", err)
