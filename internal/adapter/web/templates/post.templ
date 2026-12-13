@@ -169,17 +169,36 @@ templ PostDelete(p Page, t *posts.Thread) {
 // PostDeleted is the answer to a delete. Undo lives only here: the page can't be opened again.
 templ PostDeleted(p Page, t *posts.Thread) {
 	@Layout(p) {
-		<div class="rme-confirm">
-			<section class="cmp-dialog" role="status">
-				<h1>Kuki deleted</h1>
-				<p>“{ posts.Label(t.Post.Title, t.Chunks[0].BodyHtml, 60) }” is gone from your track, feeds, Explore and RSS.</p>
-				<form method="post" action={ templ.SafeURL("/p/" + t.Post.ID + "/restore") }>
-					<input type="hidden" name="csrf" value={ p.CSRF }/>
-					<button class="cmp-dlg-btn primary" type="submit">Undo</button>
-				</form>
-				<a class="cmp-dlg-btn bordered" href={ templ.SafeURL(trackURL(t)) }>Back to your track</a>
-				<p class="muted small">Undo works until you leave this page.</p>
-			</section>
+		<div class="post-layout kuki-gone">
+			<a class="back" href="/">← Back to feed</a>
+			<div class="post-main">
+				<section class="card gone-card" role="status">
+					<h1>Kuki deleted</h1>
+					<p class="d-only">“{ posts.Label(t.Post.Title, t.Chunks[0].BodyHtml, 60) }” is gone from your track, feeds, Explore and RSS.</p>
+					<p class="m-only">It’s gone from your track, feeds, Explore and RSS.</p>
+					<div class="gone-actions">
+						<form method="post" action={ templ.SafeURL("/p/" + t.Post.ID + "/restore") }>
+							<input type="hidden" name="csrf" value={ p.CSRF }/>
+							<button class="btn btn-primary" type="submit">Undo</button>
+						</form>
+						<a class="btn btn-line" href={ templ.SafeURL(trackURL(t)) }>Back to your track</a>
+					</div>
+					<span class="gone-hint">Undo works until you leave this <span class="d-only">page</span><span class="m-only">screen</span>.</span>
+				</section>
+			</div>
+			<aside class="post-aside">
+				<div class="card track-side">
+					<h2><a href={ templ.SafeURL(trackURL(t)) }>{ t.Track.Title }</a></h2>
+					if t.Track.Description != "" {
+						<p class="muted">{ t.Track.Description }</p>
+					}
+					<div class="chips">
+						<span class={ "status", "status-" + t.Track.Status }>{ statusLabel(t.Track.Status) }</span>
+						<span class="status">{ postsLabel(t.Total) }</span>
+					</div>
+					@TrackActions(p, t.Track.ID, false, false, trackURL(t))
+				</div>
+			</aside>
 		</div>
 	}
 }

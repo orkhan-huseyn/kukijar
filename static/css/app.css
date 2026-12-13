@@ -1941,8 +1941,23 @@ dialog.rme-dialog .cmp-dlg-btn, .rme-confirm .cmp-dlg-btn { width: 100%; }
 .rme-confirm { padding: 48px 16px; display: flex; justify-content: center; }
 .rme-confirm .cmp-dialog { border: 1px solid var(--border); }
 .rme-confirm form { display: contents; }
-.rme-confirm h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
-.cmp-dlg-btn.bordered { border: 1px solid var(--ink); color: var(--ink); }
+/* Kuki deleted: the card that takes the kuki's place, with Undo */
+.gone-card { padding: 28px; border-radius: 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.gone-card h1 { margin: 0; font-size: 20px; font-weight: 700; }
+.gone-card p { margin: 0; font-size: 15px; line-height: 1.55; color: var(--text-body); }
+.gone-actions { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 10px; }
+.gone-actions form { display: contents; }
+.gone-actions .btn { padding: 0 16px; border-radius: 10px; }
+.gone-actions .btn-line { border-color: var(--ink); color: var(--ink); }
+.gone-hint { font-size: 13px; color: var(--text-muted); }
+@media (max-width: 760px) {
+  .kuki-gone > .back, .kuki-gone .post-aside { display: none; }
+  .gone-card { padding: 20px; border-radius: 16px; align-items: stretch; }
+  .gone-card p { line-height: 1.5; }
+  .gone-actions { flex-direction: column; }
+  .gone-actions .btn { height: 48px; border-radius: 12px; justify-content: center; font-size: 15px; }
+  .gone-hint { text-align: center; }
+}
 
 @media (max-width: 760px) {
   .rme-title-row { flex: 1; min-width: 0; }
