@@ -10,6 +10,17 @@ import (
 	"time"
 )
 
+const chapterCount = `-- name: ChapterCount :one
+SELECT count(*)::int FROM club_chapters WHERE club_id = $1
+`
+
+func (q *Queries) ChapterCount(ctx context.Context, clubID string) (int32, error) {
+	row := q.db.QueryRow(ctx, chapterCount, clubID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const chapters = `-- name: Chapters :many
 SELECT id, club_id, position, title FROM club_chapters WHERE club_id = $1 ORDER BY position
 `
@@ -121,6 +132,89 @@ INSERT INTO roadmaps (track_id) VALUES ($1)
 func (q *Queries) CreateRoadmap(ctx context.Context, trackID string) error {
 	_, err := q.db.Exec(ctx, createRoadmap, trackID)
 	return err
+}
+
+const declineRequest = `-- name: DeclineRequest :execrows
+UPDATE club_requests SET status = 'declined', declines = declines + 1, answer = NULL, updated_at = now()
+WHERE club_id = $1 AND user_id = $2 AND status = 'pending'
+`
+
+type DeclineRequestParams struct {
+	ClubID string
+	UserID string
+}
+
+func (q *Queries) DeclineRequest(ctx context.Context, arg DeclineRequestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, declineRequest, arg.ClubID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteMember = `-- name: DeleteMember :one
+DELETE FROM club_members WHERE club_id = $1 AND user_id = $2 RETURNING track_id
+`
+
+type DeleteMemberParams struct {
+	ClubID string
+	UserID string
+}
+
+func (q *Queries) DeleteMember(ctx context.Context, arg DeleteMemberParams) (string, error) {
+	row := q.db.QueryRow(ctx, deleteMember, arg.ClubID, arg.UserID)
+	var track_id string
+	err := row.Scan(&track_id)
+	return track_id, err
+}
+
+const deletePendingRequest = `-- name: DeletePendingRequest :one
+DELETE FROM club_requests WHERE club_id = $1 AND user_id = $2 AND status = 'pending' RETURNING track_name
+`
+
+type DeletePendingRequestParams struct {
+	ClubID string
+	UserID string
+}
+
+func (q *Queries) DeletePendingRequest(ctx context.Context, arg DeletePendingRequestParams) (string, error) {
+	row := q.db.QueryRow(ctx, deletePendingRequest, arg.ClubID, arg.UserID)
+	var track_name string
+	err := row.Scan(&track_name)
+	return track_name, err
+}
+
+const endClub = `-- name: EndClub :exec
+UPDATE clubs SET ended_at = now() WHERE id = $1 AND ended_at IS NULL
+`
+
+func (q *Queries) EndClub(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, endClub, id)
+	return err
+}
+
+const getRequest = `-- name: GetRequest :one
+SELECT club_id, user_id, answer, track_name, declines, status, updated_at FROM club_requests WHERE club_id = $1 AND user_id = $2
+`
+
+type GetRequestParams struct {
+	ClubID string
+	UserID string
+}
+
+func (q *Queries) GetRequest(ctx context.Context, arg GetRequestParams) (ClubRequest, error) {
+	row := q.db.QueryRow(ctx, getRequest, arg.ClubID, arg.UserID)
+	var i ClubRequest
+	err := row.Scan(
+		&i.ClubID,
+		&i.UserID,
+		&i.Answer,
+		&i.TrackName,
+		&i.Declines,
+		&i.Status,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const insertChapter = `-- name: InsertChapter :exec
@@ -235,6 +329,32 @@ func (q *Queries) InsertMember(ctx context.Context, arg InsertMemberParams) erro
 	return err
 }
 
+const lockClub = `-- name: LockClub :one
+SELECT id, slug, host_id, title, authors, isbn, cover_path, question, starts_on, pace_days, cap, ended_at, created_at FROM clubs WHERE slug = $1 FOR UPDATE
+`
+
+// Locked so the host's decisions and edits on one read go one at a time.
+func (q *Queries) LockClub(ctx context.Context, slug string) (Club, error) {
+	row := q.db.QueryRow(ctx, lockClub, slug)
+	var i Club
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.HostID,
+		&i.Title,
+		&i.Authors,
+		&i.Isbn,
+		&i.CoverPath,
+		&i.Question,
+		&i.StartsOn,
+		&i.PaceDays,
+		&i.Cap,
+		&i.EndedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const lockHost = `-- name: LockHost :one
 SELECT probation, trust FROM users WHERE id = $1 FOR UPDATE
 `
@@ -250,6 +370,33 @@ func (q *Queries) LockHost(ctx context.Context, id string) (LockHostRow, error) 
 	var i LockHostRow
 	err := row.Scan(&i.Probation, &i.Trust)
 	return i, err
+}
+
+const memberCount = `-- name: MemberCount :one
+SELECT count(*)::int FROM club_members WHERE club_id = $1
+`
+
+func (q *Queries) MemberCount(ctx context.Context, clubID string) (int32, error) {
+	row := q.db.QueryRow(ctx, memberCount, clubID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const memberTrack = `-- name: MemberTrack :one
+SELECT track_id FROM club_members WHERE club_id = $1 AND user_id = $2
+`
+
+type MemberTrackParams struct {
+	ClubID string
+	UserID string
+}
+
+func (q *Queries) MemberTrack(ctx context.Context, arg MemberTrackParams) (string, error) {
+	row := q.db.QueryRow(ctx, memberTrack, arg.ClubID, arg.UserID)
+	var track_id string
+	err := row.Scan(&track_id)
+	return track_id, err
 }
 
 const openClubsOfHost = `-- name: OpenClubsOfHost :many
@@ -308,4 +455,73 @@ func (q *Queries) StepChapter(ctx context.Context, id string) (int32, error) {
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const trackTopicNames = `-- name: TrackTopicNames :many
+SELECT t.name FROM topics t JOIN track_topics tt ON tt.topic_id = t.id WHERE tt.track_id = $1 ORDER BY t.name
+`
+
+func (q *Queries) TrackTopicNames(ctx context.Context, trackID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, trackTopicNames, trackID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unlinkSteps = `-- name: UnlinkSteps :exec
+UPDATE roadmap_steps SET chapter_id = NULL WHERE track_id = $1
+`
+
+// The track becomes a normal track: its owner can edit the roadmap again.
+func (q *Queries) UnlinkSteps(ctx context.Context, trackID string) error {
+	_, err := q.db.Exec(ctx, unlinkSteps, trackID)
+	return err
+}
+
+const upsertRequest = `-- name: UpsertRequest :exec
+INSERT INTO club_requests (club_id, user_id, answer, track_name, status) VALUES ($1, $2, $3, $4, 'pending')
+ON CONFLICT (club_id, user_id) DO UPDATE
+SET answer = excluded.answer, track_name = excluded.track_name, status = 'pending', updated_at = now()
+`
+
+type UpsertRequestParams struct {
+	ClubID    string
+	UserID    string
+	Answer    *string
+	TrackName string
+}
+
+// A declined request becomes pending again; declines stay.
+func (q *Queries) UpsertRequest(ctx context.Context, arg UpsertRequestParams) error {
+	_, err := q.db.Exec(ctx, upsertRequest,
+		arg.ClubID,
+		arg.UserID,
+		arg.Answer,
+		arg.TrackName,
+	)
+	return err
+}
+
+const userTrust = `-- name: UserTrust :one
+SELECT trust FROM users WHERE id = $1
+`
+
+func (q *Queries) UserTrust(ctx context.Context, id string) (float32, error) {
+	row := q.db.QueryRow(ctx, userTrust, id)
+	var trust float32
+	err := row.Scan(&trust)
+	return trust, err
 }
