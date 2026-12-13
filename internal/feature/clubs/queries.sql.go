@@ -876,6 +876,37 @@ func (q *Queries) SyncSteps(ctx context.Context, clubID string) error {
 	return err
 }
 
+const trackChapters = `-- name: TrackChapters :many
+SELECT s.id, ch.position FROM roadmap_steps s JOIN club_chapters ch ON ch.id = s.chapter_id
+WHERE s.track_id = $1 ORDER BY ch.position
+`
+
+type TrackChaptersRow struct {
+	ID       string
+	Position int32
+}
+
+// A member track's steps with their chapter numbers, for the composer.
+func (q *Queries) TrackChapters(ctx context.Context, trackID string) ([]TrackChaptersRow, error) {
+	rows, err := q.db.Query(ctx, trackChapters, trackID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TrackChaptersRow
+	for rows.Next() {
+		var i TrackChaptersRow
+		if err := rows.Scan(&i.ID, &i.Position); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const trackTopicNames = `-- name: TrackTopicNames :many
 SELECT t.name FROM topics t JOIN track_topics tt ON tt.topic_id = t.id WHERE tt.track_id = $1 ORDER BY t.name
 `

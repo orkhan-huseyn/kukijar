@@ -253,3 +253,24 @@ const KukiPageSize = 20
 func (s *Service) Kukis(ctx context.Context, chapterID string, beforeAt time.Time, beforeID string) ([]ChapterKukisRow, error) {
 	return s.q.ChapterKukis(ctx, ChapterKukisParams{ChapterID: &chapterID, BeforeAt: beforeAt, BeforeID: beforeID, Lim: KukiPageSize})
 }
+
+// OpenSteps says whether trackID is a club track and, if so, which of its steps are open chapters,
+// in order. The composer offers only those: a kuki there needs an open chapter.
+func (s *Service) OpenSteps(ctx context.Context, trackID string) (ids []string, club bool, err error) {
+	c, err := s.q.ClubOfTrack(ctx, trackID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, nil
+	} else if err != nil {
+		return nil, false, err
+	}
+	rows, err := s.q.TrackChapters(ctx, trackID)
+	if err != nil {
+		return nil, false, err
+	}
+	for _, r := range rows {
+		if c.IsOpen(int(r.Position), Today()) {
+			ids = append(ids, r.ID)
+		}
+	}
+	return ids, true, nil
+}

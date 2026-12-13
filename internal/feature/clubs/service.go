@@ -72,29 +72,9 @@ func (s *Service) Start(ctx context.Context, actor *auth.Actor, in StartInput) (
 	var c Club
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		host, err := q.LockHost(ctx, actor.UserID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return apperr.ErrForbidden
-		} else if err != nil {
-			return err
-		}
-		level, _ := users.TrustLevel(host.Trust)
-		switch {
-		case host.Probation:
-			return ErrHostProbation
-		case level < trustSteady:
-			return ErrHostTrust
-		}
-		open, err := q.OpenClubsOfHost(ctx, &actor.UserID)
+		capacity, _, err := hostable(ctx, q, actor.UserID)
 		if err != nil {
 			return err
-		}
-		if slices.ContainsFunc(open, func(r OpenClubsOfHostRow) bool { return !r.Club.Ended(int(r.Chapters), Today()) }) {
-			return ErrHostBusy
-		}
-		capacity := CapSteady
-		if level >= trustTrusted {
-			capacity = CapTrusted
 		}
 		slug, err := uniqueSlug(ctx, q, tracks.Slugify(in.Title))
 		if err != nil {
@@ -117,6 +97,51 @@ func (s *Service) Start(ctx context.Context, actor *auth.Actor, in StartInput) (
 		return nil, err
 	}
 	return &c, nil
+}
+
+// MayHost says whether actor can start a read now, with the member cap they would get. When they
+// already host a read that is on, busy is that read and its end day, and err is ErrHostBusy.
+func (s *Service) MayHost(ctx context.Context, actor *auth.Actor) (capacity int, busy *Busy, err error) {
+	if actor == nil {
+		return 0, nil, apperr.ErrForbidden
+	}
+	return hostable(ctx, s.q, actor.UserID)
+}
+
+// Busy is the read a host has on, which stops them starting another.
+type Busy struct {
+	Title  string
+	EndsOn time.Time
+}
+
+// hostable holds the rules for who may host; Start calls it in its transaction, where LockHost locks the row.
+func hostable(ctx context.Context, q *Queries, userID string) (int, *Busy, error) {
+	host, err := q.LockHost(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil, apperr.ErrForbidden
+	} else if err != nil {
+		return 0, nil, err
+	}
+	level, _ := users.TrustLevel(host.Trust)
+	switch {
+	case host.Probation:
+		return 0, nil, ErrHostProbation
+	case level < trustSteady:
+		return 0, nil, ErrHostTrust
+	}
+	open, err := q.OpenClubsOfHost(ctx, &userID)
+	if err != nil {
+		return 0, nil, err
+	}
+	for _, r := range open {
+		if !r.Club.Ended(int(r.Chapters), Today()) {
+			return 0, &Busy{Title: r.Club.Title, EndsOn: r.Club.EndsOn(int(r.Chapters))}, ErrHostBusy
+		}
+	}
+	if level >= trustTrusted {
+		return CapTrusted, nil, nil
+	}
+	return CapSteady, nil, nil
 }
 
 // cleanStart trims the fields and reports every problem at once, keyed by form field.
