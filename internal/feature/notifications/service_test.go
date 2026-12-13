@@ -91,3 +91,32 @@ func TestNotify(t *testing.T) {
 		t.Fatalf("prune all: %d %v", n, err)
 	}
 }
+
+func TestClubKinds(t *testing.T) {
+	pool := dbtest.Pool(t)
+	ctx := context.Background()
+	id := func(n int) string { return fmt.Sprintf("00000000-0000-0000-0000-0000000000%02d", n) }
+	for n := 1; n <= 3; n++ {
+		if _, err := pool.Exec(ctx, `INSERT INTO users (id, handle, display_name, color) VALUES ($1, $2, 'U', 'teal')`, id(n), fmt.Sprint("user", n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO tracks (id, owner_id, slug, title) VALUES ('t', $1, 't', 'T')`, id(1)); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []Event{
+		{Kind: ClubRequest, Recipient: id(1), Actor: id(2), TrackID: "t"},
+		{Kind: ClubRequest, Recipient: id(1), Actor: id(3), TrackID: "t"}, // joins the first
+		{Kind: ClubApproved, Recipient: id(2), Actor: id(1), TrackID: "t"},
+		{Kind: ClubRemoved, Recipient: id(2), Actor: id(1), TrackID: "t"},
+		{Kind: ChapterOpen, Recipient: id(2), TrackID: "t"},
+	} {
+		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return Notify(ctx, tx, e) }); err != nil {
+			t.Fatalf("%s: %v", e.Kind, err)
+		}
+	}
+	var requests, all int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE kind = 'club_request'), count(*) FROM notifications`).Scan(&requests, &all); err != nil || requests != 1 || all != 4 {
+		t.Fatalf("club requests %d, all %d: %v", requests, all, err)
+	}
+}

@@ -30,6 +30,10 @@ const (
 	ProbationEnded = "probation_ended"
 	TrustLevel     = "trust_level"
 	PostingOpen    = "posting_open" // sent once, by the migration that opened posting to everyone
+	ClubRequest    = "club_request" // to the host; TrackID is the host's club track
+	ClubApproved   = "club_approved"
+	ClubRemoved    = "club_removed"
+	ChapterOpen    = "chapter_open"
 )
 
 // Why a trust level moved. Empty when steady gains raised it.
@@ -97,6 +101,8 @@ func Notify(ctx context.Context, tx pgx.Tx, e Event) error {
 	switch e.Kind {
 	case Reaction:
 		group = &e.PostID
+	case ClubRequest: // "3 people asked to join"; the host's track stands for the club
+		group = &e.TrackID
 	case Follow:
 		g := e.TrackID
 		if e.All {
