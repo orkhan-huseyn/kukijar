@@ -33,7 +33,7 @@ const (
 	ClubRequest    = "club_request" // to the host; TrackID is the host's club track
 	ClubApproved   = "club_approved"
 	ClubRemoved    = "club_removed"
-	ChapterOpen    = "chapter_open"
+	ChapterOpen    = "chapter_open" // TrackID is the member's own club track
 )
 
 // Why a trust level moved. Empty when steady gains raised it.
@@ -57,6 +57,7 @@ type Event struct {
 	Up        bool      // TrustLevel only
 	Why       string    // TrustLevel only: TrustFold, ...
 	Until     time.Time // TrustFold only: when the fold's trust comes back at the latest
+	Chapter   int       // ChapterOpen only: the chapter number
 }
 
 type Service struct {
@@ -93,6 +94,10 @@ func Notify(ctx context.Context, tx pgx.Tx, e Event) error {
 		}
 	case Folded: // once per kuki, even if it unfolds and folds again
 		if done, err := q.Exists(ctx, ExistsParams{RecipientID: e.Recipient, Kind: Folded, PostID: &e.PostID}); err != nil || done {
+			return err
+		}
+	case ChapterOpen: // once per chapter, so a second run of the daily job sends nothing
+		if done, err := q.ChapterSent(ctx, ChapterSentParams{RecipientID: e.Recipient, TrackID: &e.TrackID, Chapter: int32(e.Chapter)}); err != nil || done {
 			return err
 		}
 	}
@@ -141,6 +146,9 @@ func Notify(ctx context.Context, tx pgx.Tx, e Event) error {
 		}
 		in.Data, _ = json.Marshal(d)
 	}
+	if e.Kind == ChapterOpen {
+		in.Data, _ = json.Marshal(chapterData{e.Chapter})
+	}
 	return q.Insert(ctx, in)
 }
 
@@ -180,6 +188,7 @@ type Item struct {
 	Why      string    // trust_level
 	Until    time.Time // trust_level, TrustFold
 	Club     *Club     // club notices: the read
+	Chapter  int       // chapter_open
 	New      bool      // since the last visit
 	When     time.Time
 }
@@ -187,6 +196,10 @@ type Item struct {
 type Track struct{ ID, Title, Slug, Handle string }
 
 type Club struct{ Slug, Title string }
+
+type chapterData struct {
+	Chapter int `json:"chapter"`
+}
 
 type trustData struct {
 	Level int        `json:"level"`
@@ -274,6 +287,11 @@ func (s *Service) List(ctx context.Context, actor *auth.Actor, cursor string) (*
 			}
 			json.Unmarshal(r.Data, &d)
 			it.Reason = d.SlopReason
+		}
+		if r.Kind == ChapterOpen {
+			var d chapterData
+			json.Unmarshal(r.Data, &d)
+			it.Chapter = d.Chapter
 		}
 		if r.Kind == TrustLevel {
 			var d trustData

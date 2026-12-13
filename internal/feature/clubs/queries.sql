@@ -178,3 +178,11 @@ WHERE m.club_id = $1 AND m.user_id = $2 AND s.chapter_id = $3;
 -- A member track's steps with their chapter numbers, for the composer.
 SELECT s.id, ch.position FROM roadmap_steps s JOIN club_chapters ch ON ch.id = s.chapter_id
 WHERE s.track_id = $1 ORDER BY ch.position;
+
+-- name: OpeningOn :many
+-- The members of each read with a chapter that opens on the day. An ended read has all its chapters open.
+SELECT m.user_id, m.track_id, ch.position
+FROM clubs c
+JOIN club_chapters ch ON ch.club_id = c.id AND ch.position = (sqlc.arg(day)::date - c.starts_on) / c.pace_days + 1
+JOIN club_members m ON m.club_id = c.id
+WHERE c.ended_at IS NULL AND sqlc.arg(day)::date >= c.starts_on AND (sqlc.arg(day)::date - c.starts_on) % c.pace_days = 0;
