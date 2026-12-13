@@ -20,6 +20,7 @@ type Post struct {
 	Slug      string
 	Title     string
 	StepID    *string
+	DeletedAt *time.Time
 }
 
 type User struct {

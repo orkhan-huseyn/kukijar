@@ -356,6 +356,32 @@ func (s *Service) Update(ctx context.Context, actor *auth.Actor, id string, c Co
 	return reopened, err
 }
 
+// Delete hides the author's kuki everywhere; Restore is the Undo shown right after. The row stays, so
+// the daily limit still counts it and its reactions and saves come back with it.
+func (s *Service) Delete(ctx context.Context, actor *auth.Actor, id string) error {
+	return s.own(actor, func(uid string) (int64, error) {
+		return s.q.DeletePost(ctx, DeletePostParams{ID: id, AuthorID: uid})
+	})
+}
+
+func (s *Service) Restore(ctx context.Context, actor *auth.Actor, id string) error {
+	return s.own(actor, func(uid string) (int64, error) {
+		return s.q.RestorePost(ctx, RestorePostParams{ID: id, AuthorID: uid})
+	})
+}
+
+// own runs a change that touches no rows unless the actor wrote the kuki: anyone else gets a 404.
+func (s *Service) own(actor *auth.Actor, f func(userID string) (int64, error)) error {
+	if actor == nil {
+		return apperr.ErrForbidden
+	}
+	n, err := f(actor.UserID)
+	if err == nil && n == 0 {
+		return apperr.ErrNotFound
+	}
+	return err
+}
+
 // ContentOf is a post's chunks in the editor's format, converting any chunk saved before chunks had content.
 func ContentOf(chunks []Chunk) Content {
 	c := Content{V: 1}

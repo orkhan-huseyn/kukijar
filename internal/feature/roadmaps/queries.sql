@@ -15,7 +15,7 @@ DELETE FROM roadmaps WHERE track_id = $1;
 
 -- name: ListSteps :many
 SELECT s.*, count(p.id)::int AS kukis
-FROM roadmap_steps s LEFT JOIN posts p ON p.step_id = s.id
+FROM roadmap_steps s LEFT JOIN posts p ON p.step_id = s.id AND p.deleted_at IS NULL
 WHERE s.track_id = $1
 GROUP BY s.id
 ORDER BY s.position;

@@ -9,6 +9,7 @@ WHERE EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = sqlc.arg(follower_id
               AND f.author_id = posts.author_id AND (f.track_id IS NULL OR f.track_id = posts.track_id))
   AND (sqlc.arg(track_id)::text = '' OR posts.track_id = sqlc.arg(track_id)::text)
   AND (posts.created_at, posts.id) < (sqlc.arg(before_at)::timestamptz, sqlc.arg(before_id)::text)
+  AND posts.deleted_at IS NULL
 ORDER BY posts.created_at DESC, posts.id DESC
 LIMIT sqlc.arg(lim);
 
@@ -22,6 +23,7 @@ JOIN tracks t ON t.id = posts.track_id
 JOIN chunks c ON c.post_id = posts.id AND c.position = 1
 WHERE s.user_id = sqlc.arg(user_id)
   AND (s.created_at, posts.id) < (sqlc.arg(before_at)::timestamptz, sqlc.arg(before_id)::text)
+  AND posts.deleted_at IS NULL
 ORDER BY s.created_at DESC, posts.id DESC
 LIMIT sqlc.arg(lim);
 
@@ -38,5 +40,6 @@ WHERE NOT users.probation
       SELECT 1 FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
       WHERE tt.track_id = posts.track_id AND tp.slug = sqlc.arg(topic)::text))
   AND (posts.created_at, posts.id) < (sqlc.arg(before_at)::timestamptz, sqlc.arg(before_id)::text)
+  AND posts.deleted_at IS NULL
 ORDER BY posts.created_at DESC, posts.id DESC
 LIMIT sqlc.arg(lim);

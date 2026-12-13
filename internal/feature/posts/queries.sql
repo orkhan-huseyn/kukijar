@@ -10,7 +10,7 @@ WHERE id = sqlc.arg(id);
 
 -- name: PostIDsByTail :many
 -- Kukis whose ULID ends like this slug: an old slug of a renamed kuki. Two rows means the tail is ambiguous.
-SELECT id FROM posts WHERE lower(right(id, 6)) = right(sqlc.arg(slug)::text, 6) LIMIT 2;
+SELECT id FROM posts WHERE lower(right(id, 6)) = right(sqlc.arg(slug)::text, 6) AND deleted_at IS NULL LIMIT 2;
 
 -- name: InsertChunk :exec
 INSERT INTO chunks (post_id, position, body_md, body_html, content) VALUES ($1, $2, $3, $4, $5);
@@ -32,8 +32,8 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = ANY(sqlc.arg(ids)::text[]) AND (pos
 
 -- name: GetPost :one
 SELECT sqlc.embed(posts), sqlc.embed(users), sqlc.embed(tracks),
-       (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id AND p2.created_at <= posts.created_at)::int AS number,
-       (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id)::int AS total,
+       (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id AND p2.created_at <= posts.created_at AND p2.deleted_at IS NULL)::int AS number,
+       (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id AND p2.deleted_at IS NULL)::int AS total,
        coalesce(tp.slug, '')::text AS topic_slug, coalesce(tp.name, '')::text AS topic_name,
        coalesce(rs.title, '')::text AS step_title, coalesce(rs.position, 0)::int AS step_position,
        -- other non-probation people with a track on the same topic, as Explore counts them
@@ -46,7 +46,7 @@ JOIN tracks ON tracks.id = posts.track_id
 LEFT JOIN roadmap_steps rs ON rs.id = posts.step_id
 LEFT JOIN LATERAL (SELECT tp.id, tp.slug, tp.name FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
                    WHERE tt.track_id = tracks.id ORDER BY tp.name LIMIT 1) tp ON true
-WHERE posts.id = $1 OR posts.slug = $1; -- ULIDs are upper case, slugs lower case: never both
+WHERE (posts.id = $1 OR posts.slug = $1) AND posts.deleted_at IS NULL; -- ULIDs are upper case, slugs lower case: never both
 
 -- name: ListChunks :many
 SELECT * FROM chunks WHERE post_id = $1 ORDER BY position;
@@ -55,7 +55,7 @@ SELECT * FROM chunks WHERE post_id = $1 ORDER BY position;
 -- The post right before (dir = -1) or after (dir = 1) this one in its track.
 SELECT p.id, p.slug, p.title, c.body_html
 FROM posts p JOIN chunks c ON c.post_id = p.id AND c.position = 1
-WHERE p.track_id = sqlc.arg(track_id)
+WHERE p.track_id = sqlc.arg(track_id) AND p.deleted_at IS NULL
   AND CASE WHEN sqlc.arg(dir)::int < 0 THEN (p.created_at, p.id) < (sqlc.arg(created_at)::timestamptz, sqlc.arg(id)::text)
            ELSE (p.created_at, p.id) > (sqlc.arg(created_at)::timestamptz, sqlc.arg(id)::text) END
 ORDER BY CASE WHEN sqlc.arg(dir)::int < 0 THEN p.created_at END DESC,
@@ -68,7 +68,7 @@ SELECT sqlc.embed(posts), sqlc.embed(users), c.body_html
 FROM posts
 JOIN users ON users.id = posts.author_id
 JOIN chunks c ON c.post_id = posts.id AND c.position = 1
-WHERE posts.track_id = sqlc.arg(track_id)
+WHERE posts.track_id = sqlc.arg(track_id) AND posts.deleted_at IS NULL
   AND (posts.created_at, posts.id) < (sqlc.arg(before_at)::timestamptz, sqlc.arg(before_id)::text)
 ORDER BY posts.created_at DESC, posts.id DESC
 LIMIT sqlc.arg(lim);
@@ -80,7 +80,7 @@ SELECT sqlc.embed(posts), sqlc.embed(users), c.body_html
 FROM posts
 JOIN users ON users.id = posts.author_id
 JOIN chunks c ON c.post_id = posts.id AND c.position = 1
-WHERE posts.track_id = sqlc.arg(track_id) AND posts.step_id IS NOT NULL
+WHERE posts.track_id = sqlc.arg(track_id) AND posts.step_id IS NOT NULL AND posts.deleted_at IS NULL
 ORDER BY posts.created_at, posts.id
 LIMIT 500;
 
@@ -88,7 +88,7 @@ LIMIT 500;
 SELECT owner_id FROM tracks WHERE id = $1;
 
 -- name: GetPostAuthor :one
-SELECT author_id, track_id FROM posts WHERE id = $1;
+SELECT author_id, track_id FROM posts WHERE id = $1 AND deleted_at IS NULL;
 
 -- name: SetStep :exec
 UPDATE posts SET step_id = $2 WHERE id = $1;
@@ -107,7 +107,7 @@ UPDATE posts SET updated_at = now() WHERE id = $1;
 SELECT p.id, p.slug, p.title, p.created_at, p.updated_at, string_agg(c.body_html, E'\n' ORDER BY c.position)::text AS body_html
 FROM posts p
 JOIN chunks c ON c.post_id = p.id
-WHERE p.track_id = $1
+WHERE p.track_id = $1 AND p.deleted_at IS NULL
 GROUP BY p.id
 ORDER BY p.created_at DESC, p.id DESC
 LIMIT 20;
@@ -122,3 +122,9 @@ DELETE FROM reactions WHERE post_id = $1 AND kind = 'slop';
 
 -- name: LastTrack :one
 SELECT track_id FROM posts WHERE author_id = $1 ORDER BY created_at DESC LIMIT 1;
+
+-- name: DeletePost :execrows
+UPDATE posts SET deleted_at = now() WHERE id = $1 AND author_id = $2 AND deleted_at IS NULL;
+
+-- name: RestorePost :execrows
+UPDATE posts SET deleted_at = NULL WHERE id = $1 AND author_id = $2 AND deleted_at IS NOT NULL;

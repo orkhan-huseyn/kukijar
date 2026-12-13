@@ -324,3 +324,73 @@ func TestPostSteps(t *testing.T) {
 		t.Errorf("clear step: %v %v", err, step())
 	}
 }
+
+func TestDelete(t *testing.T) {
+	pool := dbtest.Pool(t)
+	ctx := context.Background()
+	us := users.NewService(pool)
+	ts := tracks.NewService(pool, us)
+	s := NewService(pool, us, markdown.New(""))
+	a := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
+	b := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000002"}
+	for i, x := range []*auth.Actor{a, b} {
+		us.Onboard(ctx, x, users.OnboardInput{Handle: fmt.Sprintf("user%d", i), DisplayName: "U"})
+	}
+	pool.Exec(ctx, "UPDATE users SET can_post = true, probation = false")
+	tr, _ := ts.Create(ctx, a, tracks.CreateInput{Title: "Inference"})
+	var ids []string
+	for i := 1; i <= 3; i++ {
+		p, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Content: md(fmt.Sprintf("Post %d", i))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, p.ID)
+	}
+	mid, _ := s.Get(ctx, ids[1])
+
+	for _, who := range []*auth.Actor{b, nil} {
+		if err := s.Delete(ctx, who, ids[1]); err == nil {
+			t.Fatalf("%v deleted someone else's kuki", who)
+		}
+	}
+	if err := s.Delete(ctx, a, ids[1]); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(ctx, a, ids[1]); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("second delete: %v", err)
+	}
+	for _, key := range []string{ids[1], mid.Post.Slug} {
+		if _, err := s.Get(ctx, key); !errors.Is(err, apperr.ErrNotFound) {
+			t.Fatalf("deleted kuki by %q: %v", key, err)
+		}
+	}
+	if _, err := s.Update(ctx, a, ids[1], md("edited")); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("edit of a deleted kuki: %v", err)
+	}
+	last, _ := s.Get(ctx, ids[2])
+	if last.Number != 2 || last.Total != 2 || last.Prev == nil || last.Prev.ID != ids[0] {
+		t.Fatalf("track around a deleted kuki: number %d of %d, prev %+v", last.Number, last.Total, last.Prev)
+	}
+	if cards, _, _ := s.ByTrack(ctx, tr.ID, ""); len(cards) != 2 {
+		t.Fatalf("track shows %d kukis", len(cards))
+	}
+	if feed, _ := s.Feed(ctx, tr.ID); len(feed) != 2 {
+		t.Fatalf("RSS shows %d kukis", len(feed))
+	}
+	if left, _, _ := s.Allowance(ctx, a); left != 0 {
+		t.Fatalf("deleting gave back a kuki: %d left", left)
+	}
+
+	if err := s.Restore(ctx, b, ids[1]); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("someone else restored: %v", err)
+	}
+	if err := s.Restore(ctx, a, ids[1]); err != nil {
+		t.Fatal(err)
+	}
+	if th, err := s.Get(ctx, mid.Post.Slug); err != nil || th.Number != 2 || th.Total != 3 {
+		t.Fatalf("restored kuki: %+v %v", th, err)
+	}
+	if err := s.Restore(ctx, a, ids[1]); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("restore of a live kuki: %v", err)
+	}
+}
