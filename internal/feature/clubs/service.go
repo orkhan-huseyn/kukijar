@@ -206,3 +206,28 @@ func addMember(ctx context.Context, tx pgx.Tx, c Club, userID, trackName string,
 	}
 	return q.InsertMember(ctx, InsertMemberParams{ClubID: c.ID, UserID: userID, TrackID: tr.ID})
 }
+
+// MayPost checks a kuki's chapter inside the poster's transaction. A kuki on a club track needs a step,
+// and that chapter must be open. Any other track passes. The caller has checked the step is on the track.
+func MayPost(ctx context.Context, tx pgx.Tx, trackID, stepID string) error {
+	q := New(tx)
+	c, err := q.ClubOfTrack(ctx, trackID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if stepID == "" {
+		return apperr.Invalid("step", "Pick a chapter")
+	}
+	n, err := q.StepChapter(ctx, stepID)
+	switch {
+	case err != nil:
+		return err
+	case n == 0:
+		return apperr.Invalid("step", "Pick a chapter")
+	case !c.IsOpen(int(n), Today()):
+		return apperr.Invalid("step", "This chapter opens on "+c.OpensOn(int(n)).Format("Jan 2"))
+	}
+	return nil
+}

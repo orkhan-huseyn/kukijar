@@ -32,3 +32,11 @@ INSERT INTO roadmap_steps (id, track_id, position, title, chapter_id) VALUES ($1
 
 -- name: InsertMember :exec
 INSERT INTO club_members (club_id, user_id, track_id) VALUES ($1, $2, $3);
+
+-- name: ClubOfTrack :one
+-- The club a member's track belongs to; no rows for any other track.
+SELECT c.* FROM clubs c JOIN club_members m ON m.club_id = c.id WHERE m.track_id = $1;
+
+-- name: StepChapter :one
+-- The chapter position of a step; 0 when the step has no chapter.
+SELECT COALESCE(ch.position, 0)::int FROM roadmap_steps s LEFT JOIN club_chapters ch ON ch.id = s.chapter_id WHERE s.id = $1;

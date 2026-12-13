@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/oklog/ulid/v2"
 
+	"github.com/orkhan-huseyn/kukijar/internal/feature/clubs"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/analytics"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/apperr"
@@ -174,6 +175,9 @@ func (s *Service) Publish(ctx context.Context, tx pgx.Tx, authorID, trackID stri
 	if err != nil {
 		return Post{}, err
 	}
+	if err := clubs.MayPost(ctx, tx, trackID, c.StepID); err != nil {
+		return Post{}, err
+	}
 	chunks, images, err := s.prepare(ctx, q, authorID, &c)
 	if err != nil {
 		return Post{}, err
@@ -319,6 +323,9 @@ func (s *Service) Update(ctx context.Context, actor *auth.Actor, id string, c Co
 		}
 		step, err := checkStep(ctx, q, post.TrackID, c.StepID)
 		if err != nil {
+			return err
+		}
+		if err := clubs.MayPost(ctx, tx, post.TrackID, c.StepID); err != nil {
 			return err
 		}
 		if err := q.SetStep(ctx, SetStepParams{ID: id, StepID: step}); err != nil {
