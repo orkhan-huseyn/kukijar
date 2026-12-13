@@ -118,7 +118,7 @@ templ Post(p Page, t *posts.Thread, following bool, social Social, fold PostFold
 			</aside>
 		</div>
 		if isAuthor(p, t) {
-			<dialog class="cmp-dialog rme-dialog" id="kuki-delete-dlg" aria-labelledby="kuki-del-h" aria-describedby="kuki-del-d">
+			<dialog class="cmp-dialog rme-dialog kuki-dlg" id="kuki-delete-dlg" aria-labelledby="kuki-del-h" aria-describedby="kuki-del-d">
 				@deleteKukiBox(p, t)
 			</dialog>
 		}
@@ -131,7 +131,9 @@ templ kukiMenu(t *posts.Thread) {
 		<summary class="icon-btn" aria-label="More kuki options">
 			<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>
 		</summary>
+		<span class="sheet-backdrop" aria-hidden="true"></span>
 		<div class="share-menu" role="menu" aria-label="Kuki options">
+			<span class="sheet-grip" aria-hidden="true"></span>
 			<a class="share-opt" role="menuitem" href={ templ.SafeURL("/p/" + t.Post.ID + "/edit") }>
 				<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"></path></svg>
 				Edit kuki
@@ -140,26 +142,32 @@ templ kukiMenu(t *posts.Thread) {
 				@trashIcon()
 				Delete kuki
 			</a>
+			<a class="share-opt sheet-cancel sheet-close m-only" href={ templ.SafeURL("/p/" + t.Post.Slug) }>Cancel</a>
 		</div>
 	</details>
 }
 
 templ deleteKukiBox(p Page, t *posts.Thread) {
 	<h2 id="kuki-del-h">Delete this kuki?</h2>
-	<p id="kuki-del-d">It disappears from your track, your followers’ feeds, Explore, RSS and everyone’s saved lists. Its reactions go with it.</p>
-	<p class="muted small">Deleting doesn’t give back today’s kuki.</p>
-	<form method="post" action={ templ.SafeURL("/p/" + t.Post.ID + "/delete") }>
-		<input type="hidden" name="csrf" value={ p.CSRF }/>
-		<button class="cmp-dlg-btn danger" type="submit">Delete kuki</button>
-	</form>
-	<a class="cmp-dlg-btn" href={ templ.SafeURL("/p/" + t.Post.Slug) } data-cancel>Cancel</a>
+	<p id="kuki-del-d">
+		<span class="d-only">It disappears from your track, your followers’ feeds, Explore, RSS and everyone’s saved lists. Its reactions go with it.</span>
+		<span class="m-only">It disappears from your track, feeds, Explore, RSS and saved lists. Its reactions go with it.</span>
+	</p>
+	<p class="kuki-dlg-note">Deleting doesn’t give back today’s kuki.</p>
+	<div class="kuki-dlg-actions">
+		<a class="btn btn-line" href={ templ.SafeURL("/p/" + t.Post.Slug) } data-cancel>Cancel</a>
+		<form method="post" action={ templ.SafeURL("/p/" + t.Post.ID + "/delete") }>
+			<input type="hidden" name="csrf" value={ p.CSRF }/>
+			<button class="btn btn-danger" type="submit">Delete kuki</button>
+		</form>
+	</div>
 }
 
 // PostDelete asks before deleting, without JavaScript.
 templ PostDelete(p Page, t *posts.Thread) {
 	@Layout(p) {
 		<div class="rme-confirm">
-			<div class="cmp-dialog" role="alertdialog" aria-labelledby="kuki-del-h" aria-describedby="kuki-del-d">
+			<div class="cmp-dialog kuki-dlg" role="alertdialog" aria-labelledby="kuki-del-h" aria-describedby="kuki-del-d">
 				@deleteKukiBox(p, t)
 			</div>
 		</div>
