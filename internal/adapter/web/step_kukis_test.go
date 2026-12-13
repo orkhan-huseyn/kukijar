@@ -11,6 +11,7 @@ import (
 
 	"github.com/oklog/ulid/v2"
 
+	"github.com/orkhan-huseyn/kukijar/internal/feature/clubs"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/drafts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/follows"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
@@ -35,7 +36,7 @@ func TestKukisOnSteps(t *testing.T) {
 	rm := roadmaps.NewService(pool, markdown.NewStep())
 	ds := drafts.NewService(pool, us, ps)
 	h := NewRouter(Deps{Cfg: cfg, Pool: pool, Verifier: verifier, Users: us, Tracks: tracks.NewService(pool, us), Roadmaps: rm,
-		Posts: ps, Drafts: ds, Follows: follows.NewService(pool), Reactions: reactions.NewService(pool, us), Saves: saves.NewService(pool, us)})
+		Posts: ps, Drafts: ds, Follows: follows.NewService(pool), Reactions: reactions.NewService(pool, us), Saves: saves.NewService(pool, us), Clubs: clubs.NewService(pool)})
 
 	owner := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
 	other := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000002"}

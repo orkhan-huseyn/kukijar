@@ -17,6 +17,7 @@ import (
 
 	"github.com/orkhan-huseyn/kukijar/internal/adapter/web"
 	"github.com/orkhan-huseyn/kukijar/internal/adapter/web/templates"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/clubs"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/drafts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/feed"
@@ -87,6 +88,7 @@ func run() error {
 		deps.Users = users.NewService(pool)
 		deps.Tracks = tracks.NewService(pool, deps.Users)
 		deps.Roadmaps = roadmaps.NewService(pool, markdown.NewStep())
+		deps.Clubs = clubs.NewService(pool)
 		deps.Trust = trust.NewService(pool)
 		store, err := storage.New(cfg.BucketEndpoint, cfg.BucketRegion, cfg.BucketKey, cfg.BucketSecret, cfg.BucketName)
 		if err != nil {

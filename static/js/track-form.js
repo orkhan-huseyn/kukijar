@@ -1,6 +1,7 @@
 // New track: the link follows the title, topics become chips with suggestions, and the preview updates live.
+// Start a read uses the topic chips only: it has no slug, description or preview.
 (() => {
-  const form = document.getElementById("nt-form");
+  const form = document.querySelector("[data-topicbox]")?.closest("form");
   if (!form) return;
   const { title, slug, description, topics: hidden } = form.elements;
   const q = document.getElementById("topic-q");
@@ -8,12 +9,14 @@
   const sugg = form.querySelector("[data-sugg]");
   const suggLabel = form.querySelector("[data-sugg-label]");
   const help = document.getElementById("topic-help");
-  const pv = (k) => document.querySelector(`[data-pv-${k}]`);
+  const helpText = help.textContent;
+  const pv = (k) => document.querySelector(`[data-pv-${k}]`) || document.createElement("span");
   const known = JSON.parse(document.getElementById("known-topics")?.textContent || "null") || [];
   const el = (tag, cls, text) => Object.assign(document.createElement(tag), cls ? { className: cls } : {}, text ? { textContent: text } : {});
   const plus = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>';
   const cross = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>';
 
+  if (slug) {
   // Same rule as tracks.Slugify on the server.
   const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "");
   const check = () => slug.dispatchEvent(new Event("input", { bubbles: true }));
@@ -38,6 +41,7 @@
     pv("desc").textContent = description.value.trim();
     pv("desc").hidden = !description.value.trim();
   });
+  }
 
   let chosen = hidden.value.split(",").map((t) => t.trim()).filter(Boolean);
   const add = (name) => {
@@ -96,7 +100,7 @@
     if (!help.classList.contains("form-error")) {
       help.textContent = full
         ? "That’s 3, the most a track can have. Remove one to pick another."
-        : "Topics connect your track to others learning the same thing, on Explore. They never fill anyone’s feed.";
+        : helpText;
     }
   }
 

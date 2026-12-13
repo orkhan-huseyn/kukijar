@@ -491,3 +491,35 @@ document.addEventListener("htmx:afterSettle", () => {
   if (roadmapState.focus) document.getElementById(roadmapState.focus)?.focus();
   roadmapState = null;
 });
+
+// Book clubs: a link with data-dialog opens that <dialog>; without JS it goes to a page that asks.
+// Its other data-* values fill the dialog's [data-slot] spans, and its href becomes the form's target.
+// A dialog with data-show opens itself: the join form came back with an error.
+document.addEventListener("click", (e) => {
+  const cancel = e.target.closest("dialog [data-cancel]");
+  if (cancel) {
+    e.preventDefault();
+    cancel.closest("dialog").close();
+    return;
+  }
+  const link = e.target.closest("[data-dialog]");
+  const dlg = link && document.getElementById(link.dataset.dialog);
+  if (!dlg) return;
+  e.preventDefault();
+  for (const [k, v] of Object.entries(link.dataset)) {
+    dlg.querySelectorAll(`[data-slot="${k}"]`).forEach((el) => (el.textContent = v));
+  }
+  const form = dlg.querySelector("[data-slot-action]");
+  if (form) {
+    form.action = link.href;
+    form.setAttribute("hx-post", link.href);
+    htmx.process(form);
+  }
+  dlg.onclose = () => link.isConnected && link.focus();
+  dlg.showModal();
+});
+function showDialogs() {
+  document.querySelectorAll("dialog[data-show]:not([open])").forEach((d) => d.showModal());
+}
+showDialogs();
+document.addEventListener("htmx:afterSettle", showDialogs);

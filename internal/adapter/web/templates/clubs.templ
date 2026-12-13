@@ -1,0 +1,964 @@
+package templates
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/orkhan-huseyn/kukijar/internal/feature/clubs"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
+)
+
+// ClubView is a read's page: the club page, or the host tools when the host opens it.
+type ClubView struct {
+	*clubs.Page
+	AsReader  bool   // the host looks at the club page
+	Tab       string // host tools: requests, members or chapters
+	AllShown  bool   // all chapters (club page) or all members (host tools)
+	Notice    string // host tools: what the last decision did
+	Answer    string // join form, after a failed send
+	TrackName string
+	Errors    map[string]string
+	JoinOpen  bool // show the join dialog again, after a failed send
+}
+
+func (v ClubView) URL() string { return "/reads/" + v.Club.Slug }
+
+func day(t time.Time) string { return t.Format("Jan 2") }
+
+func pace(days int32) string {
+	if days == 7 {
+		return "every week"
+	}
+	return "every 2 weeks"
+}
+
+// clubSchedule is "A chapter every 2 weeks, Jan 11 to Jul 25." The last day is the day before EndsOn.
+func clubSchedule(p *clubs.Page) string {
+	return fmt.Sprintf("A chapter %s, %s to %s.", pace(p.Club.PaceDays), day(p.Club.StartsOn), day(p.EndsOn().AddDate(0, 0, -1)))
+}
+
+// clubNow is the bold part after the schedule.
+func clubNow(p *clubs.Page) string {
+	switch {
+	case p.Club.EndedAt != nil || p.Ended():
+		return "The read has ended."
+	case p.Current == 0:
+		return "Starts " + day(p.Club.StartsOn) + "."
+	}
+	return "Now: " + p.Chapters[p.Current-1].Title + "."
+}
+
+// coverText is what the drawn cover shows: the initials of a long title's capitalized words, like
+// "DDIA" for Designing Data-Intensive Applications, or the title itself.
+func coverText(title string) string {
+	words := strings.FieldsFunc(title, func(r rune) bool { return unicode.IsSpace(r) || r == '-' || r == ',' || r == ':' })
+	if len(words) < 3 {
+		return title
+	}
+	var b strings.Builder
+	for _, w := range words {
+		if r := []rune(w)[0]; unicode.IsUpper(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() < 2 {
+		return title
+	}
+	return b.String()
+}
+
+func placesLine(p *clubs.Page) string {
+	s := fmt.Sprintf("%d reading · %d places", p.Members, p.Club.Cap)
+	if p.Full() {
+		s += " · full"
+	}
+	return s
+}
+
+func hostName(p *clubs.Page) string {
+	if p.Host == nil {
+		return "The host"
+	}
+	return firstName(p.Host.Name)
+}
+
+func stateLabel(state string) string {
+	switch state {
+	case clubs.StatePending:
+		return "Requested"
+	case clubs.StateFull:
+		return "Full"
+	}
+	return "Requests closed"
+}
+
+func stateNote(p *clubs.Page) string {
+	switch p.State {
+	case clubs.StatePending:
+		return hostName(p) + " has your request. You get a notification when you are in."
+	case clubs.StateFull:
+		return fmt.Sprintf("All %d places are taken. The host cannot approve more requests.", p.Club.Cap)
+	case clubs.StateClosed:
+		if p.Ended() {
+			return "The read has ended, so it takes no new requests."
+		}
+		if p.Host == nil || p.Current < len(p.Chapters) {
+			return "The host can't take new members, so this read takes no requests."
+		}
+		return "The last chapter is open, so this read takes no new requests."
+	}
+	return ""
+}
+
+func memberTrackURL(t *clubs.TrackRef) string { return "/@" + t.Handle + "/" + t.Slug + "/roadmap" }
+
+func clubTitleShort(title string) string {
+	if r := []rune(title); len(r) > 60 {
+		return string(r[:57]) + "…"
+	}
+	return title
+}
+
+// ClubPage is the club page, or the host tools for the host.
+templ ClubPage(p Page, v ClubView) {
+	@Layout(p) {
+		<div class="bc-page" id="bc-main">
+			if v.State == clubs.StateHost && !v.AsReader {
+				@hostTools(p, v)
+			} else {
+				@clubMain(p, v)
+			}
+		</div>
+	}
+}
+
+templ backHeader(href, label, title string) {
+	<header class="bc-mhead">
+		<a href={ templ.SafeURL(href) } aria-label={ label }>
+			<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"></path></svg>
+		</a>
+		<span>{ title }</span>
+		{ children... }
+	</header>
+}
+
+templ bookCover(c clubs.Club, size string) {
+	if c.CoverPath != nil {
+		<img class={ "bc-cover", size } src={ MediaPrefix + *c.CoverPath } alt=""/>
+	} else {
+		<div class={ "bc-cover", size } aria-hidden="true"><span>{ coverText(c.Title) }</span></div>
+	}
+}
+
+templ hostFace(h *clubs.Person) {
+	<span class={ "avatar", "bc-av", "c-" + h.Color } aria-hidden="true">
+		@face(h.Name, h.Avatar)
+	</span>
+}
+
+templ clockIcon() {
+	<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+}
+
+templ checkIcon(size string) {
+	<svg aria-hidden="true" width={ size } height={ size } viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"></path></svg>
+}
+
+templ closeIcon() {
+	<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+}
+
+templ clubMain(p Page, v ClubView) {
+	@backHeader("/reads", "Back to Reads", "Book club")
+	<section class="card bc-hero" aria-labelledby="bc-h">
+		@bookCover(v.Club, "")
+		<div class="bc-hero-text">
+			<div class="bc-kicker">
+				<span class="bc-label">Book club</span>
+				if v.Host != nil {
+					<span class="d-only" aria-hidden="true">·</span>
+					<a class="bc-host d-only" href={ templ.SafeURL("/@" + v.Host.Handle) }>
+						@hostFace(v.Host)
+						{ "Hosted by " + v.Host.Name }
+					</a>
+				}
+			</div>
+			<h1 id="bc-h">{ v.Club.Title }</h1>
+			if v.Club.Authors != "" {
+				<p class="bc-authors">{ v.Club.Authors }</p>
+			}
+			if v.Host != nil {
+				<a class="bc-host m-only" href={ templ.SafeURL("/@" + v.Host.Handle) }>
+					@hostFace(v.Host)
+					{ "Hosted by " + v.Host.Name }
+				</a>
+			}
+			<p class="bc-sched">{ clubSchedule(v.Page) + " " }<strong>{ clubNow(v.Page) }</strong></p>
+			@clubState(p, v)
+		</div>
+	</section>
+	<section class="card bc-chapters" aria-labelledby="ch-h" id="chapters">
+		<div class="bc-chapters-head">
+			<h2 id="ch-h">Chapters</h2>
+			<span>{ strconv.Itoa(len(v.Chapters)) }</span>
+		</div>
+		<ol>
+			for _, ch := range v.Chapters {
+				if v.AllShown || ch.N <= 8 {
+					<li>
+						<a class={ "bc-crow", templ.KV("is-now", ch.N == v.Current && !v.Ended()) } href={ templ.SafeURL(fmt.Sprintf("%s/%d", v.URL(), ch.N)) }>
+							<span class="bc-n">{ strconv.Itoa(ch.N) }</span>
+							<span class="bc-ct">{ ch.Title }</span>
+							if ch.N == v.Current && !v.Ended() {
+								<span class="bc-now">This week</span>
+							}
+							if ch.Open {
+								if ch.Kukis > 0 {
+									<span class="bc-kukis"><span aria-hidden="true">🍪</span>{ fmt.Sprintf("%d %s", ch.Kukis, plural(ch.Kukis, "kuki", "kukis")) }</span>
+								}
+							} else {
+								<span class="bc-opens">{ "Opens " + day(ch.OpensOn) }</span>
+							}
+						</a>
+					</li>
+				}
+			}
+		</ol>
+		<div class="bc-chapters-foot">
+			if len(v.Chapters) > 8 {
+				if v.AllShown {
+					<a class="bc-more" href={ templ.SafeURL(v.URL() + "#chapters") }>Show fewer</a>
+				} else {
+					<a class="bc-more" href={ templ.SafeURL(v.URL() + "?all=1#chapters") }>{ fmt.Sprintf("Show all %d chapters", len(v.Chapters)) }</a>
+				}
+			}
+			<span class="d-only">Members post to their own track. Kukis on a chapter show on its page.</span>
+		</div>
+	</section>
+	<p class="bc-foot m-only">Members post to their own track. Kukis on a chapter show on its page.</p>
+	if v.State == clubs.StateNone && p.Viewer != nil {
+		<dialog class="cmp-dialog rme-dialog bc-dlg" id="join-dlg" aria-labelledby="jn-h" data-show?={ v.JoinOpen }>
+			@joinForm(p, v)
+		</dialog>
+	}
+}
+
+// clubState is the button for the viewer's place in the read, the places line and a note.
+templ clubState(p Page, v ClubView) {
+	<div class="bc-act">
+		switch v.State {
+			case clubs.StateNone:
+				if p.Viewer == nil {
+					<a class="btn btn-primary bc-btn" href={ templ.SafeURL("/login?next=" + v.URL()) }>Join this read</a>
+				} else {
+					<a class="btn btn-primary bc-btn" href={ templ.SafeURL(v.URL() + "/join") } data-dialog="join-dlg" aria-haspopup="dialog">Join this read</a>
+				}
+			case clubs.StateMember, clubs.StateHost:
+				<a class="btn btn-line bc-btn" href={ templ.SafeURL(memberTrackURL(v.Track)) }>
+					@checkIcon("16")
+					if v.State == clubs.StateHost {
+						Hosting · your track
+					} else {
+						Reading · your track
+					}
+				</a>
+				if v.State == clubs.StateHost {
+					<a class="bc-link" href={ templ.SafeURL(v.URL()) }>Host tools</a>
+				}
+			default:
+				<button class="btn bc-btn bc-off" type="button" disabled>
+					@clockIcon()
+					{ stateLabel(v.State) }
+				</button>
+		}
+		<span class="bc-places">{ placesLine(v.Page) }</span>
+	</div>
+	if n := stateNote(v.Page); n != "" {
+		<p class="bc-note">{ n }</p>
+	}
+}
+
+templ joinForm(p Page, v ClubView) {
+	<form class="bc-join" method="post" action={ templ.SafeURL(v.URL() + "/requests") }
+		hx-post={ v.URL() + "/requests" } hx-select="#bc-main" hx-target="#bc-main" hx-swap="outerHTML">
+		<input type="hidden" name="csrf" value={ p.CSRF }/>
+		<span class="sheet-grip" aria-hidden="true"></span>
+		<div class="bc-join-head">
+			<div>
+				<h2 id="jn-h">Join this read</h2>
+				<p>{ fmt.Sprintf("%s reads your answer and approves members. As a member you get your own track with the %d chapters as its roadmap. Kukis you post to a chapter also show on that chapter’s page.", hostName(v.Page), len(v.Chapters)) }</p>
+			</div>
+			<a class="icon-btn bc-x d-only" href={ templ.SafeURL(v.URL()) } aria-label="Close" data-cancel>
+				@closeIcon()
+			</a>
+		</div>
+		if v.Errors["form"] != "" {
+			<p class="form-error" role="alert">{ v.Errors["form"] }</p>
+		}
+		<div class="field bc-field">
+			<span class="bc-label">{ hostName(v.Page) + " asks" }</span>
+			<label for="jn-a">{ v.Club.Question }</label>
+			<textarea class="input" id="jn-a" name="answer" rows="3" maxlength="1000" required aria-invalid?={ v.Errors["answer"] != "" }>{ v.Answer }</textarea>
+			if v.Errors["answer"] != "" {
+				<span class="form-error">{ v.Errors["answer"] }</span>
+			}
+			<span class="hint">{ "Only " + hostName(v.Page) + " sees your answer. It is deleted after the decision." }</span>
+		</div>
+		<div class="field bc-field">
+			<label class="bc-small-label" for="jn-t">Track name</label>
+			<input class="input" id="jn-t" name="track_name" maxlength="80" required value={ v.TrackName } aria-invalid?={ v.Errors["track_name"] != "" }/>
+			if v.Errors["track_name"] != "" {
+				<span class="form-error">{ v.Errors["track_name"] }</span>
+			}
+		</div>
+		<div class="kuki-dlg-actions">
+			<a class="btn btn-line" href={ templ.SafeURL(v.URL()) } data-cancel>Cancel</a>
+			<button class="btn btn-primary" type="submit">Send request</button>
+		</div>
+	</form>
+}
+
+// ClubJoin is the join form on its own page, for browsers without JavaScript.
+templ ClubJoin(p Page, v ClubView) {
+	@Layout(p) {
+		<div class="rme-confirm bc-page">
+			<div class="cmp-dialog bc-dlg" role="dialog" aria-labelledby="jn-h">
+				@joinForm(p, v)
+			</div>
+		</div>
+	}
+}
+
+func tabURL(v ClubView, tab string) string { return v.URL() + "?tab=" + tab }
+
+templ hostTools(p Page, v ClubView) {
+	@backHeader(v.URL()+"?view=club", "Back to the club page", "Host tools") {
+		<span class="bc-only">
+			@lockIcon("14")
+			Only you
+		</span>
+	}
+	<section class="card bc-hero bc-hosthead d-only" aria-labelledby="bh-h">
+		<div class="bc-hero-top">
+			@bookCover(v.Club, "bc-cover-sm")
+			<div class="bc-hero-text">
+				<div class="bc-kicker bc-label"><span>Book club</span><span aria-hidden="true">·</span><span>You host</span></div>
+				<h1 id="bh-h">{ v.Club.Title }</h1>
+				<p class="bc-sched">{ clubSchedule(v.Page) + " " }<strong>{ clubNow(v.Page) }</strong></p>
+				<div class="bc-act">
+					<a class="btn btn-line bc-btn bc-btn-sm" href={ templ.SafeURL(memberTrackURL(v.Track)) }>
+						@checkIcon("16")
+						Hosting · your track
+					</a>
+					<a class="bc-link" href={ templ.SafeURL(v.URL() + "?view=club") }>See the club page</a>
+					<span class="bc-places">{ placesLine(v.Page) }</span>
+				</div>
+			</div>
+		</div>
+	</section>
+	<a class="card bc-mini m-only" href={ templ.SafeURL(v.URL() + "?view=club") }>
+		@bookCover(v.Club, "bc-cover-xs")
+		<span>
+			<strong>{ v.Club.Title }</strong>
+			<span>{ strings.TrimSuffix(clubNow(v.Page), ".") + " · " + placesLine(v.Page) }</span>
+		</span>
+	</a>
+	<section class="card bc-tools" aria-labelledby="ht-h" id="bc-tools">
+		<div class="bc-tools-head d-only">
+			<h2 id="ht-h">Host tools</h2>
+			<span class="bc-only">
+				@lockIcon("14")
+				Only you see this
+			</span>
+		</div>
+		<nav class="bc-tabs" aria-label="Host tools">
+			@hostTab(v, "requests", "Requests", len(v.Requests))
+			@hostTab(v, "members", "Members", 0)
+			@hostTab(v, "chapters", "Chapters", 0)
+		</nav>
+		if v.Ended() {
+			<div class="bc-banner ok" role="status">
+				@checkIcon("18")
+				<span>The read has ended. Every chapter is open and requests are closed.<span class="d-only">{ " Tracks, kukis and chapter pages stay." }</span></span>
+			</div>
+		}
+		if v.Errors["form"] != "" {
+			<p class="bc-banner err" role="alert">{ v.Errors["form"] }</p>
+		}
+		if v.Notice != "" {
+			<div class="bc-banner ok" role="status">
+				@checkIcon("18")
+				<span>{ v.Notice }</span>
+			</div>
+		}
+		switch v.Tab {
+			case "members":
+				@membersTab(p, v)
+			case "chapters":
+				@chaptersTab(p, v)
+			default:
+				@requestsTab(p, v)
+		}
+	</section>
+	if !v.Ended() {
+		<section class="card bc-end" aria-labelledby="end-h">
+			<div>
+				<h2 id="end-h">End the read early</h2>
+				<p>Every chapter opens today and requests close. Tracks, kukis and chapter pages stay. You can’t undo it.</p>
+			</div>
+			<a class="btn bc-btn-danger" href={ templ.SafeURL(v.URL() + "/end") } data-dialog="end-dlg" aria-haspopup="dialog">End the read…</a>
+		</section>
+		<dialog class="cmp-dialog rme-dialog kuki-dlg" id="end-dlg" role="alertdialog" aria-labelledby="en-h" aria-describedby="en-b">
+			@endBox(p, v, true)
+		</dialog>
+		<dialog class="cmp-dialog rme-dialog kuki-dlg" id="rm-dlg" role="alertdialog" aria-labelledby="rm-h" aria-describedby="rm-b">
+			@removeBox(p, v, clubs.Member{}, true)
+		</dialog>
+	}
+}
+
+templ hostTab(v ClubView, tab, label string, count int) {
+	<a href={ templ.SafeURL(tabURL(v, tab)) } aria-current={ ifElse(v.Tab == tab || (tab == "requests" && v.Tab == ""), "page", "") }>
+		{ label }
+		if count > 0 {
+			<span class="bc-count">{ strconv.Itoa(count) }</span>
+		}
+	</a>
+}
+
+func requestsIntro(v ClubView) string {
+	switch n := len(v.Requests); {
+	case v.Ended():
+		return "The read has ended, so requests are closed."
+	case n == 0:
+		return "No one is waiting. New requests show up here and in your notifications."
+	case n == 1:
+		return "1 person asked to join. Only you see their answer, and it is deleted when you decide."
+	default:
+		return fmt.Sprintf("%d people asked to join. Only you see their answers, and each answer is deleted when you decide.", n)
+	}
+}
+
+templ requestsTab(p Page, v ClubView) {
+	<div class="bc-panel">
+		if v.Full() && !v.Ended() {
+			<div class="bc-banner warn" role="status">
+				<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16.5v.01"></path></svg>
+				<span><strong>{ fmt.Sprintf("All %d places are taken.", v.Club.Cap) }</strong> You can approve again when a member leaves or you remove someone. You can still decline.</span>
+			</div>
+		}
+		<p class="bc-intro">{ requestsIntro(v) }</p>
+		for _, r := range v.Requests {
+			<article class="bc-req">
+				<div class="bc-who">
+					<span class={ "avatar", "avatar-solid", "bc-av-md", "c-" + r.Color } aria-hidden="true">
+						@face(r.Name, r.Avatar)
+					</span>
+					<div>
+						<a href={ templ.SafeURL("/@" + r.Handle) }>{ r.Name }</a>
+						<span>{ "@" + r.Handle + " · asked " + day(r.At) }</span>
+					</div>
+					if r.Again {
+						<span class="bc-pill">Asked again</span>
+					}
+				</div>
+				<div class="bc-answer">
+					<span class="bc-label"><span class="d-only">{ v.Club.Question }</span><span class="m-only">Their answer</span></span>
+					<p>{ r.Answer }</p>
+					<span>{ "Track name: " + r.TrackName }</span>
+				</div>
+				if r.Again && !v.Ended() {
+					<span class="bc-hint">{ "You declined " + firstName(r.Name) + " once. Declining again means they can’t ask to join this read any more." }</span>
+				}
+				if v.Ended() {
+					<span class="bc-hint">Closed when the read ended.</span>
+				} else {
+					<div class="bc-decide">
+						if v.Full() {
+							<button class="btn bc-off" type="button" disabled aria-label={ "Approve " + r.Name + ", not possible while the read is full" }>Approve</button>
+						} else {
+							@decideForm(p, v, r.ID, "approve", "btn btn-primary", "Approve", "Approve "+r.Name)
+						}
+						@decideForm(p, v, r.ID, "decline", "btn btn-line", "Decline", "Decline "+r.Name)
+					</div>
+				}
+			</article>
+		}
+		if !v.Ended() && len(v.Chapters) > 0 {
+			<span class="bc-hint">{ fmt.Sprintf("People can ask to join until chapter %d opens on %s. Someone you approve late gets every chapter that is already open.", len(v.Chapters), day(v.Club.OpensOn(len(v.Chapters)))) }</span>
+		}
+	</div>
+}
+
+templ decideForm(p Page, v ClubView, userID, verb, class, label, aria string) {
+	<form method="post" action={ templ.SafeURL(v.URL() + "/requests/" + userID + "/" + verb) }
+		hx-post={ v.URL() + "/requests/" + userID + "/" + verb } hx-select="#bc-main" hx-target="#bc-main" hx-swap="outerHTML">
+		<input type="hidden" name="csrf" value={ p.CSRF }/>
+		<button class={ class } type="submit" aria-label={ aria }>{ label }</button>
+	</form>
+}
+
+func memberLine(v ClubView) string {
+	left := int(v.Club.Cap) - v.Members
+	return fmt.Sprintf("%d members, you included · %d %s left", v.Members, left, plural(left, "place", "places"))
+}
+
+templ membersTab(p Page, v ClubView) {
+	<div class="bc-panel">
+		<span class="bc-intro">{ memberLine(v) }</span>
+		<ul class="bc-members">
+			for i, m := range v.People {
+				if v.AllShown || i < 6 {
+					<li>
+						<span class={ "avatar", "avatar-solid", "c-" + m.Color } aria-hidden="true">
+							@face(m.Name, m.Avatar)
+						</span>
+						<div>
+							<span class="bc-mname">
+								<a href={ templ.SafeURL("/@" + m.Handle) }>
+									{ m.Name }
+									if m.Host {
+										{ " (you)" }
+									}
+								</a>
+								if m.Host {
+									<span class="bc-tag">Host</span>
+								}
+							</span>
+							<span class="bc-mtrack">
+								<a href={ templ.SafeURL("/@" + m.Handle + "/" + m.TrackSlug + "/roadmap") }>{ m.TrackTitle }</a>
+								if m.Host {
+									{ " · Started the read" }
+								} else {
+									{ " · Joined " + day(m.JoinedAt) }
+								}
+							</span>
+						</div>
+						if !m.Host && !v.Ended() {
+							<a class="btn bc-remove" href={ templ.SafeURL(v.URL() + "/members/" + m.ID + "/remove") } data-dialog="rm-dlg"
+								data-name={ m.Name } data-first={ firstName(m.Name) } data-track={ m.TrackTitle }
+								aria-label={ "Remove " + m.Name + " from this read" } aria-haspopup="dialog">Remove</a>
+						}
+					</li>
+				}
+			}
+			if len(v.People) > 6 {
+				<li class="bc-members-more">
+					if v.AllShown {
+						<a class="bc-more" href={ templ.SafeURL(tabURL(v, "members")) }>Show fewer</a>
+					} else {
+						<a class="bc-more" href={ templ.SafeURL(tabURL(v, "members") + "&all=1") }>Show all members</a>
+					}
+				</li>
+			}
+		</ul>
+		<span class="bc-hint">Removing someone gives them back their track with its own roadmap. Their kukis stay on it and leave the chapter pages. They get a notification. You can’t leave a read you host.</span>
+	</div>
+}
+
+// removeBox asks before a removal. In the dialog, app.js fills the slots and the action from the Remove button.
+templ removeBox(p Page, v ClubView, m clubs.Member, dlg bool) {
+	<span class="sheet-grip" aria-hidden="true"></span>
+	<h2 id="rm-h">Remove <span data-slot="name">{ m.Name }</span> from this read?</h2>
+	<p id="rm-b">Their track “<span data-slot="track">{ m.TrackTitle }</span>” stays theirs and becomes a normal track with its own roadmap. Their kukis stay on it but leave the chapter pages.</p>
+	<p class="kuki-dlg-note"><span data-slot="first">{ firstName(m.Name) }</span> gets a notification. One place opens up.</p>
+	<div class="kuki-dlg-actions">
+		<a class="btn btn-line" href={ templ.SafeURL(tabURL(v, "members")) } data-cancel>Cancel</a>
+		<form method="post" action={ templ.SafeURL(v.URL() + "/members/" + m.ID + "/remove") } data-slot-action { hxSwap(dlg, v.URL()+"/members/"+m.ID+"/remove")... }>
+			<input type="hidden" name="csrf" value={ p.CSRF }/>
+			<button class="btn btn-danger" type="submit">Remove from read</button>
+		</form>
+	</div>
+}
+
+func endBody(v ClubView) string {
+	n := len(v.Chapters)
+	s := "Every chapter is open already."
+	switch {
+	case v.Current+1 < n:
+		s = fmt.Sprintf("Chapters %d to %d open today, so members can post to any chapter.", v.Current+1, n)
+	case v.Current+1 == n:
+		s = fmt.Sprintf("Chapter %d opens today, so members can post to any chapter.", n)
+	}
+	switch k := len(v.Requests); k {
+	case 0:
+		return s + " Requests close."
+	case 1:
+		return s + " Requests close, including the 1 waiting now."
+	default:
+		return s + fmt.Sprintf(" Requests close, including the %d waiting now.", k)
+	}
+}
+
+templ endBox(p Page, v ClubView, dlg bool) {
+	<span class="sheet-grip" aria-hidden="true"></span>
+	<h2 id="en-h">End the read now?</h2>
+	<p id="en-b">{ endBody(v) }</p>
+	<p>Every track, kuki and chapter page stays. Nobody can restart or delete the read.</p>
+	<div class="kuki-dlg-actions">
+		<a class="btn btn-line" href={ templ.SafeURL(v.URL()) } data-cancel>Keep reading</a>
+		<form method="post" action={ templ.SafeURL(v.URL() + "/end") } { hxSwap(dlg, v.URL()+"/end")... }>
+			<input type="hidden" name="csrf" value={ p.CSRF }/>
+			<button class="btn btn-danger" type="submit">End the read</button>
+		</form>
+	</div>
+}
+
+// ClubConfirm asks before a removal (m set) or the end of the read, for browsers without JavaScript.
+templ ClubConfirm(p Page, v ClubView, m *clubs.Member) {
+	@Layout(p) {
+		<div class="rme-confirm">
+			<div class="cmp-dialog kuki-dlg" role="alertdialog" aria-labelledby={ ifElse(m != nil, "rm-h", "en-h") }>
+				if m != nil {
+					@removeBox(p, v, *m, false)
+				} else {
+					@endBox(p, v, false)
+				}
+			</div>
+		</div>
+	}
+}
+
+// hxSwap posts a form with htmx and swaps the page's main block, when on (in a dialog, not on a confirm page).
+func hxSwap(on bool, path string) templ.Attributes {
+	if !on {
+		return nil
+	}
+	return templ.Attributes{"hx-post": path, "hx-select": "#bc-main", "hx-target": "#bc-main", "hx-swap": "outerHTML"}
+}
+
+func ifElse(ok bool, a, b string) string {
+	if ok {
+		return a
+	}
+	return b
+}
+
+func chapterMeta(ch clubs.ChapterInfo) string {
+	if ch.Open {
+		return "Open"
+	}
+	return "Opens " + day(ch.OpensOn)
+}
+
+templ chaptersTab(p Page, v ClubView) {
+	<form class="bc-panel bc-ched" method="post" action={ templ.SafeURL(v.URL() + "/chapters") } data-chapters
+		data-start={ v.Club.StartsOn.Format("2006-01-02") } data-pace={ strconv.Itoa(int(v.Club.PaceDays)) }>
+		<input type="hidden" name="csrf" value={ p.CSRF }/>
+		<p class="bc-intro"><span class="d-only">Rename a chapter any time: the new name shows on every member’s track. Add, move or delete a chapter until it opens.</span><span class="m-only">Rename a chapter any time. Add, move or delete one until it opens.</span></p>
+		if v.Errors["chapters"] != "" {
+			<p class="form-error" role="alert">{ v.Errors["chapters"] }</p>
+		}
+		<div class="bc-rows" role="group" aria-label="Chapters">
+			<ol data-rows>
+				for _, ch := range v.Chapters {
+					@chapterRow(ch.ID, ch.N, ch.Title, chapterMeta(ch), ch.Open)
+				}
+				if len(v.Chapters) < clubs.MaxChapters {
+					@chapterRow("", len(v.Chapters)+1, "", "", false)
+				}
+			</ol>
+			<div class="bc-rows-foot">
+				<button class="bc-add" type="button" data-add hidden>
+					<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+					Add chapter
+				</button>
+				<span class="bc-count-line" data-count-line>{ fmt.Sprintf("%d %s · up to %d", len(v.Chapters), plural(len(v.Chapters), "chapter", "chapters"), clubs.MaxChapters) }</span>
+			</div>
+		</div>
+		<span class="bc-hint"><span data-schedule-line>{ fmt.Sprintf("Chapter %d opens %s. The read ends %s.", len(v.Chapters), day(v.Club.OpensOn(len(v.Chapters))), day(v.EndsOn())) }</span><span class="d-only">{ " New chapters go at the end, and the dates move with the order." }</span></span>
+		<noscript><span class="bc-hint">Without JavaScript, empty a title to delete a chapter that is not open, and fill the empty row to add one.</span></noscript>
+		<div class="bc-save">
+			<a class="btn btn-line" href={ templ.SafeURL(tabURL(v, "chapters")) }><span class="d-only">Discard changes</span><span class="m-only">Discard</span></a>
+			<button class="btn btn-primary" type="submit">Save chapters</button>
+		</div>
+		<template id="bc-row-tpl">
+			@chapterRow("", 0, "", "", false)
+		</template>
+	</form>
+	<script src={ asset("/static/js/chapters.js") } defer></script>
+}
+
+// chapterRow is one chapter in an editor. Open chapters can only be renamed.
+templ chapterRow(id string, n int, title, meta string, open bool) {
+	<li class={ "bc-row", templ.KV("is-open", open) }>
+		<input type="hidden" name="id" value={ id }/>
+		if open {
+			<span class="bc-lock" title="Open chapters can be renamed, not moved or deleted">
+				@lockIcon("14")
+			</span>
+		} else {
+			<button class="bc-handle" type="button" data-handle hidden aria-label={ fmt.Sprintf("Move chapter %d, %s. Drag, or use the arrow keys", n, title) } title="Drag to reorder">
+				<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"></circle><circle cx="15" cy="6" r="1.6"></circle><circle cx="9" cy="12" r="1.6"></circle><circle cx="15" cy="12" r="1.6"></circle><circle cx="9" cy="18" r="1.6"></circle><circle cx="15" cy="18" r="1.6"></circle></svg>
+			</button>
+		}
+		<span class="bc-n" data-n aria-hidden="true">{ strconv.Itoa(n) }</span>
+		<span class="bc-rowmain">
+			<input class="bc-title" type="text" name="title" value={ title } maxlength="80" placeholder="Chapter title" aria-label={ fmt.Sprintf("Chapter %d title", n) }/>
+			<span class="bc-meta" data-meta>{ meta }</span>
+		</span>
+		if !open {
+			<button class="bc-del" type="button" data-del hidden aria-label={ fmt.Sprintf("Delete chapter %d, %s", n, title) } title="Delete chapter">
+				<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"></path></svg>
+			</button>
+		}
+	</li>
+}
+
+// ChapterView is one chapter of a read with its kukis.
+type ChapterView struct {
+	*clubs.ChapterPage
+	Cards []Card
+	More  string // cursor of the next page of kukis
+}
+
+func (v ChapterView) URL() string { return fmt.Sprintf("/reads/%s/%d", v.Club.Slug, v.Chapter.N) }
+
+// chapterWhen is "This week, Mar 22 to Apr 4" for the chapter of this pace, the dates for an earlier one,
+// and "Opens Apr 5" for a later one.
+func chapterWhen(v ChapterView) string {
+	ch := v.Chapter
+	if !ch.Open {
+		return "Opens " + day(ch.OpensOn)
+	}
+	span := day(ch.OpensOn) + " to " + day(ch.OpensOn.AddDate(0, 0, int(v.Club.PaceDays)-1))
+	if ch.N == v.Current && !v.Ended() {
+		return "This week, " + span
+	}
+	return span
+}
+
+func chapterCount(ch clubs.ChapterInfo) string {
+	if ch.Kukis == 0 {
+		return "No kukis yet"
+	}
+	return fmt.Sprintf("%d %s from %d %s", ch.Kukis, plural(ch.Kukis, "kuki", "kukis"), ch.Readers, plural(ch.Readers, "member", "members"))
+}
+
+templ ChapterPage(p Page, v ChapterView) {
+	@Layout(p) {
+		<div class="bc-page bc-chapter">
+			@backHeader("/reads/"+v.Club.Slug, "Back to the book club", v.Club.Title)
+			<a class="back bc-back d-only" href={ templ.SafeURL("/reads/" + v.Club.Slug) }>
+				<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"></path></svg>
+				{ v.Club.Title }
+			</a>
+			<section class="card bc-chead" aria-labelledby="cp-h">
+				<span class="bc-cwhen">
+					{ fmt.Sprintf("Chapter %d of %d · ", v.Chapter.N, len(v.Chapters)) }
+					if strings.HasPrefix(chapterWhen(v), "This week") {
+						<strong>This week</strong><span class="d-only">{ strings.TrimPrefix(chapterWhen(v), "This week") }</span>
+					} else {
+						<span class={ templ.KV("d-only", v.Chapter.Open) }>{ chapterWhen(v) }</span>
+					}
+				</span>
+				<h1 id="cp-h">{ v.Chapter.Title }</h1>
+				<span class="bc-ccount">
+					if v.Chapter.Open {
+						<span class="m-only">{ strings.TrimPrefix(chapterWhen(v), "This week, ") + " · " }</span>
+					}
+					{ chapterCount(v.Chapter) }
+				</span>
+				<div class="bc-cact">
+					if v.StepID != "" && v.Chapter.Open {
+						<a class="btn btn-primary" href={ templ.SafeURL("/write?track=" + v.Track.ID + "&step=" + v.StepID) }>
+							<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+							Post a kuki to this chapter
+						</a>
+					} else if v.State == clubs.StateNone {
+						<a class="btn btn-line" href={ templ.SafeURL("/reads/" + v.Club.Slug + "/join") }>Join this read to post</a>
+					}
+					<span class="bc-cnav">
+						if v.Prev != nil {
+							<a href={ templ.SafeURL(fmt.Sprintf("/reads/%s/%d", v.Club.Slug, v.Prev.N)) }>
+								<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"></path></svg>
+								{ fmt.Sprintf("Chapter %d", v.Prev.N) }
+							</a>
+						}
+						if v.Next != nil {
+							<a class="bc-next" href={ templ.SafeURL(fmt.Sprintf("/reads/%s/%d", v.Club.Slug, v.Next.N)) }>
+								{ fmt.Sprintf("Chapter %d", v.Next.N) }
+								<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
+							</a>
+						}
+					</span>
+				</div>
+			</section>
+			<div id="chapter-cards" class="contents">
+				for _, c := range v.Cards {
+					@PostCard(p, c)
+				}
+			</div>
+			<div id="chapter-more" class="contents">
+				if v.More != "" {
+					@loadMore(v.URL()+"?cursor="+v.More, "#chapter-cards", "#chapter-more", "intersect once, click") {
+						Older kukis
+					}
+				}
+			</div>
+			if len(v.Cards) > 0 {
+				<p class="bc-cfoot">Newest first. Each kuki lives on its member’s own track.</p>
+			}
+		</div>
+	}
+}
+
+// StartForm is the Start a read page, empty or after a failed send.
+type StartForm struct {
+	Book, Authors, Question, Topics, TrackName string
+	Chapters                                    []string
+	StartsOn                                    string // 2006-01-02
+	PaceDays                                    int
+	Errors                                      map[string]string
+	Known                                       []discover.TopTopicsRow // topic suggestions
+	Cap                                         int                     // members the viewer may have, when they can host
+	CantHost                                    string                  // why the viewer can't host now
+}
+
+func startSummary(f StartForm) string {
+	s := "One chapter every 2 weeks."
+	if f.PaceDays == 7 {
+		s = "One chapter a week."
+	}
+	start, err := time.Parse("2006-01-02", f.StartsOn)
+	if n := len(f.Chapters); err == nil && n > 0 {
+		c := clubs.Club{StartsOn: start, PaceDays: int32(f.PaceDays)}
+		s += fmt.Sprintf(" Chapter 1 opens %s and chapter %d opens %s. The read ends %s.", day(start), n, day(c.OpensOn(n)), day(c.EndsOn(n)))
+	}
+	return s
+}
+
+func hostLine(cap int) string {
+	if cap == clubs.CapTrusted {
+		return fmt.Sprintf("You can host: full member with Trusted trust. Up to %d members, you included.", cap)
+	}
+	return fmt.Sprintf("You can host: full member with Steady trust. Up to %d members, you included. Trusted hosts get %d.", cap, clubs.CapTrusted)
+}
+
+templ startField(id, label, err string) {
+	<div class="field bc-sfield">
+		<label for={ id }>{ label }</label>
+		{ children... }
+		if err != "" {
+			<span class="form-error">{ err }</span>
+		}
+	</div>
+}
+
+templ StartPage(p Page, f StartForm) {
+	@Layout(p) {
+		<div class="bc-page bc-start">
+			@backHeader("/reads", "Cancel", "Start a read") {
+				<button class="btn btn-primary bc-mstart" type="submit" form="bs-form" disabled?={ f.CantHost != "" }>Start</button>
+			}
+			<div class="bc-shead">
+				<h1 class="d-only">Start a read</h1>
+				<p><span class="d-only">Pick a book and a pace. </span>People ask to join and you approve them. Each member gets a track with the chapters as its roadmap and posts kukis chapter by chapter.</p>
+			</div>
+			if f.CantHost != "" {
+				<div class="bc-cant" role="status">
+					@lockIcon("16")
+					<span>{ f.CantHost }</span>
+				</div>
+			} else {
+				<div class="bc-can">
+					@checkIcon("16")
+					{ hostLine(f.Cap) }
+				</div>
+			}
+			<form id="bs-form" class="card bc-sform" method="post" action="/reads" data-chapters>
+				<input type="hidden" name="csrf" value={ p.CSRF }/>
+				if f.Errors["form"] != "" {
+					<p class="form-error" role="alert">{ f.Errors["form"] }</p>
+				}
+				<div class="bc-scover">
+					@bookCover(clubs.Club{Title: f.Book}, "bc-cover-sm")
+					<div>
+						<span class="bc-slabel">Cover</span>
+						<span class="hint">No cover found, so we draw one from the title. You can upload the real one.</span>
+					</div>
+				</div>
+				@startField("bs-t", "Title", f.Errors["title"]) {
+					<input id="bs-t" class="input" name="book" value={ f.Book } maxlength="200" required/>
+				}
+				@startField("bs-a", "Authors", f.Errors["authors"]) {
+					<input id="bs-a" class="input" name="authors" value={ f.Authors } maxlength="200"/>
+				}
+				<div class="field bc-sfield">
+					<span class="bc-slabel" id="bs-ch">Chapters</span>
+					<div class="bc-rows" role="group" aria-labelledby="bs-ch">
+						<ol data-rows>
+							for i, t := range f.Chapters {
+								@chapterRow("", i+1, t, "", false)
+							}
+						</ol>
+						<noscript><textarea class="input textarea bc-lines" name="chapter_lines" rows="8" aria-label="Chapters, one on each line">{ strings.Join(f.Chapters, "\n") }</textarea></noscript>
+						<div class="bc-rows-foot">
+							<button class="bc-add" type="button" data-add hidden>
+								<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+								Add chapter
+							</button>
+							<span class="bc-count-line" data-count-line>{ fmt.Sprintf("%d %s · up to %d", len(f.Chapters), plural(len(f.Chapters), "chapter", "chapters"), clubs.MaxChapters) }</span>
+						</div>
+					</div>
+					if f.Errors["chapters"] != "" {
+						<span class="form-error">{ f.Errors["chapters"] }</span>
+					}
+					<span class="hint">Titles only, in the book’s order. Each member’s track gets these chapters as its roadmap steps. You can rename a chapter later, and add or move one before it opens.</span>
+					<template id="bc-row-tpl">
+						@chapterRow("", 0, "", "", false)
+					</template>
+				</div>
+				<div class="bc-when">
+					@startField("bs-d", "Starts", f.Errors["starts_on"]) {
+						<input id="bs-d" class="input" type="date" name="starts_on" value={ f.StartsOn } required/>
+					}
+					<fieldset class="field bc-sfield bc-pace">
+						<legend class="bc-slabel">Pace</legend>
+						<div>
+							<label><input type="radio" name="pace_days" value="7" checked?={ f.PaceDays == 7 }/>Every week</label>
+							<label><input type="radio" name="pace_days" value="14" checked?={ f.PaceDays != 7 }/>Every 2 weeks</label>
+						</div>
+						if f.Errors["pace"] != "" {
+							<span class="form-error">{ f.Errors["pace"] }</span>
+						}
+					</fieldset>
+				</div>
+				<span class="bc-summary" data-schedule-line>{ startSummary(f) }</span>
+				@startField("bs-q", "Question for people who ask to join", f.Errors["question"]) {
+					<input id="bs-q" class="input" name="question" value={ f.Question } maxlength={ strconv.Itoa(clubs.MaxQuestion) } required data-counted/>
+					<span class="hint bc-qhint"><span>Only you see the answers.</span><span data-count>{ fmt.Sprintf("%d / %d", len([]rune(f.Question)), clubs.MaxQuestion) }</span></span>
+				}
+				<fieldset class="field bc-sfield nt-topics">
+					<legend class="bc-slabel">Topics</legend>
+					<input type="hidden" name="topics" value={ f.Topics }/>
+					<div class="input nt-topicbox" data-topicbox>
+						<input id="topic-q" class="nt-topic-q" maxlength="40" aria-label="Add a topic" aria-describedby="topic-help" placeholder="Add a topic" autocomplete="off"/>
+					</div>
+					<div class="nt-sugg" role="group" aria-label="Topic suggestions" data-sugg hidden>
+						<span class="nt-eyebrow d-only" data-sugg-label>Suggested</span>
+					</div>
+					if f.Errors["topics"] != "" {
+						<span class="form-error" id="topic-help">{ f.Errors["topics"] }</span>
+					} else {
+						<span class="hint" id="topic-help">Club kukis show in these topics, in feeds and in search.</span>
+					}
+				</fieldset>
+				@startField("bs-tr", "Your track name", f.Errors["track_name"]) {
+					<input id="bs-tr" class="input" name="track_name" value={ f.TrackName } maxlength="80" required/>
+					<span class="hint">You read too: your kukis go on this track, like every member’s.</span>
+				}
+				<div class="bc-save d-only">
+					<a class="btn btn-line" href="/reads">Cancel</a>
+					<button class="btn btn-primary" type="submit" disabled?={ f.CantHost != "" }>Start the read</button>
+				</div>
+			</form>
+		</div>
+		@templ.JSONScript("known-topics", f.Known)
+		<script src={ asset("/static/js/track-form.js") } defer></script>
+		<script src={ asset("/static/js/chapters.js") } defer></script>
+	}
+}
