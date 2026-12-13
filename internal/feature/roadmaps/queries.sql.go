@@ -87,8 +87,20 @@ func (q *Queries) GetRoadmap(ctx context.Context, trackID string) (int32, error)
 	return version, err
 }
 
+const hasChapterSteps = `-- name: HasChapterSteps :one
+SELECT EXISTS (SELECT 1 FROM roadmap_steps WHERE track_id = $1 AND chapter_id IS NOT NULL)
+`
+
+// A book club owns this roadmap: its steps are the club's chapters.
+func (q *Queries) HasChapterSteps(ctx context.Context, trackID string) (bool, error) {
+	row := q.db.QueryRow(ctx, hasChapterSteps, trackID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listSteps = `-- name: ListSteps :many
-SELECT s.id, s.track_id, s.position, s.title, s.body_md, s.checked_at, count(p.id)::int AS kukis
+SELECT s.id, s.track_id, s.position, s.title, s.body_md, s.checked_at, s.chapter_id, count(p.id)::int AS kukis
 FROM roadmap_steps s LEFT JOIN posts p ON p.step_id = s.id AND p.deleted_at IS NULL
 WHERE s.track_id = $1
 GROUP BY s.id
@@ -102,6 +114,7 @@ type ListStepsRow struct {
 	Title     string
 	BodyMd    string
 	CheckedAt *time.Time
+	ChapterID *string
 	Kukis     int32
 }
 
@@ -121,6 +134,7 @@ func (q *Queries) ListSteps(ctx context.Context, trackID string) ([]ListStepsRow
 			&i.Title,
 			&i.BodyMd,
 			&i.CheckedAt,
+			&i.ChapterID,
 			&i.Kukis,
 		); err != nil {
 			return nil, err

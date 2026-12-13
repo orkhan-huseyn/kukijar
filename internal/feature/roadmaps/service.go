@@ -143,7 +143,7 @@ func (s *Service) Save(ctx context.Context, actor *auth.Actor, trackID string, v
 	var next int32
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		if err := ownerCheck(ctx, q, actor, trackID); err != nil {
+		if err := mayEdit(ctx, q, actor, trackID); err != nil {
 			return err
 		}
 		if version == 0 {
@@ -229,7 +229,7 @@ func clean(in []StepInput) ([]StepInput, error) {
 
 // SetChecked checks or unchecks one step. It doesn't bump the version: the editor never sends checks.
 func (s *Service) SetChecked(ctx context.Context, actor *auth.Actor, trackID, stepID string, on bool) error {
-	if err := ownerCheck(ctx, s.q, actor, trackID); err != nil {
+	if err := mayEdit(ctx, s.q, actor, trackID); err != nil {
 		return err
 	}
 	var at *time.Time
@@ -246,7 +246,7 @@ func (s *Service) SetChecked(ctx context.Context, actor *auth.Actor, trackID, st
 
 // Delete removes the roadmap and its steps. Kukis stay, without a step.
 func (s *Service) Delete(ctx context.Context, actor *auth.Actor, trackID string) error {
-	if err := ownerCheck(ctx, s.q, actor, trackID); err != nil {
+	if err := mayEdit(ctx, s.q, actor, trackID); err != nil {
 		return err
 	}
 	n, err := s.q.DeleteRoadmap(ctx, trackID)
@@ -256,8 +256,9 @@ func (s *Service) Delete(ctx context.Context, actor *auth.Actor, trackID string)
 	return err
 }
 
-// ownerCheck gives ErrNotOwner unless actor owns the track; probation doesn't matter.
-func ownerCheck(ctx context.Context, q *Queries, actor *auth.Actor, trackID string) error {
+// mayEdit gives ErrNotOwner unless actor owns the track, and apperr.ErrForbidden when a book club owns
+// its roadmap. Probation doesn't matter.
+func mayEdit(ctx context.Context, q *Queries, actor *auth.Actor, trackID string) error {
 	if actor == nil {
 		return ErrNotOwner
 	}
@@ -265,5 +266,11 @@ func ownerCheck(ctx context.Context, q *Queries, actor *auth.Actor, trackID stri
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && t.OwnerID != actor.UserID) {
 		return ErrNotOwner
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if club, err := q.HasChapterSteps(ctx, trackID); err != nil || club {
+		return cmp.Or(err, apperr.ErrForbidden)
+	}
+	return nil
 }
