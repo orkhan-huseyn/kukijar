@@ -10,6 +10,7 @@ import (
 
 	"github.com/orkhan-huseyn/kukijar/internal/feature/clubs"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/feed"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/follows"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/reactions"
@@ -33,7 +34,7 @@ func TestClubPages(t *testing.T) {
 	h := NewRouter(Deps{Cfg: cfg, Pool: pool, Verifier: verifier, Users: us, Tracks: tracks.NewService(pool, us),
 		Roadmaps: roadmaps.NewService(pool, markdown.NewStep()), Clubs: cs, Posts: posts.NewService(pool, us, markdown.New("")),
 		Follows: follows.NewService(pool), Discover: discover.NewService(pool), Reactions: reactions.NewService(pool, us),
-		Saves: saves.NewService(pool, us)})
+		Saves: saves.NewService(pool, us), Feed: feed.NewService(pool)})
 
 	host := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
 	reader := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000002"}
@@ -84,6 +85,23 @@ func TestClubPages(t *testing.T) {
 		t.Errorf("newcomer start: %d", code)
 	}
 
+	// Reads: in the nav for everyone, and in the tab bar in place of Saved. Saved marks Me.
+	if code, _, body := do("GET", "/reads", nil, nil, false); code != 200 || !strings.Contains(body, `<a href="/reads" aria-current="page">Reads</a>`) || !strings.Contains(body, "Proofs") {
+		t.Errorf("reads signed out: %d", code)
+	}
+	_, _, body := do("GET", "/reads", reader, nil, true)
+	if tabs := body[strings.Index(body, `class="tabbar"`):]; !strings.Contains(tabs, `href="/reads" aria-current="page"`) || strings.Contains(tabs, `href="/saved"`) {
+		t.Error("tab bar: no Reads, or Saved is still there")
+	}
+	_, _, body = do("GET", "/saved", reader, nil, true)
+	if tabs := body[strings.Index(body, `class="tabbar"`):]; !strings.Contains(tabs, `href="/@reader" aria-current="page"`) {
+		t.Error("saved: Me is not marked")
+	}
+
+	if _, _, body = do("GET", "/", nil, nil, false); !strings.Contains(body, `<a href="/reads">join a book club</a>`) {
+		t.Error("signed-out home: no link to the reads")
+	}
+
 	// Pages anyone can read, the ones that don’t exist, and the join form, which needs a sign-in.
 	for path, want := range map[string]int{"/reads/proofs": 200, "/reads/proofs/1": 200, "/reads/proofs/2": 200,
 		"/reads/proofs/3": 404, "/reads/proofs/x": 404, "/reads/nope": 404, "/reads/proofs/join": 303} {
@@ -111,7 +129,7 @@ func TestClubPages(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT track_id FROM club_members WHERE user_id = $1", reader.UserID).Scan(&track); err != nil {
 		t.Fatal(err)
 	}
-	_, _, body := do("GET", "/write/steps?track="+track, reader, nil, true)
+	_, _, body = do("GET", "/write/steps?track="+track, reader, nil, true)
 	if strings.Contains(body, "No step") || !strings.Contains(body, ">One<") || strings.Contains(body, ">Two<") {
 		t.Errorf("club steps: %s", body)
 	}

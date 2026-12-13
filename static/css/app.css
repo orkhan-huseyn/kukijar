@@ -2123,6 +2123,28 @@ dialog.bc-dlg { margin: 120px auto auto; border: 1px solid var(--border); color:
 .bc-save { margin: 4px -24px 0; padding: 14px 24px; border-top: 1px solid var(--border-soft); display: flex; justify-content: flex-end; gap: 10px; }
 .bc-save .btn { padding: 0 18px; }
 
+/* reads */
+.bc-shead.bc-rtop { flex-direction: row; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-top: 16px; }
+.bc-rtop > div { flex: 1 1 360px; display: flex; flex-direction: column; gap: 6px; }
+.bc-startlink { padding: 0 18px; gap: 8px; }
+.bc-group { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.bc-group h2 { margin: 0; }
+.bc-rcard { padding: 18px 20px; display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+.bc-rmain { flex: 1 1 340px; min-width: 0; display: flex; gap: 18px; align-items: center; }
+.bc-cover-list { width: 52px; height: 70px; border-radius: 4px 7px 7px 4px; }
+div.bc-cover-list { box-shadow: inset 4px 0 0 var(--bg-strong); padding: 0; }
+div.bc-cover-list span { display: none; }
+.bc-rtext { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.bc-rtitle { font-size: 18px; font-weight: 700; line-height: 1.3; letter-spacing: -0.01em; color: var(--text); text-decoration: none; }
+.bc-rtitle:hover { text-decoration: underline; }
+.bc-rauthors { font-size: 14px; color: var(--text-secondary); }
+.bc-rhost { font-size: 14px; color: var(--text-body); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.bc-rside { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.bc-rjoin { height: 38px; min-width: 96px; justify-content: center; gap: 6px; }
+.bc-rside .bc-places { font-size: 12px; }
+.bc-bar { height: 4px; border-radius: 4px; background: var(--bg-soft); overflow: hidden; }
+.bc-bar span { display: block; height: 100%; border-radius: 4px; background: var(--ink); }
+
 /* start a read */
 .bc-start { max-width: 640px; margin-top: 16px; }
 .bc-shead { display: flex; flex-direction: column; gap: 6px; }
@@ -2172,6 +2194,25 @@ dialog.bc-dlg { margin: 120px auto auto; border: 1px solid var(--border); color:
   .bc-mhead > span:first-of-type { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bc-chead { padding: 16px; gap: 6px; }
   .bc-start { margin-top: 0; }
+  .bc-rhead h1 { flex: 1; margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+  .bc-rhead .bc-startlink { width: auto; height: 40px; padding: 0 14px; gap: 6px; margin-right: 0; border-radius: 10px; color: var(--on-ink); }
+  .bc-mhead.bc-rhead { padding-left: 16px; min-height: 44px; }
+  .bc-rhead h1 { margin: 0; }
+  .bc-rtop { margin-top: 2px; }
+  .bc-rtop p { margin: 0 4px; font-size: 14px; }
+  .bc-group { margin-top: 6px; }
+  .bc-group h2 { margin: 0 4px; }
+  .bc-rcard { padding: 14px 16px; flex-direction: column; align-items: stretch; gap: 10px; }
+  .bc-rmain { flex: none; gap: 12px; align-items: flex-start; }
+  .bc-rcard .bc-cover-list { width: 40px; height: 54px; border-radius: 3px 6px 6px 3px; box-shadow: inset 3px 0 0 var(--bg-strong); padding: 0; }
+  .bc-rtext { gap: 3px; }
+  .bc-rtitle { font-size: 16px; letter-spacing: 0; }
+  .bc-rauthors { font-size: 13px; }
+  .bc-rhost { font-size: 13px; line-height: 1.45; align-items: flex-start; flex-wrap: nowrap; }
+  .bc-rside { align-items: stretch; gap: 6px; }
+  .bc-rside .bc-bar { order: 1; }
+  .bc-rside .bc-places { order: 2; }
+  .bc-rside .bc-rjoin { order: 3; height: 44px; margin-top: 2px; border: 0; border-radius: 12px; background: var(--bg-soft); }
   .bc-mstart { height: 36px; margin-right: 6px; padding: 0 16px; border-radius: 10px; }
   .bc-mstart:disabled { border: 1px dashed var(--border-dashed); background: var(--bg-subtle); color: var(--text-secondary); opacity: 1; }
   .bc-page > .bc-sform.card { margin: 0; padding: 0 16px 40px; border: 0; border-radius: 0; background: none; box-shadow: none; gap: 16px; }

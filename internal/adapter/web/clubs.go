@@ -20,6 +20,7 @@ import (
 )
 
 func (s *Server) clubRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /reads", s.reads)
 	mux.HandleFunc("GET /reads/new", s.clubStartForm)
 	mux.HandleFunc("POST /reads", s.clubStart)
 	mux.HandleFunc("GET /reads/{slug}", s.clubPage)
@@ -478,4 +479,17 @@ func (s *Server) renderStart(w http.ResponseWriter, r *http.Request, status int,
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	s.render(w, r, status, templates.StartPage(s.page(r, "Start a read · kukijar", "reads"), f))
+}
+
+// reads is the Reads page: reads that take requests and have places left.
+func (s *Server) reads(w http.ResponseWriter, r *http.Request) {
+	soon, underway, err := s.clubs.List(r.Context(), auth.ActorFrom(r.Context()))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p := s.page(r, "Reads · Book clubs · kukijar", "reads")
+	p.Canonical = s.cfg.AppURL + "/reads"
+	p.Description = "Read a book together on kukijar, one chapter at a time. Each reader posts to their own track."
+	s.render(w, r, http.StatusOK, templates.ReadsPage(p, templates.ReadsView{Soon: soon, Underway: underway}))
 }
