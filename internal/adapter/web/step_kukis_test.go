@@ -36,7 +36,7 @@ func TestKukisOnSteps(t *testing.T) {
 	rm := roadmaps.NewService(pool, markdown.NewStep())
 	ds := drafts.NewService(pool, us, ps)
 	h := NewRouter(Deps{Cfg: cfg, Pool: pool, Verifier: verifier, Users: us, Tracks: tracks.NewService(pool, us), Roadmaps: rm,
-		Posts: ps, Drafts: ds, Follows: follows.NewService(pool), Reactions: reactions.NewService(pool, us), Saves: saves.NewService(pool, us), Clubs: clubs.NewService(pool)})
+		Posts: ps, Drafts: ds, Follows: follows.NewService(pool), Reactions: reactions.NewService(pool, us), Saves: saves.NewService(pool, us), Clubs: clubs.NewService(pool, nil)})
 
 	owner := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
 	other := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000002"}

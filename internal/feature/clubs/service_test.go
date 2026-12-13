@@ -17,7 +17,7 @@ func TestStart(t *testing.T) {
 	pool := dbtest.Pool(t)
 	ctx := context.Background()
 	us := users.NewService(pool)
-	s := NewService(pool)
+	s := NewService(pool, nil)
 	actor := func(n int) *auth.Actor {
 		a := &auth.Actor{UserID: fmt.Sprintf("00000000-0000-0000-0000-0000000000%02d", n)}
 		if _, err := us.Onboard(ctx, a, users.OnboardInput{Handle: fmt.Sprint("user", n), DisplayName: "U"}); err != nil {
@@ -115,7 +115,7 @@ func TestStart(t *testing.T) {
 func TestUniqueSlugSkipsRoutes(t *testing.T) {
 	pool := dbtest.Pool(t)
 	q := New(pool)
-	for base, want := range map[string]string{"new": "new-2", "isbn": "isbn-2", "": "read"} {
+	for base, want := range map[string]string{"new": "new-2", "": "read"} {
 		if got, err := uniqueSlug(context.Background(), q, base); err != nil || got != want {
 			t.Errorf("%q: %q %v", base, got, err)
 		}

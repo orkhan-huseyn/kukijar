@@ -85,9 +85,23 @@ func (s *Service) replaceAvatar(ctx context.Context, actor *auth.Actor, path *st
 }
 
 // squareAvatar decodes a JPEG, PNG or WebP and returns its centered square, scaled to avatarSize.
-// shortcut: EXIF orientation is ignored, so some phone JPEGs come out sideways; read the tag if people hit it.
 func squareAvatar(data []byte) (image.Image, error) {
-	bad := apperr.Invalid("photo", "That file type isn’t supported. Use a JPEG, PNG or WebP image.")
+	src, err := decode("photo", data)
+	if err != nil {
+		return nil, err
+	}
+	b := src.Bounds()
+	side := min(b.Dx(), b.Dy())
+	crop := image.Rect(0, 0, side, side).Add(b.Min).Add(image.Pt((b.Dx()-side)/2, (b.Dy()-side)/2))
+	out := image.NewRGBA(image.Rect(0, 0, avatarSize, avatarSize))
+	draw.CatmullRom.Scale(out, out.Bounds(), src, crop, draw.Src, nil)
+	return out, nil
+}
+
+// decode reads a JPEG, PNG or WebP of at most maxAvatarSide a side; errors name field.
+// shortcut: EXIF orientation is ignored, so some phone JPEGs come out sideways; read the tag if people hit it.
+func decode(field string, data []byte) (image.Image, error) {
+	bad := apperr.Invalid(field, "That file type isn’t supported. Use a JPEG, PNG or WebP image.")
 	ct := http.DetectContentType(data)
 	var cfg image.Config
 	var err error
@@ -100,10 +114,10 @@ func squareAvatar(data []byte) (image.Image, error) {
 		return nil, bad
 	}
 	if err != nil || cfg.Width == 0 || cfg.Height == 0 {
-		return nil, apperr.Invalid("photo", "That image file looks damaged")
+		return nil, apperr.Invalid(field, "That image file looks damaged")
 	}
 	if cfg.Width > maxAvatarSide || cfg.Height > maxAvatarSide {
-		return nil, apperr.Invalid("photo", "That image is too large; try a smaller one")
+		return nil, apperr.Invalid(field, "That image is too large; try a smaller one")
 	}
 	var src image.Image
 	if ct == "image/webp" {
@@ -112,12 +126,7 @@ func squareAvatar(data []byte) (image.Image, error) {
 		src, _, err = image.Decode(bytes.NewReader(data))
 	}
 	if err != nil {
-		return nil, apperr.Invalid("photo", "That image file looks damaged")
+		return nil, apperr.Invalid(field, "That image file looks damaged")
 	}
-	b := src.Bounds()
-	side := min(b.Dx(), b.Dy())
-	crop := image.Rect(0, 0, side, side).Add(b.Min).Add(image.Pt((b.Dx()-side)/2, (b.Dy()-side)/2))
-	out := image.NewRGBA(image.Rect(0, 0, avatarSize, avatarSize))
-	draw.CatmullRom.Scale(out, out.Bounds(), src, crop, draw.Src, nil)
-	return out, nil
+	return src, nil
 }

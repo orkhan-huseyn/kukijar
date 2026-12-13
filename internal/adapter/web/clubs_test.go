@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/orkhan-huseyn/kukijar/internal/adapter/web/templates"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/clubs"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/feed"
@@ -31,7 +32,7 @@ func TestClubPages(t *testing.T) {
 	cfg := config.Config{AppURL: "http://app", SessionSecret: "k"}
 	verifier := auth.NewVerifier(cfg.SessionSecret)
 	us := users.NewService(pool)
-	cs := clubs.NewService(pool)
+	cs := clubs.NewService(pool, nil)
 	h := NewRouter(Deps{Cfg: cfg, Pool: pool, Verifier: verifier, Users: us, Tracks: tracks.NewService(pool, us),
 		Roadmaps: roadmaps.NewService(pool, markdown.NewStep()), Clubs: cs, Posts: posts.NewService(pool, us, markdown.New("")),
 		Follows: follows.NewService(pool), Discover: discover.NewService(pool), Reactions: reactions.NewService(pool, us),
@@ -75,6 +76,30 @@ func TestClubPages(t *testing.T) {
 	if code, _, _ := do("POST", "/reads", host, start, false); code != 403 {
 		t.Errorf("start without CSRF: %d", code)
 	}
+	// ISBN: a bad one is a field error on the form and a status line in the lookup.
+	bad := url.Values{"isbn": {"12-3"}}
+	for k, v := range start {
+		bad[k] = v
+	}
+	if code, _, body := do("POST", "/reads", host, bad, true); code != 422 || !strings.Contains(body, "An ISBN has 10 or 13 digits") || !strings.Contains(body, `value="12-3"`) {
+		t.Fatalf("bad ISBN: %d", code)
+	}
+	if code, _, body := do("GET", "/reads/new/isbn/12-3", host, nil, true); code != 200 || !strings.Contains(body, `"status":"An ISBN has 10 or 13 digits."`) {
+		t.Fatalf("lookup bad ISBN: %d %s", code, body)
+	}
+	if code, _, _ := do("GET", "/reads/new/isbn/9781098119065", nil, nil, true); code != 303 && code != 302 {
+		t.Fatalf("lookup signed out: %d", code)
+	}
+	if got := templates.LookupStatus(&clubs.Book{Title: "T", Authors: []string{"A"}}); got != "Found on Open Library: title and authors. It has no cover and no chapters for this book, so add them below." {
+		t.Errorf("status: %s", got)
+	}
+	if got := templates.LookupStatus(&clubs.Book{Title: "T", Authors: []string{"A"}, Chapters: []string{"1"}}); got != "Found on Open Library: title, authors and chapters. It has no cover for this book, so add it below." {
+		t.Errorf("status: %s", got)
+	}
+	if got := templates.LookupStatus(&clubs.Book{Title: "T", Authors: []string{"A"}, CoverURL: "c"}); got != "Found on Open Library: title, authors and cover. It has no chapters for this book, so add them below." {
+		t.Errorf("status: %s", got)
+	}
+
 	code, loc, _ := do("POST", "/reads", host, start, true)
 	if code != 303 || loc != "/reads/proofs" {
 		t.Fatalf("start: %d %s", code, loc)
