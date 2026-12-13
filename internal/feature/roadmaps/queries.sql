@@ -39,3 +39,7 @@ UPDATE roadmap_steps SET checked_at = $3 WHERE track_id = $1 AND id = $2;
 
 -- name: TrackOwner :one
 SELECT t.owner_id, u.handle, t.slug FROM tracks t JOIN users u ON u.id = t.owner_id WHERE t.id = $1;
+
+-- name: HasChapterSteps :one
+-- A book club owns this roadmap: its steps are the club's chapters.
+SELECT EXISTS (SELECT 1 FROM roadmap_steps WHERE track_id = $1 AND chapter_id IS NOT NULL);

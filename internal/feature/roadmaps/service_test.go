@@ -206,3 +206,35 @@ func TestDefaultStep(t *testing.T) {
 		}
 	}
 }
+
+// A book club owns the roadmap of a member's track: its owner can't change it. Other tracks still can.
+func TestClubRoadmapLocked(t *testing.T) {
+	pool := dbtest.Pool(t)
+	ctx := context.Background()
+	s := NewService(pool, markdown.NewStep())
+	owner := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
+	for _, sql := range []string{
+		`INSERT INTO users (id, handle, display_name, color) VALUES ($1, 'owner', 'O', 'teal')`,
+		`INSERT INTO tracks (id, owner_id, slug, title) VALUES ('club', $1, 'club', 'Club'), ('own', $1, 'own', 'Own')`,
+		`INSERT INTO clubs (id, slug, host_id, title, question, starts_on, pace_days, cap) VALUES ('c', 'c', $1, 'Book', 'Why?', now(), 7, 30)`,
+		`INSERT INTO club_chapters (id, club_id, position, title) VALUES ('ch1', 'c', 1, 'One')`,
+		`INSERT INTO roadmaps (track_id) VALUES ('club')`,
+		`INSERT INTO roadmap_steps (id, track_id, position, title, chapter_id) VALUES ('s1', 'club', 1, 'One', 'ch1')`,
+	} {
+		if _, err := pool.Exec(ctx, strings.ReplaceAll(sql, "$1", "'"+owner.UserID+"'")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Save(ctx, owner, "club", 1, []StepInput{{ID: "s1", Title: "Renamed"}}); !errors.Is(err, apperr.ErrForbidden) {
+		t.Errorf("save: %v", err)
+	}
+	if err := s.SetChecked(ctx, owner, "club", "s1", true); !errors.Is(err, apperr.ErrForbidden) {
+		t.Errorf("check: %v", err)
+	}
+	if err := s.Delete(ctx, owner, "club"); !errors.Is(err, apperr.ErrForbidden) {
+		t.Errorf("delete: %v", err)
+	}
+	if _, err := s.Save(ctx, owner, "own", 0, []StepInput{{Title: "Mine"}}); err != nil {
+		t.Errorf("own track: %v", err)
+	}
+}
