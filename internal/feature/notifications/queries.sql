@@ -37,6 +37,7 @@ SELECT n.id, n.kind, n.actor_ids, n.has_more, n.post_id, n.data, n.updated_at,
        COALESCE(t.id, '')::text AS track_id, COALESCE(t.title, '')::text AS track_title,
        COALESCE(t.slug, '')::text AS track_slug, COALESCE(o.handle, '')::text AS track_handle,
        fp.dismissed_at AS prompt_dismissed_at,
+       COALESCE(cl.slug, '')::text AS club_slug, COALESCE(cl.title, '')::text AS club_title,
        EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = n.recipient_id AND f.author_id = t.owner_id
                AND (f.track_id IS NULL OR f.track_id = t.id)) AS track_followed
 FROM notifications n
@@ -45,6 +46,8 @@ LEFT JOIN chunks c ON c.post_id = n.post_id AND c.position = 1
 LEFT JOIN tracks t ON t.id = n.track_id
 LEFT JOIN users o ON o.id = t.owner_id
 LEFT JOIN follow_prompts fp ON fp.follower_id = n.recipient_id AND fp.track_id = n.track_id
+LEFT JOIN club_members cm ON cm.track_id = n.track_id -- club notices carry the host's club track
+LEFT JOIN clubs cl ON cl.id = cm.club_id
 WHERE n.recipient_id = $1 AND p.deleted_at IS NULL AND (n.updated_at, n.id) < (sqlc.arg(before_at)::timestamptz, sqlc.arg(before_id)::text)
 ORDER BY n.updated_at DESC, n.id DESC
 LIMIT $2;

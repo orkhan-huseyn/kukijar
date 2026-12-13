@@ -12,6 +12,7 @@ import (
 	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/feed"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/follows"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/notifications"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/reactions"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/roadmaps"
@@ -34,7 +35,8 @@ func TestClubPages(t *testing.T) {
 	h := NewRouter(Deps{Cfg: cfg, Pool: pool, Verifier: verifier, Users: us, Tracks: tracks.NewService(pool, us),
 		Roadmaps: roadmaps.NewService(pool, markdown.NewStep()), Clubs: cs, Posts: posts.NewService(pool, us, markdown.New("")),
 		Follows: follows.NewService(pool), Discover: discover.NewService(pool), Reactions: reactions.NewService(pool, us),
-		Saves: saves.NewService(pool, us), Feed: feed.NewService(pool)})
+		Saves: saves.NewService(pool, us), Feed: feed.NewService(pool),
+		Notifications: notifications.NewService(pool)})
 
 	host := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
 	reader := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000002"}
@@ -124,6 +126,19 @@ func TestClubPages(t *testing.T) {
 		t.Fatalf("approve: %d %s", code, loc)
 	}
 
+	// Each notice names the read and links to it: the host's to the requests tab.
+	notes := func(as *auth.Actor, want ...string) {
+		t.Helper()
+		_, _, body := do("GET", "/notifications", as, nil, true)
+		for _, w := range want {
+			if !strings.Contains(body, w) {
+				t.Errorf("notifications: no %q", w)
+			}
+		}
+	}
+	notes(host, " asked to join <strong>Proofs</strong>", `href="/reads/proofs?tab=requests"`)
+	notes(reader, " let you into <strong>Proofs</strong>", `href="/reads/proofs"`)
+
 	// The composer on the club track: only the open chapter, and no "No step".
 	var track string
 	if err := pool.QueryRow(ctx, "SELECT track_id FROM club_members WHERE user_id = $1", reader.UserID).Scan(&track); err != nil {
@@ -146,4 +161,8 @@ func TestClubPages(t *testing.T) {
 	if _, _, body = do("GET", "/write/steps?track="+track, reader, nil, true); !strings.Contains(body, `selected>Two<`) {
 		t.Errorf("a week later: %s", body)
 	}
+	if code, _, _ := do("POST", "/reads/proofs/members/"+reader.UserID+"/remove", host, nil, true); code != 303 {
+		t.Fatalf("remove: %d", code)
+	}
+	notes(reader, " removed you from <strong>Proofs</strong>")
 }

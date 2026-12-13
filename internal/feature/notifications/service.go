@@ -179,11 +179,14 @@ type Item struct {
 	Up       bool      // trust_level
 	Why      string    // trust_level
 	Until    time.Time // trust_level, TrustFold
+	Club     *Club     // club notices: the read
 	New      bool      // since the last visit
 	When     time.Time
 }
 
 type Track struct{ ID, Title, Slug, Handle string }
+
+type Club struct{ Slug, Title string }
 
 type trustData struct {
 	Level int        `json:"level"`
@@ -251,6 +254,9 @@ func (s *Service) List(ctx context.Context, actor *auth.Actor, cursor string) (*
 		}
 		if r.TrackID != "" {
 			it.Track = &Track{ID: r.TrackID, Title: r.TrackTitle, Slug: r.TrackSlug, Handle: r.TrackHandle}
+		}
+		if r.ClubSlug != "" {
+			it.Club = &Club{Slug: r.ClubSlug, Title: r.ClubTitle}
 		}
 		if r.Kind == NewTrack {
 			switch {
