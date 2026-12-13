@@ -6,12 +6,63 @@ import (
 	"github.com/orkhan-huseyn/kukijar/internal/adapter/web/templates"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/sharecard"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/apperr"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/markdown"
 )
 
 func (s *Server) postRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /p/{id}", s.postPage)
+	mux.HandleFunc("GET /p/{id}/delete", s.postDeleteForm)
+	mux.HandleFunc("POST /p/{id}/delete", s.postDelete)
+	mux.HandleFunc("POST /p/{id}/restore", s.postRestore)
+}
+
+// ownPost loads the viewer's own kuki; anyone else gets a 404.
+func (s *Server) ownPost(w http.ResponseWriter, r *http.Request) (*posts.Thread, bool) {
+	if !s.requireUser(w, r) {
+		return nil, false
+	}
+	t, err := s.posts.Get(r.Context(), r.PathValue("id"))
+	if err == nil && t.Post.AuthorID != auth.ActorFrom(r.Context()).UserID {
+		err = apperr.ErrNotFound
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return nil, false
+	}
+	return t, true
+}
+
+// postDeleteForm asks before deleting, for browsers without JavaScript; the kuki page uses a dialog.
+func (s *Server) postDeleteForm(w http.ResponseWriter, r *http.Request) {
+	if t, ok := s.ownPost(w, r); ok {
+		s.render(w, r, http.StatusOK, templates.PostDelete(s.page(r, "Delete kuki · kukijar", ""), t))
+	}
+}
+
+// postDelete answers with the Undo card itself, not a redirect: once the author leaves it, Undo is gone.
+func (s *Server) postDelete(w http.ResponseWriter, r *http.Request) {
+	t, ok := s.ownPost(w, r)
+	if !ok {
+		return
+	}
+	if err := s.posts.Delete(r.Context(), auth.ActorFrom(r.Context()), t.Post.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, templates.PostDeleted(s.page(r, "Kuki deleted · kukijar", ""), t))
+}
+
+func (s *Server) postRestore(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	if err := s.posts.Restore(r.Context(), auth.ActorFrom(r.Context()), r.PathValue("id")); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/p/"+r.PathValue("id"), http.StatusSeeOther) // the ULID URL redirects to the slug
 }
 
 func (s *Server) postPage(w http.ResponseWriter, r *http.Request) {

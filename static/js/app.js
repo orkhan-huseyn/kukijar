@@ -357,6 +357,23 @@ document.addEventListener("click", async (e) => {
   menu.querySelector("summary").focus();
 });
 
+// Delete kuki: the ⋯ menu's Delete opens a dialog; without JS the link goes to a page that asks.
+document.addEventListener("click", (e) => {
+  const link = e.target.closest("[data-delete-kuki]");
+  const dlg = document.getElementById("kuki-delete-dlg");
+  if (!link || !dlg) return;
+  e.preventDefault();
+  const cancel = dlg.querySelector("[data-cancel]");
+  cancel.onclick = (ev) => { ev.preventDefault(); dlg.close(); };
+  dlg.onclick = (ev) => { // a click on the backdrop, outside the box
+    const r = dlg.getBoundingClientRect();
+    if (ev.target === dlg && (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom)) dlg.close();
+  };
+  dlg.onclose = () => link.closest("details").querySelector("summary").focus();
+  dlg.showModal();
+  cancel.focus();
+});
+
 // toast is a short status message at the bottom of the screen, like X's "Copied to clipboard".
 function toast(message) {
   document.querySelector(".toast")?.remove();
