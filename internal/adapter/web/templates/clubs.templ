@@ -808,7 +808,7 @@ templ ChapterPage(p Page, v ChapterView) {
 
 // StartForm is the Start a read page, empty or after a failed send.
 type StartForm struct {
-	Book, Authors, Question, Topics, TrackName string
+	ISBN, Book, Authors, Question, Topics, TrackName string
 	Chapters                                    []string
 	StartsOn                                    string // 2006-01-02
 	PaceDays                                    int
@@ -869,16 +869,33 @@ templ StartPage(p Page, f StartForm) {
 					{ hostLine(f.Cap) }
 				</div>
 			}
-			<form id="bs-form" class="card bc-sform" method="post" action="/reads" data-chapters>
+			<form id="bs-form" class="card bc-sform" method="post" action="/reads" enctype="multipart/form-data" data-chapters data-lookup>
 				<input type="hidden" name="csrf" value={ p.CSRF }/>
 				if f.Errors["form"] != "" {
 					<p class="form-error" role="alert">{ f.Errors["form"] }</p>
 				}
+				@startField("bs-i", "ISBN", f.Errors["isbn"]) {
+					<input id="bs-i" class="input bc-isbn" name="isbn" value={ f.ISBN } inputmode="numeric" autocomplete="off" maxlength="20" aria-describedby="bs-i-status"/>
+					<span class="hint bc-lookup" id="bs-i-status" role="status">
+						<span class="bc-lookup-ok" hidden data-lookup-ok>
+							@checkIcon("15")
+						</span>
+						<span data-lookup-text>Paste the ISBN and we fill in what Open Library knows.</span>
+					</span>
+				}
 				<div class="bc-scover">
 					@bookCover(clubs.Club{Title: f.Book}, "bc-cover-sm")
+					<img class="bc-cover bc-cover-sm" alt="" hidden data-cover-img/>
 					<div>
 						<span class="bc-slabel">Cover</span>
-						<span class="hint">No cover found, so we draw one from the title. You can upload the real one.</span>
+						<span class="hint" data-cover-hint>No cover found, so we draw one from the title. You can upload the real one.</span>
+						<label class="btn btn-outline upl">
+							Upload a cover
+							<input class="sr-only" type="file" name="cover" accept="image/jpeg,image/png,image/webp" data-cover-input/>
+						</label>
+						if f.Errors["cover"] != "" {
+							<span class="form-error">{ f.Errors["cover"] }</span>
+						}
 					</div>
 				</div>
 				@startField("bs-t", "Title", f.Errors["title"]) {
@@ -960,7 +977,43 @@ templ StartPage(p Page, f StartForm) {
 		@templ.JSONScript("known-topics", f.Known)
 		<script src={ asset("/static/js/track-form.js") } defer></script>
 		<script src={ asset("/static/js/chapters.js") } defer></script>
+		<script src={ asset("/static/js/book-lookup.js") } defer></script>
 	}
+}
+
+// LookupStatus says what Open Library had: "Found on Open Library: title and authors. It has no cover
+// and no chapters for this book, so add them below."
+func LookupStatus(b *clubs.Book) string {
+	var found, missing []string
+	for _, p := range []struct {
+		name string
+		ok   bool
+	}{{"title", b.Title != ""}, {"authors", len(b.Authors) > 0}, {"cover", b.CoverURL != ""}, {"chapters", len(b.Chapters) > 0}} {
+		if p.ok {
+			found = append(found, p.name)
+		} else {
+			missing = append(missing, "no "+p.name)
+		}
+	}
+	if len(found) == 0 {
+		return "Open Library knows this ISBN but has nothing to fill in, so fill in the book below."
+	}
+	line := "Found on Open Library: " + andList(found) + "."
+	if len(missing) > 0 {
+		them := "them"
+		if len(missing) == 1 && missing[0] != "no authors" && missing[0] != "no chapters" {
+			them = "it"
+		}
+		line += " It has " + andList(missing) + " for this book, so add " + them + " below."
+	}
+	return line
+}
+
+func andList(s []string) string {
+	if len(s) < 2 {
+		return strings.Join(s, "")
+	}
+	return strings.Join(s[:len(s)-1], ", ") + " and " + s[len(s)-1]
 }
 
 // ReadsView is the Reads page: reads with open places, in two groups.

@@ -2162,6 +2162,10 @@ div.bc-cover-list span { display: none; }
 .bc-sfield .hint { line-height: 1.45; }
 .bc-scover { display: flex; gap: 16px; align-items: flex-start; }
 .bc-scover > div:last-child { display: flex; flex-direction: column; gap: 8px; }
+.bc-scover > div:last-child { align-items: flex-start; }
+.bc-sfield .bc-isbn { font-family: var(--mono); }
+.bc-lookup { display: flex; align-items: flex-start; gap: 6px; }
+.bc-lookup-ok { flex: none; display: flex; margin-top: 2px; color: var(--success-text); }
 .bc-when { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .bc-pace legend { margin-bottom: 6px; }
 .bc-pace > div { display: flex; gap: 8px; }

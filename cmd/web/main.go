@@ -88,7 +88,6 @@ func run() error {
 		deps.Users = users.NewService(pool)
 		deps.Tracks = tracks.NewService(pool, deps.Users)
 		deps.Roadmaps = roadmaps.NewService(pool, markdown.NewStep())
-		deps.Clubs = clubs.NewService(pool)
 		deps.Trust = trust.NewService(pool)
 		store, err := storage.New(cfg.BucketEndpoint, cfg.BucketRegion, cfg.BucketKey, cfg.BucketSecret, cfg.BucketName)
 		if err != nil {
@@ -98,6 +97,7 @@ func run() error {
 		templates.MediaPrefix = storage.PublicPrefix
 		deps.Posts = posts.NewService(pool, deps.Users, markdown.New(storage.PublicPrefix))
 		deps.Media = media.NewService(pool, store, deps.Users)
+		deps.Clubs = clubs.NewService(pool, deps.Media)
 		deps.Follows = follows.NewService(pool)
 		deps.Feed = feed.NewService(pool)
 		deps.Reactions = reactions.NewService(pool, deps.Users)

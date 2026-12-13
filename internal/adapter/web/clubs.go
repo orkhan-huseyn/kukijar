@@ -22,6 +22,7 @@ import (
 func (s *Server) clubRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /reads", s.reads)
 	mux.HandleFunc("GET /reads/new", s.clubStartForm)
+	mux.HandleFunc("GET /reads/new/isbn/{isbn}", s.clubLookup)
 	mux.HandleFunc("POST /reads", s.clubStart)
 	mux.HandleFunc("GET /reads/{slug}", s.clubPage)
 	mux.HandleFunc("GET /reads/{slug}/{n}", s.clubChapter)
@@ -422,15 +423,19 @@ func (s *Server) clubStart(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, apperr.Invalid("form", "The form could not be read."))
 		return
 	}
-	f := templates.StartForm{Book: r.PostForm.Get("book"), Authors: r.PostForm.Get("authors"), Question: r.PostForm.Get("question"),
+	f := templates.StartForm{ISBN: r.PostForm.Get("isbn"), Book: r.PostForm.Get("book"), Authors: r.PostForm.Get("authors"), Question: r.PostForm.Get("question"),
 		Topics: r.PostForm.Get("topics"), TrackName: r.PostForm.Get("track_name"), StartsOn: r.PostForm.Get("starts_on"),
 		Chapters: r.PostForm["title"]}
 	if lines, ok := r.PostForm["chapter_lines"]; ok { // the form without JavaScript
 		f.Chapters = strings.Split(strings.Join(lines, "\n"), "\n")
 	}
 	f.PaceDays, _ = strconv.Atoi(r.PostForm.Get("pace_days"))
-	in := clubs.StartInput{Title: f.Book, Authors: f.Authors, Question: f.Question, Chapters: f.Chapters,
+	in := clubs.StartInput{Title: f.Book, Authors: f.Authors, ISBN: f.ISBN, Question: f.Question, Chapters: f.Chapters,
 		PaceDays: f.PaceDays, TrackName: f.TrackName}
+	if file, _, err := r.FormFile("cover"); err == nil {
+		defer file.Close()
+		in.Cover = file
+	}
 	in.StartsOn, _ = time.Parse("2006-01-02", f.StartsOn)
 	if strings.TrimSpace(f.Topics) != "" {
 		in.Topics = strings.Split(f.Topics, ",")
@@ -479,6 +484,27 @@ func (s *Server) renderStart(w http.ResponseWriter, r *http.Request, status int,
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	s.render(w, r, status, templates.StartPage(s.page(r, "Start a read · kukijar", "reads"), f))
+}
+
+// clubLookup is what Open Library knows about an ISBN, for the Start a read form to fill its empty fields.
+// A failure is a status line, never an error: the host fills the form by hand.
+func (s *Server) clubLookup(w http.ResponseWriter, r *http.Request) {
+	if !s.requireUser(w, r) {
+		return
+	}
+	b, err := s.clubs.Lookup(r.Context(), r.PathValue("isbn"))
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, map[string]any{"found": true, "status": templates.LookupStatus(b),
+			"title": b.Title, "authors": strings.Join(b.Authors, ", "), "chapters": b.Chapters, "cover": b.CoverURL})
+	case apperr.Fields(err)["isbn"] != "":
+		writeJSON(w, http.StatusOK, map[string]any{"status": apperr.Fields(err)["isbn"] + "."})
+	case errors.Is(err, apperr.ErrNotFound):
+		writeJSON(w, http.StatusOK, map[string]any{"status": "Open Library doesn’t know this ISBN, so fill in the book below."})
+	default:
+		logErr(r, "open library", err)
+		writeJSON(w, http.StatusOK, map[string]any{"status": "Open Library didn’t answer, so fill in the book below. You can paste the ISBN again later."})
+	}
 }
 
 // reads is the Reads page: reads that take requests and have places left.
