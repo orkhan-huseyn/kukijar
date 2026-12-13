@@ -417,7 +417,14 @@ a.st-link:hover { border-color: var(--border-strong); color: var(--ink); }
 .others-side { margin: 0; font-size: 15px; line-height: 1.5; }
 .others-side a { color: var(--text); font-weight: 600; }
 @media (max-width: 760px) { .thread-head, .thread-body { padding-left: 18px; padding-right: 18px; } .post-aside { max-width: none; } }
-.thread-track .edit-link { font-size: 12px; font-weight: 600; color: var(--text); text-decoration: underline; }
+.thread-num { display: inline-flex; align-items: center; gap: 6px; }
+.kuki-menu > summary { width: 36px; height: 36px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--text); }
+.kuki-menu[open] > summary { background: var(--bg-soft); }
+.kuki-menu .share-menu { bottom: auto; top: calc(100% + 6px); width: 200px; }
+.kuki-menu .share-opt { gap: 10px; font-size: 14px; font-weight: 500; color: var(--text); }
+.kuki-menu .share-opt:hover { text-decoration: none; }
+.kuki-menu .share-opt.danger { color: var(--danger); }
+@media (max-width: 760px) { .kuki-menu > summary { width: 44px; height: 44px; border: 0; } }
 .thread-where { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .thread-track .step-line { align-self: flex-start; min-height: 28px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500;
   color: var(--text-muted); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
@@ -1934,6 +1941,8 @@ dialog.rme-dialog .cmp-dlg-btn, .rme-confirm .cmp-dlg-btn { width: 100%; }
 .rme-confirm { padding: 48px 16px; display: flex; justify-content: center; }
 .rme-confirm .cmp-dialog { border: 1px solid var(--border); }
 .rme-confirm form { display: contents; }
+.rme-confirm h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.cmp-dlg-btn.bordered { border: 1px solid var(--ink); color: var(--ink); }
 
 @media (max-width: 760px) {
   .rme-title-row { flex: 1; min-width: 0; }
