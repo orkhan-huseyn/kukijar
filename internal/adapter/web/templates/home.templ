@@ -41,7 +41,7 @@ templ HomeOut(p Page, h HomePage) {
 				<a class="manage" href="/explore">All topics in Explore →</a>
 				<div class="want-post">
 					<strong>Want to post?</strong>
-					<p>Posting is by invite, so the feed stays real.</p>
+					<p>Anyone can post. Sign in and start a track. New members start on probation, so the feed stays real.</p>
 				</div>
 			</aside>
 			<div id="feed" class="feed-main">
@@ -52,7 +52,7 @@ templ HomeOut(p Page, h HomePage) {
 					<div class="welcome-actions">
 						<a class="btn btn-primary" href="/login">Sign in to follow</a>
 						<a class="btn btn-outline d-only" href="/rules">How it works</a>
-						<span class="muted small">Free to read. Posting is by invite.<span class="m-only">{ " " }<a href="/rules">How it works</a></span></span>
+						<span class="muted small">Free to read. Anyone can post: start a track.<span class="m-only">{ " " }<a href="/rules">How it works</a></span></span>
 					</div>
 				</section>
 				if len(h.Cards) == 0 {
