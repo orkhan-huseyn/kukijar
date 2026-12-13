@@ -1051,7 +1051,7 @@ templ ReadsPage(p Page, v ReadsView) {
 			@readsGroup("Starting soon", v.Soon)
 			@readsGroup("Under way, still open", v.Underway)
 			if len(v.Soon) + len(v.Underway) == 0 {
-				<p class="empty">No reads take members right now. Start one: people ask to join and you approve them.</p>
+				<p class="empty">No reads are open to join right now. Start one, and other people can ask to join it.</p>
 			}
 			<p class="bc-cfoot">Only reads with open places show here. Full and finished reads stay readable from their own page.</p>
 		</div>
