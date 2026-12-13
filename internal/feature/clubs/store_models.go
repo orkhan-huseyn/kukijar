@@ -6,6 +6,8 @@ package clubs
 
 import (
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Club struct {
@@ -39,4 +41,40 @@ type ClubRequest struct {
 	Declines  int32
 	Status    string
 	UpdatedAt time.Time
+}
+
+type Post struct {
+	ID        string
+	AuthorID  string
+	TrackID   string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Folded    bool
+	Slug      string
+	Title     string
+	StepID    *string
+	DeletedAt *time.Time
+}
+
+type User struct {
+	ID                  string
+	Handle              string
+	DisplayName         string
+	Bio                 string
+	Color               string
+	InvitedBy           *string
+	Trust               float32
+	Probation           bool
+	InvitesLeft         int32
+	IsModerator         bool
+	CreatedAt           time.Time
+	AvatarPath          *string
+	ProfileUpdatedAt    time.Time
+	ProbationEndedAt    *time.Time
+	NotificationsSeenAt time.Time
+	NotifyReactions     bool
+	NotifyFollows       bool
+	NotifyNewTracks     bool
+	Theme               string
+	TrustWeek           pgtype.Date
 }

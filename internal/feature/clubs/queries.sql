@@ -108,3 +108,68 @@ SELECT track_id FROM club_members WHERE club_id = $1;
 -- A roadmap page open in another tab sees the change.
 UPDATE roadmaps SET version = version + 1, updated_at = now()
 WHERE track_id IN (SELECT track_id FROM club_members WHERE club_id = $1);
+
+-- name: ClubWithHost :one
+-- A read and its host; the host fields are NULL when the host deleted their account.
+SELECT sqlc.embed(c), u.handle AS host_handle, u.display_name AS host_name, u.color AS host_color,
+       u.avatar_path AS host_avatar, u.trust AS host_trust
+FROM clubs c LEFT JOIN users u ON u.id = c.host_id WHERE c.slug = $1;
+
+-- name: ChapterStats :many
+-- Each chapter with its kukis and the members who posted them. Steps of people who left have no chapter.
+SELECT ch.id, ch.position, ch.title,
+       count(p.id)::int AS kukis, count(DISTINCT p.author_id)::int AS readers
+FROM club_chapters ch
+LEFT JOIN roadmap_steps s ON s.chapter_id = ch.id
+LEFT JOIN posts p ON p.step_id = s.id AND p.deleted_at IS NULL
+WHERE ch.club_id = $1
+GROUP BY ch.id ORDER BY ch.position;
+
+-- name: ViewerTrack :one
+SELECT t.id, t.slug, u.handle FROM club_members m JOIN tracks t ON t.id = m.track_id JOIN users u ON u.id = m.user_id
+WHERE m.club_id = $1 AND m.user_id = $2;
+
+-- name: PendingRequests :many
+SELECT r.user_id, r.answer, r.track_name, r.declines, r.updated_at,
+       u.handle, u.display_name, u.color, u.avatar_path
+FROM club_requests r JOIN users u ON u.id = r.user_id
+WHERE r.club_id = $1 AND r.status = 'pending' ORDER BY r.updated_at;
+
+-- name: Members :many
+SELECT m.user_id, m.joined_at, u.handle, u.display_name, u.color, u.avatar_path, t.title AS track_title, t.slug AS track_slug
+FROM club_members m JOIN users u ON u.id = m.user_id JOIN tracks t ON t.id = m.track_id
+WHERE m.club_id = $1 ORDER BY m.joined_at, u.handle;
+
+-- name: OpenReads :many
+-- Reads that may take requests: not ended early, host still there, places left. Go checks the schedule.
+SELECT sqlc.embed(c), u.handle AS host_handle, u.display_name AS host_name, u.color AS host_color,
+       u.avatar_path AS host_avatar, u.trust AS host_trust,
+       (SELECT count(*) FROM club_chapters ch WHERE ch.club_id = c.id)::int AS chapters,
+       (SELECT count(*) FROM club_members m WHERE m.club_id = c.id)::int AS members
+FROM clubs c JOIN users u ON u.id = c.host_id
+WHERE c.ended_at IS NULL AND (SELECT count(*) FROM club_members m WHERE m.club_id = c.id) < c.cap
+ORDER BY c.starts_on, c.id;
+
+-- name: ViewerClubs :many
+-- The reads the viewer is in or asked to join, for the Reads page buttons.
+SELECT m.club_id, 'member'::text AS state FROM club_members m WHERE m.user_id = $1
+UNION ALL
+SELECT r.club_id, r.status FROM club_requests r WHERE r.user_id = $1;
+
+-- name: ChapterKukis :many
+-- A chapter's kukis, newest first, keyset on (created_at, id). Members who left took theirs with them.
+SELECT sqlc.embed(p), sqlc.embed(u), t.title AS track_title, t.slug AS track_slug, ck.body_html
+FROM roadmap_steps s
+JOIN posts p ON p.step_id = s.id
+JOIN users u ON u.id = p.author_id
+JOIN tracks t ON t.id = p.track_id
+JOIN chunks ck ON ck.post_id = p.id AND ck.position = 1
+WHERE s.chapter_id = sqlc.arg(chapter_id) AND p.deleted_at IS NULL
+  AND (p.created_at, p.id) < (sqlc.arg(before_at)::timestamptz, sqlc.arg(before_id)::text)
+ORDER BY p.created_at DESC, p.id DESC
+LIMIT sqlc.arg(lim);
+
+-- name: MemberStep :one
+-- The viewer's step for a chapter, for the "post to this chapter" link.
+SELECT s.id FROM club_members m JOIN roadmap_steps s ON s.track_id = m.track_id
+WHERE m.club_id = $1 AND m.user_id = $2 AND s.chapter_id = $3;

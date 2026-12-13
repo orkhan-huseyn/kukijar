@@ -8,6 +8,8 @@ package clubs
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const bumpRoadmaps = `-- name: BumpRoadmaps :exec
@@ -30,6 +32,139 @@ func (q *Queries) ChapterCount(ctx context.Context, clubID string) (int32, error
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const chapterKukis = `-- name: ChapterKukis :many
+SELECT p.id, p.author_id, p.track_id, p.created_at, p.updated_at, p.folded, p.slug, p.title, p.step_id, p.deleted_at, u.id, u.handle, u.display_name, u.bio, u.color, u.invited_by, u.trust, u.probation, u.invites_left, u.is_moderator, u.created_at, u.avatar_path, u.profile_updated_at, u.probation_ended_at, u.notifications_seen_at, u.notify_reactions, u.notify_follows, u.notify_new_tracks, u.theme, u.trust_week, t.title AS track_title, t.slug AS track_slug, ck.body_html
+FROM roadmap_steps s
+JOIN posts p ON p.step_id = s.id
+JOIN users u ON u.id = p.author_id
+JOIN tracks t ON t.id = p.track_id
+JOIN chunks ck ON ck.post_id = p.id AND ck.position = 1
+WHERE s.chapter_id = $1 AND p.deleted_at IS NULL
+  AND (p.created_at, p.id) < ($2::timestamptz, $3::text)
+ORDER BY p.created_at DESC, p.id DESC
+LIMIT $4
+`
+
+type ChapterKukisParams struct {
+	ChapterID *string
+	BeforeAt  time.Time
+	BeforeID  string
+	Lim       int32
+}
+
+type ChapterKukisRow struct {
+	Post       Post
+	User       User
+	TrackTitle string
+	TrackSlug  string
+	BodyHtml   string
+}
+
+// A chapter's kukis, newest first, keyset on (created_at, id). Members who left took theirs with them.
+func (q *Queries) ChapterKukis(ctx context.Context, arg ChapterKukisParams) ([]ChapterKukisRow, error) {
+	rows, err := q.db.Query(ctx, chapterKukis,
+		arg.ChapterID,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ChapterKukisRow
+	for rows.Next() {
+		var i ChapterKukisRow
+		if err := rows.Scan(
+			&i.Post.ID,
+			&i.Post.AuthorID,
+			&i.Post.TrackID,
+			&i.Post.CreatedAt,
+			&i.Post.UpdatedAt,
+			&i.Post.Folded,
+			&i.Post.Slug,
+			&i.Post.Title,
+			&i.Post.StepID,
+			&i.Post.DeletedAt,
+			&i.User.ID,
+			&i.User.Handle,
+			&i.User.DisplayName,
+			&i.User.Bio,
+			&i.User.Color,
+			&i.User.InvitedBy,
+			&i.User.Trust,
+			&i.User.Probation,
+			&i.User.InvitesLeft,
+			&i.User.IsModerator,
+			&i.User.CreatedAt,
+			&i.User.AvatarPath,
+			&i.User.ProfileUpdatedAt,
+			&i.User.ProbationEndedAt,
+			&i.User.NotificationsSeenAt,
+			&i.User.NotifyReactions,
+			&i.User.NotifyFollows,
+			&i.User.NotifyNewTracks,
+			&i.User.Theme,
+			&i.User.TrustWeek,
+			&i.TrackTitle,
+			&i.TrackSlug,
+			&i.BodyHtml,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const chapterStats = `-- name: ChapterStats :many
+SELECT ch.id, ch.position, ch.title,
+       count(p.id)::int AS kukis, count(DISTINCT p.author_id)::int AS readers
+FROM club_chapters ch
+LEFT JOIN roadmap_steps s ON s.chapter_id = ch.id
+LEFT JOIN posts p ON p.step_id = s.id AND p.deleted_at IS NULL
+WHERE ch.club_id = $1
+GROUP BY ch.id ORDER BY ch.position
+`
+
+type ChapterStatsRow struct {
+	ID       string
+	Position int32
+	Title    string
+	Kukis    int32
+	Readers  int32
+}
+
+// Each chapter with its kukis and the members who posted them. Steps of people who left have no chapter.
+func (q *Queries) ChapterStats(ctx context.Context, clubID string) ([]ChapterStatsRow, error) {
+	rows, err := q.db.Query(ctx, chapterStats, clubID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ChapterStatsRow
+	for rows.Next() {
+		var i ChapterStatsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Position,
+			&i.Title,
+			&i.Kukis,
+			&i.Readers,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const chapters = `-- name: Chapters :many
@@ -134,6 +269,48 @@ func (q *Queries) ClubSlugsLike(ctx context.Context, slug string) ([]string, err
 		return nil, err
 	}
 	return items, nil
+}
+
+const clubWithHost = `-- name: ClubWithHost :one
+SELECT c.id, c.slug, c.host_id, c.title, c.authors, c.isbn, c.cover_path, c.question, c.starts_on, c.pace_days, c.cap, c.ended_at, c.created_at, u.handle AS host_handle, u.display_name AS host_name, u.color AS host_color,
+       u.avatar_path AS host_avatar, u.trust AS host_trust
+FROM clubs c LEFT JOIN users u ON u.id = c.host_id WHERE c.slug = $1
+`
+
+type ClubWithHostRow struct {
+	Club       Club
+	HostHandle pgtype.Text
+	HostName   *string
+	HostColor  *string
+	HostAvatar *string
+	HostTrust  pgtype.Float4
+}
+
+// A read and its host; the host fields are NULL when the host deleted their account.
+func (q *Queries) ClubWithHost(ctx context.Context, slug string) (ClubWithHostRow, error) {
+	row := q.db.QueryRow(ctx, clubWithHost, slug)
+	var i ClubWithHostRow
+	err := row.Scan(
+		&i.Club.ID,
+		&i.Club.Slug,
+		&i.Club.HostID,
+		&i.Club.Title,
+		&i.Club.Authors,
+		&i.Club.Isbn,
+		&i.Club.CoverPath,
+		&i.Club.Question,
+		&i.Club.StartsOn,
+		&i.Club.PaceDays,
+		&i.Club.Cap,
+		&i.Club.EndedAt,
+		&i.Club.CreatedAt,
+		&i.HostHandle,
+		&i.HostName,
+		&i.HostColor,
+		&i.HostAvatar,
+		&i.HostTrust,
+	)
+	return i, err
 }
 
 const createRoadmap = `-- name: CreateRoadmap :exec
@@ -413,6 +590,25 @@ func (q *Queries) MemberCount(ctx context.Context, clubID string) (int32, error)
 	return column_1, err
 }
 
+const memberStep = `-- name: MemberStep :one
+SELECT s.id FROM club_members m JOIN roadmap_steps s ON s.track_id = m.track_id
+WHERE m.club_id = $1 AND m.user_id = $2 AND s.chapter_id = $3
+`
+
+type MemberStepParams struct {
+	ClubID    string
+	UserID    string
+	ChapterID *string
+}
+
+// The viewer's step for a chapter, for the "post to this chapter" link.
+func (q *Queries) MemberStep(ctx context.Context, arg MemberStepParams) (string, error) {
+	row := q.db.QueryRow(ctx, memberStep, arg.ClubID, arg.UserID, arg.ChapterID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const memberTrack = `-- name: MemberTrack :one
 SELECT track_id FROM club_members WHERE club_id = $1 AND user_id = $2
 `
@@ -446,6 +642,52 @@ func (q *Queries) MemberTracks(ctx context.Context, clubID string) ([]string, er
 			return nil, err
 		}
 		items = append(items, track_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const members = `-- name: Members :many
+SELECT m.user_id, m.joined_at, u.handle, u.display_name, u.color, u.avatar_path, t.title AS track_title, t.slug AS track_slug
+FROM club_members m JOIN users u ON u.id = m.user_id JOIN tracks t ON t.id = m.track_id
+WHERE m.club_id = $1 ORDER BY m.joined_at, u.handle
+`
+
+type MembersRow struct {
+	UserID      string
+	JoinedAt    time.Time
+	Handle      string
+	DisplayName string
+	Color       string
+	AvatarPath  *string
+	TrackTitle  string
+	TrackSlug   string
+}
+
+func (q *Queries) Members(ctx context.Context, clubID string) ([]MembersRow, error) {
+	rows, err := q.db.Query(ctx, members, clubID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MembersRow
+	for rows.Next() {
+		var i MembersRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.JoinedAt,
+			&i.Handle,
+			&i.DisplayName,
+			&i.Color,
+			&i.AvatarPath,
+			&i.TrackTitle,
+			&i.TrackSlug,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -488,6 +730,118 @@ func (q *Queries) OpenClubsOfHost(ctx context.Context, hostID *string) ([]OpenCl
 			&i.Club.EndedAt,
 			&i.Club.CreatedAt,
 			&i.Chapters,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const openReads = `-- name: OpenReads :many
+SELECT c.id, c.slug, c.host_id, c.title, c.authors, c.isbn, c.cover_path, c.question, c.starts_on, c.pace_days, c.cap, c.ended_at, c.created_at, u.handle AS host_handle, u.display_name AS host_name, u.color AS host_color,
+       u.avatar_path AS host_avatar, u.trust AS host_trust,
+       (SELECT count(*) FROM club_chapters ch WHERE ch.club_id = c.id)::int AS chapters,
+       (SELECT count(*) FROM club_members m WHERE m.club_id = c.id)::int AS members
+FROM clubs c JOIN users u ON u.id = c.host_id
+WHERE c.ended_at IS NULL AND (SELECT count(*) FROM club_members m WHERE m.club_id = c.id) < c.cap
+ORDER BY c.starts_on, c.id
+`
+
+type OpenReadsRow struct {
+	Club       Club
+	HostHandle string
+	HostName   string
+	HostColor  string
+	HostAvatar *string
+	HostTrust  float32
+	Chapters   int32
+	Members    int32
+}
+
+// Reads that may take requests: not ended early, host still there, places left. Go checks the schedule.
+func (q *Queries) OpenReads(ctx context.Context) ([]OpenReadsRow, error) {
+	rows, err := q.db.Query(ctx, openReads)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OpenReadsRow
+	for rows.Next() {
+		var i OpenReadsRow
+		if err := rows.Scan(
+			&i.Club.ID,
+			&i.Club.Slug,
+			&i.Club.HostID,
+			&i.Club.Title,
+			&i.Club.Authors,
+			&i.Club.Isbn,
+			&i.Club.CoverPath,
+			&i.Club.Question,
+			&i.Club.StartsOn,
+			&i.Club.PaceDays,
+			&i.Club.Cap,
+			&i.Club.EndedAt,
+			&i.Club.CreatedAt,
+			&i.HostHandle,
+			&i.HostName,
+			&i.HostColor,
+			&i.HostAvatar,
+			&i.HostTrust,
+			&i.Chapters,
+			&i.Members,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pendingRequests = `-- name: PendingRequests :many
+SELECT r.user_id, r.answer, r.track_name, r.declines, r.updated_at,
+       u.handle, u.display_name, u.color, u.avatar_path
+FROM club_requests r JOIN users u ON u.id = r.user_id
+WHERE r.club_id = $1 AND r.status = 'pending' ORDER BY r.updated_at
+`
+
+type PendingRequestsRow struct {
+	UserID      string
+	Answer      *string
+	TrackName   string
+	Declines    int32
+	UpdatedAt   time.Time
+	Handle      string
+	DisplayName string
+	Color       string
+	AvatarPath  *string
+}
+
+func (q *Queries) PendingRequests(ctx context.Context, clubID string) ([]PendingRequestsRow, error) {
+	rows, err := q.db.Query(ctx, pendingRequests, clubID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PendingRequestsRow
+	for rows.Next() {
+		var i PendingRequestsRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Answer,
+			&i.TrackName,
+			&i.Declines,
+			&i.UpdatedAt,
+			&i.Handle,
+			&i.DisplayName,
+			&i.Color,
+			&i.AvatarPath,
 		); err != nil {
 			return nil, err
 		}
@@ -604,4 +958,59 @@ func (q *Queries) UserTrust(ctx context.Context, id string) (float32, error) {
 	var trust float32
 	err := row.Scan(&trust)
 	return trust, err
+}
+
+const viewerClubs = `-- name: ViewerClubs :many
+SELECT m.club_id, 'member'::text AS state FROM club_members m WHERE m.user_id = $1
+UNION ALL
+SELECT r.club_id, r.status FROM club_requests r WHERE r.user_id = $1
+`
+
+type ViewerClubsRow struct {
+	ClubID string
+	State  string
+}
+
+// The reads the viewer is in or asked to join, for the Reads page buttons.
+func (q *Queries) ViewerClubs(ctx context.Context, userID string) ([]ViewerClubsRow, error) {
+	rows, err := q.db.Query(ctx, viewerClubs, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ViewerClubsRow
+	for rows.Next() {
+		var i ViewerClubsRow
+		if err := rows.Scan(&i.ClubID, &i.State); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const viewerTrack = `-- name: ViewerTrack :one
+SELECT t.id, t.slug, u.handle FROM club_members m JOIN tracks t ON t.id = m.track_id JOIN users u ON u.id = m.user_id
+WHERE m.club_id = $1 AND m.user_id = $2
+`
+
+type ViewerTrackParams struct {
+	ClubID string
+	UserID string
+}
+
+type ViewerTrackRow struct {
+	ID     string
+	Slug   string
+	Handle string
+}
+
+func (q *Queries) ViewerTrack(ctx context.Context, arg ViewerTrackParams) (ViewerTrackRow, error) {
+	row := q.db.QueryRow(ctx, viewerTrack, arg.ClubID, arg.UserID)
+	var i ViewerTrackRow
+	err := row.Scan(&i.ID, &i.Slug, &i.Handle)
+	return i, err
 }
