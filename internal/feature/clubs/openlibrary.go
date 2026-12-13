@@ -59,7 +59,7 @@ func (s *Service) Lookup(ctx context.Context, isbn string) (*Book, error) {
 		Title   string `json:"title"`
 		Authors []key  `json:"authors"`
 		Works   []key  `json:"works"`
-		TOC []struct {
+		TOC     []struct {
 			Level int    `json:"level"`
 			Title string `json:"title"`
 		} `json:"table_of_contents"`

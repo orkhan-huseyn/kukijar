@@ -20,6 +20,7 @@ import (
 
 	"github.com/orkhan-huseyn/kukijar/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/analytics"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/apperr"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
 )
@@ -111,6 +112,8 @@ func (s *Service) Start(ctx context.Context, actor *auth.Actor, in StartInput) (
 	if err != nil {
 		return nil, err
 	}
+	analytics.Capture(actor.UserID, "read_started", analytics.Props{"club_id": c.ID, "chapters": len(in.Chapters),
+		"pace_days": in.PaceDays, "cap": c.Cap, "has_cover": c.CoverPath != nil})
 	return &c, nil
 }
 
@@ -287,6 +290,12 @@ func addMember(ctx context.Context, tx pgx.Tx, c Club, userID, trackName string,
 		}
 	}
 	return q.InsertMember(ctx, InsertMemberParams{ClubID: c.ID, UserID: userID, TrackID: tr.ID})
+}
+
+// ClubTrack says trackID is a member's track in a read. An error counts as no: callers use it only for analytics.
+func ClubTrack(ctx context.Context, db DBTX, trackID string) bool {
+	_, err := New(db).ClubOfTrack(ctx, trackID)
+	return err == nil
 }
 
 // MayPost checks a kuki's chapter inside the poster's transaction. A kuki on a club track needs a step,
