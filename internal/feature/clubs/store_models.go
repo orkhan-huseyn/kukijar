@@ -30,3 +30,13 @@ type ClubChapter struct {
 	Position int32
 	Title    string
 }
+
+type ClubRequest struct {
+	ClubID    string
+	UserID    string
+	Answer    *string
+	TrackName string
+	Declines  int32
+	Status    string
+	UpdatedAt time.Time
+}

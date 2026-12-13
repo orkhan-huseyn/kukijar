@@ -25,3 +25,8 @@ func (c Club) IsOpen(n int, today time.Time) bool {
 func (c Club) Ended(chapters int, today time.Time) bool {
 	return c.EndedAt != nil || !today.Before(c.EndsOn(chapters))
 }
+
+// RequestsOpen says people can still ask to join: until the last chapter opens, and not after an early end.
+func (c Club) RequestsOpen(chapters int, today time.Time) bool {
+	return c.EndedAt == nil && today.Before(c.OpensOn(chapters))
+}

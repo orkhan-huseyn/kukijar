@@ -40,3 +40,48 @@ SELECT c.* FROM clubs c JOIN club_members m ON m.club_id = c.id WHERE m.track_id
 -- name: StepChapter :one
 -- The chapter position of a step; 0 when the step has no chapter.
 SELECT COALESCE(ch.position, 0)::int FROM roadmap_steps s LEFT JOIN club_chapters ch ON ch.id = s.chapter_id WHERE s.id = $1;
+
+-- name: LockClub :one
+-- Locked so the host's decisions and edits on one read go one at a time.
+SELECT * FROM clubs WHERE slug = $1 FOR UPDATE;
+
+-- name: ChapterCount :one
+SELECT count(*)::int FROM club_chapters WHERE club_id = $1;
+
+-- name: UserTrust :one
+SELECT trust FROM users WHERE id = $1;
+
+-- name: MemberTrack :one
+SELECT track_id FROM club_members WHERE club_id = $1 AND user_id = $2;
+
+-- name: MemberCount :one
+SELECT count(*)::int FROM club_members WHERE club_id = $1;
+
+-- name: GetRequest :one
+SELECT * FROM club_requests WHERE club_id = $1 AND user_id = $2;
+
+-- name: UpsertRequest :exec
+-- A declined request becomes pending again; declines stay.
+INSERT INTO club_requests (club_id, user_id, answer, track_name, status) VALUES ($1, $2, $3, $4, 'pending')
+ON CONFLICT (club_id, user_id) DO UPDATE
+SET answer = excluded.answer, track_name = excluded.track_name, status = 'pending', updated_at = now();
+
+-- name: DeletePendingRequest :one
+DELETE FROM club_requests WHERE club_id = $1 AND user_id = $2 AND status = 'pending' RETURNING track_name;
+
+-- name: DeclineRequest :execrows
+UPDATE club_requests SET status = 'declined', declines = declines + 1, answer = NULL, updated_at = now()
+WHERE club_id = $1 AND user_id = $2 AND status = 'pending';
+
+-- name: TrackTopicNames :many
+SELECT t.name FROM topics t JOIN track_topics tt ON tt.topic_id = t.id WHERE tt.track_id = $1 ORDER BY t.name;
+
+-- name: DeleteMember :one
+DELETE FROM club_members WHERE club_id = $1 AND user_id = $2 RETURNING track_id;
+
+-- name: UnlinkSteps :exec
+-- The track becomes a normal track: its owner can edit the roadmap again.
+UPDATE roadmap_steps SET chapter_id = NULL WHERE track_id = $1;
+
+-- name: EndClub :exec
+UPDATE clubs SET ended_at = now() WHERE id = $1 AND ended_at IS NULL;
