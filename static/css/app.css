@@ -1948,7 +1948,6 @@ dialog.rme-dialog .cmp-dlg-btn, .rme-confirm .cmp-dlg-btn { width: 100%; }
 .gone-actions { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 10px; }
 .gone-actions form { display: contents; }
 .gone-actions .btn { padding: 0 16px; border-radius: 10px; }
-.gone-actions .btn-line { border-color: var(--ink); color: var(--ink); }
 .gone-hint { font-size: 13px; color: var(--text-muted); }
 @media (max-width: 760px) {
   .kuki-gone > .back, .kuki-gone .post-aside { display: none; }
@@ -1973,4 +1972,29 @@ dialog.rme-dialog .cmp-dlg-btn, .rme-confirm .cmp-dlg-btn { width: 100%; }
   .rme-foot { padding: 12px 16px; background: none; }
   .rme-foot .nt-actions { display: none; }
   dialog.rme-dialog { margin: auto 0 0; width: 100%; max-width: none; border-radius: 22px 22px 0 0; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+}
+
+/* Delete kuki: the dialog, and the ⋯ menu as a sheet on phones. Last, so they win over .rme-dialog's sheet. */
+.btn-line { border-color: var(--ink); color: var(--ink); }
+.btn-danger { background: var(--danger-fill); border-color: var(--danger-fill); color: #ffffff; }
+.kuki-dlg { width: 440px; border-radius: 18px; gap: 12px; }
+.kuki-dlg p { margin: 0; line-height: 1.55; color: var(--text-body); }
+.kuki-dlg .kuki-dlg-note { font-size: 13px; color: var(--text-muted); }
+.kuki-dlg-actions { margin-top: 4px; display: flex; justify-content: flex-end; gap: 8px; }
+.kuki-dlg-actions form { display: contents; }
+.kuki-dlg-actions .btn { height: 44px; padding: 0 16px; border-radius: 10px; }
+dialog.kuki-dlg { margin: 180px auto auto; }
+@media (max-width: 760px) {
+  dialog.kuki-dlg, .kuki-dlg { width: 100%; max-width: none; border-radius: 22px 22px 0 0; padding: 22px 18px calc(32px + env(safe-area-inset-bottom)); gap: 10px; }
+  dialog.kuki-dlg { margin: auto 0 0; }
+  .kuki-dlg p { line-height: 1.5; }
+  .kuki-dlg-actions { flex-direction: column-reverse; gap: 10px; margin-top: 2px; }
+  .kuki-dlg-actions .btn { height: 48px; border-radius: 12px; justify-content: center; font-size: 15px; }
+  .kuki-menu[open] .sheet-backdrop { display: block; position: fixed; inset: 0; z-index: 40; background: var(--bg-overlay); }
+  .kuki-menu[open] .share-menu { position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 41; width: auto; border: 0; border-radius: 22px 22px 0 0;
+    padding: 10px 16px calc(32px + env(safe-area-inset-bottom)); gap: 4px; box-shadow: none; animation: none; }
+  .kuki-menu .sheet-grip { display: block; align-self: center; width: 40px; height: 4px; border-radius: 2px; background: var(--border-strong); margin-bottom: 8px; }
+  .kuki-menu .share-opt { min-height: 52px; padding: 0 8px; gap: 12px; font-size: 16px; }
+  .kuki-menu .share-opt.danger { border-top: 1px solid var(--border-soft); border-radius: 0; }
+  .kuki-menu .sheet-cancel { margin-top: 8px; min-height: 48px; justify-content: center; border-radius: 12px; background: var(--bg-soft); font-size: 15px; font-weight: 600; }
 }
