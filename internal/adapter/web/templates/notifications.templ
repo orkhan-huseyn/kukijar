@@ -209,6 +209,10 @@ templ noteRow(p Page, n NotificationsPage, it notifications.Item) {
 				<a class="note-link" href={ templ.SafeURL("/@" + p.Viewer.Handle) } aria-label="See your standing"></a>
 			case notifications.PostingOpen:
 				<a class="note-link" href="/tracks/new" aria-label="Start a track"></a>
+			case notifications.ClubRequest, notifications.ClubApproved, notifications.ClubRemoved:
+				if it.Club != nil {
+					<a class="note-link" href={ templ.SafeURL(clubNoteURL(it)) } aria-label={ "Open the read " + it.Club.Title }></a>
+				}
 			case notifications.TrustLevel:
 				if it.PostSlug != "" {
 					<a class="note-link" href={ templ.SafeURL("/p/" + it.PostSlug) } aria-label={ trustHead(it) + ". Open the kuki" }></a>
@@ -323,6 +327,27 @@ templ noteRow(p Page, n NotificationsPage, it notifications.Item) {
 					</p>
 					<span class="note-muted d-only">{ "Their profile shows “Invited by " + p.Viewer.Name + "”." }</span>
 					<span class="note-meta m-only">{ Ago(it.When) }</span>
+				case notifications.ClubRequest:
+					<p>
+						@noteNames(it)
+						{ " asked to join " }<strong>{ clubNoteTitle(it) }</strong>
+					</p>
+					<span class="note-muted d-only">Only you see their answers. Approve or decline them in your host tools.</span>
+					<span class="note-meta m-only">{ Ago(it.When) }</span>
+				case notifications.ClubApproved:
+					<p>
+						@noteNames(it)
+						{ " let you into " }<strong>{ clubNoteTitle(it) }</strong>
+					</p>
+					<span class="note-muted d-only">Your new track has the chapters as its roadmap. Post to a chapter once it opens.</span>
+					<span class="note-meta m-only">{ Ago(it.When) }</span>
+				case notifications.ClubRemoved:
+					<p>
+						@noteNames(it)
+						{ " removed you from " }<strong>{ clubNoteTitle(it) }</strong>
+					</p>
+					<span class="note-muted d-only">Your track stays yours, with its own roadmap. Its kukis no longer show on the chapter pages.</span>
+					<span class="note-meta m-only">{ Ago(it.When) }</span>
 				case notifications.Slop:
 					<p>A reader marked <span class="d-only">your kuki <strong>{ "“" + postTitle(it) + "”" }</strong></span><strong class="m-only">{ postTitle(it) }</strong> as slop <span class="note-muted m-only">· { Ago(it.When) }</span></p>
 					if it.Reason != "" {
@@ -371,6 +396,22 @@ templ noteRow(p Page, n NotificationsPage, it notifications.Item) {
 		</div>
 		<span class="note-when d-only">{ Ago(it.When) }</span>
 	</li>
+}
+
+// clubNoteURL is the read a club notice is about; a request opens the host's requests tab.
+func clubNoteURL(it notifications.Item) string {
+	if it.Kind == notifications.ClubRequest {
+		return "/reads/" + it.Club.Slug + "?tab=requests"
+	}
+	return "/reads/" + it.Club.Slug
+}
+
+// clubNoteTitle names the read; a read whose host left has no club page to name.
+func clubNoteTitle(it notifications.Item) string {
+	if it.Club == nil {
+		return "a read"
+	}
+	return it.Club.Title
 }
 
 func emojis(s reactions.Summary) string {
