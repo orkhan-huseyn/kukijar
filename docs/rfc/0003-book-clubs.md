@@ -1,7 +1,7 @@
 # RFC 0003: Book clubs
 
 - Status: Proposed
-- Date: 2026-12-12
+- Date: 2026-12-12. Updated 2026-12-13: no reader pass, because everyone can post.
 - Design: "Kukijar — app design" canvas (https://claude.ai/artifact/V1GvCuPLpXZ8NqWhcZ48Ff). Artboards: BookClub, BookClub-Join, BookChapter, BookStart, with mobile and dark versions.
 - Designs to come: Reads page, host tools, ISBN field.
 
@@ -23,18 +23,17 @@ flowchart LR
     Ch --> CP
 ```
 
-**Why:** People read hard books with others in Discord or Goodreads. A club keeps this work in Kukijar. It is also the first path into Kukijar without an invite.
+**Why:** People read hard books with others in Discord or Goodreads. A club keeps this work in Kukijar.
 
 **Out of scope:** private clubs, chat, the iOS app and `/api/v1/`.
 
 | Word | Meaning |
 |---|---|
 | Club, read | A shared read of one book |
-| Host | The full member who starts the read |
+| Host | The full member (off probation) who starts the read |
 | Member | A person that the host approves. The host is a member. |
 | Chapter | One step of the club roadmap |
 | Open chapter | A chapter on or after its open date |
-| Reader pass | Permission for a reader to post to one club track |
 | Request | An ask to join, with an answer to the host question |
 
 ## 2. Core requirements
@@ -47,7 +46,6 @@ flowchart LR
 | Active reads for each host | 1 |
 | Chapters | 1 to 40 |
 | Members | 30. 50 if the host trust is 1.5 or more (Trusted) at the start. |
-| Reader passes for each reader | 1 active |
 | Host question | 1, 1 to 200 characters |
 
 - The host is one of the members. Pending requests are not members.
@@ -89,25 +87,12 @@ stateDiagram-v2
 - Only the host sees the answers. The system deletes an answer when the host decides.
 - When the club is full, the host cannot approve.
 
-### 2.4 Reader pass
+### 2.4 Probation
 
-A reader has `can_post = false`. When the host approves a reader, the reader gets a pass.
+Everyone can post (migration `00029_open_posting`), so a club gives no special permission to post.
 
-```mermaid
-stateDiagram-v2
-    Reader --> Pass: host approves
-    Pass --> FullMember: probation checks pass
-    Pass --> Reader: read ends, or host removes
-    note right of Pass
-        On probation.
-        Posts only to the club track.
-    end note
-```
-
-- The usual probation checks apply. Main route: 3 members value the kukis, on 2 kukis, after 1 week. Slow route: 5 kukis in 30 days. No folded kuki.
-- After the pass ends, the track and kukis stay. They are read-only.
-- A later read can give a new pass.
-- Members on probation and full members do not get a pass.
+- People on probation join like everyone else. The daily probation cap applies to them as usual.
+- Kukis on a club track count for the usual probation checks.
 
 ### 2.5 Club track
 
@@ -120,13 +105,13 @@ stateDiagram-v2
 
 ### 2.6 Leave, removal and end
 
-| Event | Track | Kukis on chapter pages | Pass | Chapters | Requests |
-|---|---|---|---|---|---|
-| Member leaves | Normal track, own roadmap | Removed | Ends | — | — |
-| Host removes member | Normal track, own roadmap | Removed | Ends | — | — |
-| Read ends on schedule | Stays in club | Stay | Ends | All open | Closed |
-| Host ends early | Stays in club | Stay | Ends | All open now | Closed |
-| Host deletes account or trust < 0.8 | Stays in club | Stay | No change | Schedule continues | Closed |
+| Event | Track | Kukis on chapter pages | Chapters | Requests |
+|---|---|---|---|---|
+| Member leaves | Normal track, own roadmap | Removed | — | — |
+| Host removes member | Normal track, own roadmap | Removed | — | — |
+| Read ends on schedule | Stays in club | Stay | All open | Closed |
+| Host ends early | Stays in club | Stay | All open now | Closed |
+| Host deletes account or trust < 0.8 | Stays in club | Stay | Schedule continues | Closed |
 
 - The host cannot leave. Nobody can delete a read.
 
@@ -158,10 +143,9 @@ flowchart LR
 | Ask to join | Host |
 | Approved | Person |
 | Removed | Person |
-| Pass ended | Person |
 | Chapter opens | All members |
 
-The daily cron job sends "chapter opens" and ends passes.
+The daily cron job sends "chapter opens".
 
 ## 3. Core features
 
@@ -170,10 +154,10 @@ The daily cron job sends "chapter opens" and ends passes.
 | Reads | To come | Nav item. Open reads: book, host, current chapter, places. **Start a read**. |
 | Start a read | BookStart | ISBN, title, authors, cover, chapters, start, pace, question, topics, host track name. End date line. Reason if the person cannot host. |
 | Club page | BookClub | Book, host, schedule, "N reading · M places", chapter list. |
-| Join dialog | BookClub-Join | Host question, answer, track name. Pass note for readers. |
+| Join dialog | BookClub-Join | Host question, answer, track name. |
 | Host tools | To come | On the club page, host only: requests, members, edit chapters, end read. |
 | Chapter page | BookChapter | Dates, kuki count, **Post a kuki to this chapter**, previous and next, kukis of current members. |
-| Composer | Compose-Step | Only open chapters. A chapter is necessary. A pass holder sees only the club track. |
+| Composer | Compose-Step | Only open chapters. A chapter is necessary. |
 
 Club page button:
 
@@ -192,7 +176,7 @@ flowchart TD
 
 ### 4.1 Data model
 
-One goose migration. It adds tables and columns. It does not change existing rows.
+One goose migration, `00030_clubs.sql`. It adds tables and columns. It does not change existing rows.
 
 ```mermaid
 erDiagram
@@ -237,7 +221,6 @@ CREATE TABLE club_members (
     club_id   text NOT NULL REFERENCES clubs (id) ON DELETE CASCADE,
     user_id   text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     track_id  text NOT NULL UNIQUE REFERENCES tracks (id) ON DELETE CASCADE,
-    pass      boolean NOT NULL DEFAULT false,
     joined_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (club_id, user_id)
 );
@@ -266,7 +249,7 @@ ALTER TABLE roadmap_steps ADD CONSTRAINT roadmap_steps_position_check CHECK (pos
 - Rename: update the chapter and all linked steps in one transaction.
 - Leave or removal: delete the member row. Set `chapter_id = NULL` on the steps of the track.
 - Go code checks "1 active read". The check uses the date of today.
-- Add 5 kinds to the `notifications.kind` CHECK: `club_request`, `club_approved`, `club_removed`, `club_pass_ended`, `chapter_open`.
+- Add 4 kinds to the `notifications.kind` CHECK: `club_request`, `club_approved`, `club_removed`, `chapter_open`.
 - The Down migration sets the 30 limit again only if no roadmap has more than 30 steps.
 
 ### 4.2 Go packages
@@ -278,7 +261,6 @@ flowchart LR
     posts["feature/posts"] -->|"MayPost"| clubs
     clubs --> roadmaps["feature/roadmaps"]
     clubs --> tracks["feature/tracks"]
-    clubs --> users["feature/users"]
     clubs --> notifications["feature/notifications"]
     clubs --> media["feature/media"]
     clubs -.->|HTTP| OL["Open Library"]
@@ -287,12 +269,11 @@ flowchart LR
 | Package | Change |
 |---|---|
 | `clubs` (new) | `Start`, `Get`, `List`, `Chapter`, `Request`, `Approve`, `Decline`, `Leave`, `Remove`, `End`, `EditChapters`, `MayPost`, `OpenToday`, `Lookup`. Own `sqlc.yaml` entry. |
-| `posts` | Calls `clubs.MayPost` on create and edit. Gets the `CanPost` check from `adapter/web/write.go`. |
+| `posts` | Calls `clubs.MayPost` on create and edit. |
 | `roadmaps` | `Save`, `Delete`, `SetChecked` refuse a track with `chapter_id` steps. |
-| `users` | Probation includes pass holders. `EndProbation` sets `can_post = true`. New `EndPass`. |
-| `notifications` | 5 new kinds. |
+| `notifications` | 4 new kinds. |
 
-`MayPost` answers two questions: is the step an open chapter, and does a pass holder post to the own club track.
+`MayPost` answers one question: if the track is a club track, is the step an open chapter.
 
 ### 4.3 Web routes
 
@@ -314,13 +295,13 @@ flowchart LR
 
 ### 4.4 Daily cron
 
-`POST /internal/cron/daily` calls `clubs.OpenToday`. It sends `chapter_open` and ends the passes of reads that end today. Two runs on one day give the same result.
+`POST /internal/cron/daily` calls `clubs.OpenToday`. It sends `chapter_open`. Two runs on one day give the same result.
 
 ### 4.5 Success measures
 
-- Main measure: the percentage of pass holders who become full members before the read ends.
+- Main measure: the percentage of members on probation at join who become full members before the read ends.
 - Health: the percentage of members who post to half or more of the open chapters, requests to approvals, kukis for each chapter.
-- PostHog events: `read_started`, `read_join_requested`, `read_joined`, `read_left`, `read_ended`. Add `club: true` to the post event. Add `via: "club"` to `probation_ended`.
+- PostHog events: `read_started`, `read_join_requested`, `read_joined`, `read_left`, `read_ended`. Add `club: true` to the post event.
 
 ## 5. App and user flow
 
@@ -345,8 +326,7 @@ sequenceDiagram
     K-->>P: Kuki on track, chapter page, feeds
 ```
 
-- A pass holder becomes a full member through probation. The existing `probation_ended` notification tells them.
-- If the read ends first, the pass ends. The person is a reader again.
+- A member on probation leaves it through the usual checks. The existing `probation_ended` notification tells them.
 
 ## 6. Tech stack
 
@@ -358,7 +338,7 @@ No new dependencies.
 | templ, htmx | Pages, ISBN fill, approve and decline |
 | Postgres, pgx, sqlc, goose | Tables, one migration |
 | S3 bucket, `media` | Covers |
-| GitHub Actions `cron` | Chapter opens, pass ends |
+| GitHub Actions `cron` | Chapter opens |
 | PostHog | Events |
 | Vanilla JS, plain CSS | Chapter rows, drawn cover, dark mode |
 | Open Library | Free book data |
@@ -369,7 +349,7 @@ Make one PR for each phase. Use rebase merge. Phases 3 and 5 wait for designs.
 
 ```mermaid
 flowchart LR
-    P1["1 Clubs core"] --> P2["2 Join + pass"] --> P3["3 Pages"]
+    P1["1 Clubs core"] --> P2["2 Join"] --> P3["3 Pages"]
     P2 --> P4["4 Daily job"]
     P3 --> P5["5 ISBN lookup"]
     P3 --> P6["6 Measures"]
@@ -377,8 +357,8 @@ flowchart LR
 
 | Phase | Content | Tests against Postgres |
 |---|---|---|
-| 1. Clubs core | Migration, `clubs` core, `MayPost` in `posts`, `CanPost` check to the service, `roadmaps` lock | Host rules. Cap 30 or 50. Open dates for 7 and 14 days. No post to a closed chapter. No club kuki without a chapter. No roadmap edit on a club track. |
-| 2. Join + pass | Requests, approve, decline, leave, remove, end. `users` pass rules. 4 notifications. | No request after the last chapter opens. Late member gets open chapters. Full club. Pending is not a member. 7-day wait. Block after 2 declines. Pass posts only to its track. 1 pass. Probation gives `can_post`. Pass ends at read end and removal. Leave gives own roadmap, kukis leave chapter page. Early end opens all chapters. |
+| 1. Clubs core | Migration, `clubs` core, `MayPost` in `posts`, `roadmaps` lock | Host rules. Cap 30 or 50. Open dates for 7 and 14 days. No post to a closed chapter. No club kuki without a chapter. No roadmap edit on a club track. |
+| 2. Join | Requests, approve, decline, leave, remove, end. 3 notifications. | No request after the last chapter opens. Late member gets open chapters. Full club. Pending is not a member. 7-day wait. Block after 2 declines. Leave gives own roadmap, kukis leave chapter page. Early end opens all chapters. |
 | 3. Pages | Start a read, club page, join dialog, chapter page, composer, host tools, Reads page | Browser test: desktop, mobile, light, dark |
 | 4. Daily job | `OpenToday` in the daily cron | Two runs send one notification |
 | 5. ISBN lookup | `Lookup`, cover copy, ISBN field | Fake server: full match, no chapters, not found, timeout |
