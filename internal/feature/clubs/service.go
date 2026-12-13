@@ -1,0 +1,208 @@
+// Package clubs holds book clubs. A book club is a shared read of one book: a full member hosts it and
+// gives the chapters and a pace. Each member gets a track whose roadmap is the chapters, and posts kukis
+// to the chapters that are open. The club owns those roadmaps; their owners can't edit them.
+package clubs
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/oklog/ulid/v2"
+
+	"github.com/orkhan-huseyn/kukijar/internal/feature/tracks"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/apperr"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
+)
+
+const (
+	MaxChapters  = 40
+	MaxTitle     = 200 // book title and authors, runes
+	MaxChapter   = 80  // chapter title, runes
+	MaxQuestion  = 200
+	CapSteady    = 30
+	CapTrusted   = 50
+	trustSteady  = 2 // users.TrustLevel
+	trustTrusted = 3
+)
+
+// Why someone can't host; each is an apperr.ErrForbidden.
+var (
+	ErrHostProbation = fmt.Errorf("%w: only full members can host", apperr.ErrForbidden)
+	ErrHostTrust     = fmt.Errorf("%w: trust is below Steady", apperr.ErrForbidden)
+	ErrHostBusy      = fmt.Errorf("%w: already hosts a read", apperr.ErrForbidden)
+)
+
+type Service struct {
+	pool *pgxpool.Pool
+	q    *Queries
+}
+
+func NewService(pool *pgxpool.Pool) *Service {
+	return &Service{pool: pool, q: New(pool)}
+}
+
+type StartInput struct {
+	Title     string
+	Authors   string
+	Question  string
+	Chapters  []string // titles in order; blank rows are dropped
+	StartsOn  time.Time
+	PaceDays  int
+	Topics    []string // go on the host's track, like any track's
+	TrackName string   // the host's own track
+}
+
+// Start opens a read hosted by actor, who becomes its first member.
+func (s *Service) Start(ctx context.Context, actor *auth.Actor, in StartInput) (*Club, error) {
+	if actor == nil {
+		return nil, apperr.ErrForbidden
+	}
+	in, err := cleanStart(in, Today())
+	if err != nil {
+		return nil, err
+	}
+	var c Club
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		host, err := q.LockHost(ctx, actor.UserID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apperr.ErrForbidden
+		} else if err != nil {
+			return err
+		}
+		level, _ := users.TrustLevel(host.Trust)
+		switch {
+		case host.Probation:
+			return ErrHostProbation
+		case level < trustSteady:
+			return ErrHostTrust
+		}
+		open, err := q.OpenClubsOfHost(ctx, &actor.UserID)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(open, func(r OpenClubsOfHostRow) bool { return !r.Club.Ended(int(r.Chapters), Today()) }) {
+			return ErrHostBusy
+		}
+		capacity := CapSteady
+		if level >= trustTrusted {
+			capacity = CapTrusted
+		}
+		slug, err := uniqueSlug(ctx, q, tracks.Slugify(in.Title))
+		if err != nil {
+			return err
+		}
+		c, err = q.InsertClub(ctx, InsertClubParams{ID: ulid.Make().String(), Slug: slug, HostID: &actor.UserID,
+			Title: in.Title, Authors: in.Authors, Question: in.Question, StartsOn: in.StartsOn,
+			PaceDays: int32(in.PaceDays), Cap: int32(capacity)})
+		if err != nil {
+			return err
+		}
+		for i, t := range in.Chapters {
+			if err := q.InsertChapter(ctx, InsertChapterParams{ID: ulid.Make().String(), ClubID: c.ID, Position: int32(i + 1), Title: t}); err != nil {
+				return err
+			}
+		}
+		return addMember(ctx, tx, c, actor.UserID, in.TrackName, in.Topics)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// cleanStart trims the fields and reports every problem at once, keyed by form field.
+func cleanStart(in StartInput, today time.Time) (StartInput, error) {
+	one := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	in.Title, in.Authors, in.Question = one(in.Title), one(in.Authors), one(in.Question)
+	var chapters []string
+	for _, t := range in.Chapters {
+		if t = one(t); t != "" {
+			chapters = append(chapters, t)
+		}
+	}
+	in.Chapters = chapters
+
+	var errs []error
+	bad := func(field, msg string) { errs = append(errs, apperr.Invalid(field, msg)) }
+	if in.Title == "" || utf8.RuneCountInString(in.Title) > MaxTitle {
+		bad("title", fmt.Sprintf("Give the book title, up to %d characters", MaxTitle))
+	}
+	if utf8.RuneCountInString(in.Authors) > MaxTitle {
+		bad("authors", fmt.Sprintf("Keep the authors to %d characters", MaxTitle))
+	}
+	if in.Question == "" || utf8.RuneCountInString(in.Question) > MaxQuestion {
+		bad("question", fmt.Sprintf("Ask one question, up to %d characters", MaxQuestion))
+	}
+	switch {
+	case len(chapters) == 0:
+		bad("chapters", "Add at least one chapter")
+	case len(chapters) > MaxChapters:
+		bad("chapters", fmt.Sprintf("A read has up to %d chapters", MaxChapters))
+	}
+	for i, t := range chapters {
+		if utf8.RuneCountInString(t) > MaxChapter {
+			bad(fmt.Sprintf("chapters[%d]", i), fmt.Sprintf("Keep the chapter title to %d characters", MaxChapter))
+		}
+	}
+	if in.PaceDays != 7 && in.PaceDays != 14 {
+		bad("pace", "Pick a chapter every week or every 2 weeks")
+	}
+	if y, m, d := in.StartsOn.Date(); in.StartsOn.IsZero() || time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Before(today) {
+		bad("starts_on", "Pick today or a later day")
+	} else {
+		in.StartsOn = time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	return in, errors.Join(errs...)
+}
+
+// uniqueSlug adds -2, -3… to base until no club has it.
+func uniqueSlug(ctx context.Context, q *Queries, base string) (string, error) {
+	if base == "" {
+		base = "read"
+	}
+	taken, err := q.ClubSlugsLike(ctx, base)
+	if err != nil {
+		return "", err
+	}
+	slug := base
+	// "new" and "isbn" are routes under /reads, not clubs.
+	for n := 2; slices.Contains(taken, slug) || slug == "new" || slug == "isbn"; n++ {
+		slug = fmt.Sprintf("%s-%d", base, n)
+	}
+	return slug, nil
+}
+
+// addMember gives userID a track with c's chapters as its roadmap, inside the caller's transaction.
+// The host joins this way at the start; approved members join this way later.
+func addMember(ctx context.Context, tx pgx.Tx, c Club, userID, trackName string, topics []string) error {
+	tr, err := tracks.CreateTx(ctx, tx, userID, tracks.CreateInput{Title: trackName, Topics: topics})
+	if ve := (*apperr.ValidationError)(nil); errors.As(err, &ve) && ve.Field == "title" {
+		return apperr.Invalid("track_name", ve.Msg)
+	} else if err != nil {
+		return err
+	}
+	q := New(tx)
+	chapters, err := q.Chapters(ctx, c.ID)
+	if err != nil {
+		return err
+	}
+	if err := q.CreateRoadmap(ctx, tr.ID); err != nil {
+		return err
+	}
+	for _, ch := range chapters {
+		if err := q.InsertChapterStep(ctx, InsertChapterStepParams{ID: ulid.Make().String(), TrackID: tr.ID,
+			Position: ch.Position, Title: ch.Title, ChapterID: &ch.ID}); err != nil {
+			return err
+		}
+	}
+	return q.InsertMember(ctx, InsertMemberParams{ClubID: c.ID, UserID: userID, TrackID: tr.ID})
+}
