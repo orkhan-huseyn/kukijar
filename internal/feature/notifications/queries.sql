@@ -17,6 +17,10 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 -- name: Exists :one
 SELECT EXISTS (SELECT 1 FROM notifications WHERE recipient_id = $1 AND kind = $2 AND post_id = $3);
 
+-- name: ChapterSent :one
+SELECT EXISTS (SELECT 1 FROM notifications WHERE recipient_id = $1 AND kind = 'chapter_open' AND track_id = $2
+               AND (data->>'chapter')::int = sqlc.arg(chapter)::int);
+
 -- name: HasUnseen :one
 SELECT EXISTS (SELECT 1 FROM notifications n JOIN users u ON u.id = n.recipient_id
                WHERE n.recipient_id = $1 AND n.updated_at > u.notifications_seen_at

@@ -48,6 +48,24 @@ func (q *Queries) Actors(ctx context.Context, ids []string) ([]ActorsRow, error)
 	return items, nil
 }
 
+const chapterSent = `-- name: ChapterSent :one
+SELECT EXISTS (SELECT 1 FROM notifications WHERE recipient_id = $1 AND kind = 'chapter_open' AND track_id = $2
+               AND (data->>'chapter')::int = $3::int)
+`
+
+type ChapterSentParams struct {
+	RecipientID string
+	TrackID     *string
+	Chapter     int32
+}
+
+func (q *Queries) ChapterSent(ctx context.Context, arg ChapterSentParams) (bool, error) {
+	row := q.db.QueryRow(ctx, chapterSent, arg.RecipientID, arg.TrackID, arg.Chapter)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const deleteEmpty = `-- name: DeleteEmpty :exec
 DELETE FROM notifications WHERE recipient_id = $1 AND kind = $2 AND actor_ids = '{}' AND NOT has_more
 `

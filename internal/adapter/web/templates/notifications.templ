@@ -1,6 +1,7 @@
 package templates
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/orkhan-huseyn/kukijar/internal/feature/notifications"
@@ -213,6 +214,10 @@ templ noteRow(p Page, n NotificationsPage, it notifications.Item) {
 				if it.Club != nil {
 					<a class="note-link" href={ templ.SafeURL(clubNoteURL(it)) } aria-label={ "Open the read " + it.Club.Title }></a>
 				}
+			case notifications.ChapterOpen:
+				if it.Club != nil {
+					<a class="note-link" href={ templ.SafeURL(clubNoteURL(it)) } aria-label={ fmt.Sprintf("Open chapter %d of %s", it.Chapter, it.Club.Title) }></a>
+				}
 			case notifications.TrustLevel:
 				if it.PostSlug != "" {
 					<a class="note-link" href={ templ.SafeURL("/p/" + it.PostSlug) } aria-label={ trustHead(it) + ". Open the kuki" }></a>
@@ -242,6 +247,8 @@ templ noteRow(p Page, n NotificationsPage, it notifications.Item) {
 							</svg>
 						</span>
 					</span>
+				case notifications.ChapterOpen:
+					<span class="note-sys"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10.3 5.2 7.9 4.5 4 4.5v14c3.9 0 6.3.7 8 2 1.7-1.3 4.1-2 8-2v-14c-3.9 0-6.3.7-8 2Z"></path><path d="M12 6.5v14"></path></svg></span>
 				case notifications.Folded:
 					<span class="note-sys"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M4 12h10M4 17h6"></path></svg></span>
 				default:
@@ -348,6 +355,10 @@ templ noteRow(p Page, n NotificationsPage, it notifications.Item) {
 					</p>
 					<span class="note-muted d-only">Your track stays yours, with its own roadmap. Its kukis no longer show on the chapter pages.</span>
 					<span class="note-meta m-only">{ Ago(it.When) }</span>
+				case notifications.ChapterOpen:
+					<p>{ fmt.Sprintf("Chapter %d of ", it.Chapter) }<strong>{ clubNoteTitle(it) }</strong>{ " is open" }</p>
+					<span class="note-muted d-only">Read it, then post a kuki to the chapter from your track.</span>
+					<span class="note-meta m-only">{ Ago(it.When) }</span>
 				case notifications.Slop:
 					<p>A reader marked <span class="d-only">your kuki <strong>{ "“" + postTitle(it) + "”" }</strong></span><strong class="m-only">{ postTitle(it) }</strong> as slop <span class="note-muted m-only">· { Ago(it.When) }</span></p>
 					if it.Reason != "" {
@@ -400,8 +411,11 @@ templ noteRow(p Page, n NotificationsPage, it notifications.Item) {
 
 // clubNoteURL is the read a club notice is about; a request opens the host's requests tab.
 func clubNoteURL(it notifications.Item) string {
-	if it.Kind == notifications.ClubRequest {
+	switch it.Kind {
+	case notifications.ClubRequest:
 		return "/reads/" + it.Club.Slug + "?tab=requests"
+	case notifications.ChapterOpen:
+		return fmt.Sprintf("/reads/%s/%d", it.Club.Slug, it.Chapter)
 	}
 	return "/reads/" + it.Club.Slug
 }

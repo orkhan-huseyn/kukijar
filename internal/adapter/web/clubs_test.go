@@ -161,6 +161,10 @@ func TestClubPages(t *testing.T) {
 	if _, _, body = do("GET", "/write/steps?track="+track, reader, nil, true); !strings.Contains(body, `selected>Two<`) {
 		t.Errorf("a week later: %s", body)
 	}
+	if _, err := cs.OpenToday(ctx); err != nil {
+		t.Fatal(err)
+	}
+	notes(reader, "Chapter 2 of <strong>Proofs</strong> is open", `href="/reads/proofs/2"`)
 	if code, _, _ := do("POST", "/reads/proofs/members/"+reader.UserID+"/remove", host, nil, true); code != 303 {
 		t.Fatalf("remove: %d", code)
 	}

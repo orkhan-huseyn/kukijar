@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/oklog/ulid/v2"
 
+	"github.com/orkhan-huseyn/kukijar/internal/feature/notifications"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/apperr"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
 )
@@ -101,4 +103,26 @@ func (s *Service) EditChapters(ctx context.Context, actor *auth.Actor, slug stri
 		}
 		return q.BumpRoadmaps(ctx, c.ID)
 	})
+}
+
+// OpenToday tells each member of a read that a chapter opens today, for the daily job. A second run on
+// the same day sends nothing new. It returns how many members it checked.
+func (s *Service) OpenToday(ctx context.Context) (int, error) { return s.openOn(ctx, Today()) }
+
+func (s *Service) openOn(ctx context.Context, day time.Time) (n int, err error) {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		rows, err := s.q.WithTx(tx).OpeningOn(ctx, day)
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			if err := notifications.Notify(ctx, tx, notifications.Event{Kind: notifications.ChapterOpen,
+				Recipient: r.UserID, TrackID: r.TrackID, Chapter: int(r.Position)}); err != nil {
+				return err
+			}
+		}
+		n = len(rows)
+		return nil
+	})
+	return n, err
 }

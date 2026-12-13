@@ -804,6 +804,41 @@ func (q *Queries) OpenReads(ctx context.Context) ([]OpenReadsRow, error) {
 	return items, nil
 }
 
+const openingOn = `-- name: OpeningOn :many
+SELECT m.user_id, m.track_id, ch.position
+FROM clubs c
+JOIN club_chapters ch ON ch.club_id = c.id AND ch.position = ($1::date - c.starts_on) / c.pace_days + 1
+JOIN club_members m ON m.club_id = c.id
+WHERE c.ended_at IS NULL AND $1::date >= c.starts_on AND ($1::date - c.starts_on) % c.pace_days = 0
+`
+
+type OpeningOnRow struct {
+	UserID   string
+	TrackID  string
+	Position int32
+}
+
+// The members of each read with a chapter that opens on the day. An ended read has all its chapters open.
+func (q *Queries) OpeningOn(ctx context.Context, day time.Time) ([]OpeningOnRow, error) {
+	rows, err := q.db.Query(ctx, openingOn, day)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OpeningOnRow
+	for rows.Next() {
+		var i OpeningOnRow
+		if err := rows.Scan(&i.UserID, &i.TrackID, &i.Position); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pendingRequests = `-- name: PendingRequests :many
 SELECT r.user_id, r.answer, r.track_name, r.declines, r.updated_at,
        u.handle, u.display_name, u.color, u.avatar_path
