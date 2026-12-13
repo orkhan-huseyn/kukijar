@@ -22,7 +22,6 @@ type InviteRow struct {
 
 type InvitesPage struct {
 	Left      int32
-	CanPost   bool
 	Probation bool
 	Created   *InviteRow // just created: show the link instead of the form
 	Invites   []InviteRow
@@ -32,12 +31,12 @@ type InvitesPage struct {
 }
 
 func (pg InvitesPage) canInvite() bool {
-	return pg.CanPost && !pg.Probation && (pg.Left > 0 || pg.Created != nil)
+	return !pg.Probation && (pg.Left > 0 || pg.Created != nil)
 }
 
 func (pg InvitesPage) leftLine() string {
 	switch {
-	case !pg.CanPost || pg.Probation:
+	case pg.Probation:
 		return "Invites unlock when your probation ends."
 	case pg.Left == 1:
 		return "You have 1 invite to give."
@@ -137,7 +136,7 @@ templ Invites(p Page, pg InvitesPage) {
 					</section>
 				} else {
 					<section class="empty inv-none">
-						if !pg.CanPost || pg.Probation {
+						if pg.Probation {
 							<strong>Not yet</strong>
 							<p>Once your probation ends, you get 2 invites.</p>
 						} else {
@@ -210,11 +209,11 @@ templ Invites(p Page, pg InvitesPage) {
 					<h2 class="section-label">Inviting means vouching</h2>
 					<ul class="inv-rules d-only">
 						<li>{ "Their profile shows “Invited by " + p.Viewer.Name + "”." }</li>
-						<li>They skip the application, but start on probation like everyone.</li>
+						<li>They skip probation and start as full members, so their kukis reach Explore right away.</li>
 						<li>Moderators can see who invited whom.</li>
 						<li>Invite people who learn in public honestly, in any field.</li>
 					</ul>
-					<p class="m-only inv-aside-text">{ "Their profile shows “Invited by " + p.Viewer.Name + "”. They start on probation like everyone, and moderators can see who invited whom." }</p>
+					<p class="m-only inv-aside-text">{ "Their profile shows “Invited by " + p.Viewer.Name + "”. They skip probation and start as full members, so their kukis reach Explore right away. Moderators can see who invited whom." }</p>
 				</section>
 				<p class="hint d-only">You earn more invites when readers value your kukis: good reactions and saves. You’ll get a notification.</p>
 			</aside>

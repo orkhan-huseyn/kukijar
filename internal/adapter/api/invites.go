@@ -17,7 +17,6 @@ func (s *Server) inviteRoutes(mux *http.ServeMux) {
 
 type MyInvites struct {
 	Left      int      `json:"left"`
-	CanPost   bool     `json:"can_post"`
 	Probation bool     `json:"probation"` // invites open after probation
 	Invites   []Invite `json:"invites"`
 }
@@ -44,7 +43,7 @@ func (s *Server) myInvites(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	out := MyInvites{Left: int(mine.Left), CanPost: mine.CanPost, Probation: mine.Probation, Invites: []Invite{}}
+	out := MyInvites{Left: int(mine.Left), Probation: mine.Probation, Invites: []Invite{}}
 	now := time.Now()
 	for _, row := range mine.Invites {
 		inv := s.inviteOf(row.Invite, now)

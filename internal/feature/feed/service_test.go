@@ -28,7 +28,7 @@ func TestFeed(t *testing.T) {
 	for i, x := range []*auth.Actor{a, b, reader} {
 		us.Onboard(ctx, x, users.OnboardInput{Handle: "user" + string(rune('a'+i)), DisplayName: "U"})
 	}
-	pool.Exec(ctx, "UPDATE users SET can_post = true, probation = false")
+	pool.Exec(ctx, "UPDATE users SET probation = false")
 	aInf, _ := ts.Create(ctx, a, tracks.CreateInput{Title: "Inference"})
 	aGo, _ := ts.Create(ctx, a, tracks.CreateInput{Title: "Go"})
 	bMath, _ := ts.Create(ctx, b, tracks.CreateInput{Title: "Measure theory", Topics: []string{"Mathematics"}})

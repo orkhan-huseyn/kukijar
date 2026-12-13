@@ -220,7 +220,7 @@ func candidates(ctx context.Context, q *Queries, id string, m LockMemberRow, wee
 	for i, k := range open {
 		ids[i] = k.ID
 	}
-	valued, err := q.Valued(ctx, ValuedParams{PostIds: ids, Author: id, AuthorProbation: m.Probation, Inviter: m.InvitedBy})
+	valued, err := q.Valued(ctx, ValuedParams{PostIds: ids, Author: id})
 	if err != nil {
 		return nil, err
 	}

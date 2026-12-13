@@ -29,7 +29,7 @@ func TestExploreAndSearch(t *testing.T) {
 	id := func(n int) string { return fmt.Sprintf("00000000-0000-0000-0000-%012d", n) }
 	// 1 Ann: steady, 2 Bo: saved once, 3 Cy: probation, 4 Di: reader who follows Ann and Bo, 5 Ed: reader who follows Di
 	for n, h := range []string{"ann", "boo", "cyd", "dia", "eda"} {
-		exec(`INSERT INTO users (id, handle, display_name, color, can_post, probation) VALUES ($1, $2, $3, 'teal', true, $4)`,
+		exec(`INSERT INTO users (id, handle, display_name, color, probation) VALUES ($1, $2, $3, 'teal', $4)`,
 			id(n+1), h, "Person "+h, h == "cyd")
 	}
 	exec(`INSERT INTO topics (id, slug, name) VALUES (1, 'numismatics', 'Numismatics'), (2, 'gpus', 'GPUs')`)

@@ -59,7 +59,14 @@ func (s *Server) renderInvite(w http.ResponseWriter, r *http.Request, status int
 		Login:   templates.LoginState{Enabled: s.auth != nil, Next: "/invite/" + code},
 	}
 	if u := userFrom(r.Context()); u != nil {
-		pg.CanPost = u.CanPost
+		pg.Member = !u.Probation
+		if u.Probation {
+			ts, err := s.tracks.ByOwner(r.Context(), u.ID)
+			if err != nil {
+				logErr(r, "viewer tracks", err)
+			}
+			pg.OnProbation = len(ts) > 0
+		}
 	}
 	// The "is learning" line is a nice-to-have: a failed lookup only hides it.
 	if ts, err := s.tracks.ByOwner(r.Context(), inv.Inviter.ID); err == nil {
@@ -157,7 +164,7 @@ func (s *Server) renderInvites(w http.ResponseWriter, r *http.Request, status in
 		s.fail(w, r, err)
 		return
 	}
-	pg.Left, pg.CanPost, pg.Probation = mine.Left, mine.CanPost, mine.Probation
+	pg.Left, pg.Probation = mine.Left, mine.Probation
 	newCode := r.URL.Query().Get("new")
 	now := time.Now()
 	for _, row := range mine.Invites {

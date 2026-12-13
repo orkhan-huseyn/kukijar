@@ -39,10 +39,11 @@ func TestDrafts(t *testing.T) {
 		}
 	}
 	id := ulid.Make().String()
-	if _, _, err := s.Save(ctx, a, id, SaveInput{Content: text("hi")}); !errors.Is(err, apperr.ErrForbidden) {
-		t.Fatalf("reader saved a draft: %v", err)
+	stranger := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000009"} // signed in, no profile yet
+	if _, _, err := s.Save(ctx, stranger, id, SaveInput{Content: text("hi")}); !errors.Is(err, apperr.ErrForbidden) {
+		t.Fatalf("someone without a profile saved a draft: %v", err)
 	}
-	pool.Exec(ctx, "UPDATE users SET can_post = true, probation = false")
+	pool.Exec(ctx, "UPDATE users SET probation = false")
 	tr, _ := ts.Create(ctx, a, tracks.CreateInput{Title: "Inference"})
 
 	// Create, save, repeat, conflict.

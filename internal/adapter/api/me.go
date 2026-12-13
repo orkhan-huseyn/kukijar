@@ -38,8 +38,7 @@ type Me struct {
 }
 
 type Standing struct {
-	CanPost     bool       `json:"can_post"`
-	Probation   *Probation `json:"probation"` // null when off probation or not posting yet
+	Probation   *Probation `json:"probation"` // null when off probation
 	Trust       string     `json:"trust"`     // Rebuilding, Steady or Trusted
 	PostsLeft   int        `json:"posts_left"`
 	PostsLimit  int        `json:"posts_limit"`
@@ -74,7 +73,7 @@ func (s *Server) writeMe(w http.ResponseWriter, r *http.Request, status int, u *
 	ctx := r.Context()
 	_, trust := users.TrustLevel(u.Trust)
 	m := Me{Person: s.person(u.Handle, u.DisplayName, u.Color, u.AvatarPath), Bio: u.Bio, Provider: actor(r).Provider,
-		Standing:    Standing{CanPost: u.CanPost, Trust: trust, InvitesLeft: int(u.InvitesLeft)},
+		Standing:    Standing{Trust: trust, InvitesLeft: int(u.InvitesLeft)},
 		NotifyPrefs: Prefs{u.NotifyReactions, u.NotifyFollows, u.NotifyNewTracks}}
 	var err error
 	if u.InvitedBy != nil {
@@ -86,19 +85,17 @@ func (s *Server) writeMe(w http.ResponseWriter, r *http.Request, status int, u *
 		p := s.person(inv.Handle, inv.DisplayName, inv.Color, inv.AvatarPath)
 		m.InvitedBy = &p
 	}
-	if u.CanPost {
-		if m.Standing.PostsLeft, m.Standing.PostsLimit, err = s.Posts.Allowance(ctx, actor(r)); err != nil {
+	if m.Standing.PostsLeft, m.Standing.PostsLimit, err = s.Posts.Allowance(ctx, actor(r)); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if u.Probation {
+		p, err := s.Users.Probation(ctx, u.ID)
+		if err != nil {
 			s.fail(w, r, err)
 			return
 		}
-		if u.Probation {
-			p, err := s.Users.Probation(ctx, u.ID)
-			if err != nil {
-				s.fail(w, r, err)
-				return
-			}
-			m.Standing.Probation = &Probation{p.People, p.Posts, p.Folded, p.DaysLeft, p.SlowPosts, p.SlowDaysLeft}
-		}
+		m.Standing.Probation = &Probation{p.People, p.Posts, p.Folded, p.DaysLeft, p.SlowPosts, p.SlowDaysLeft}
 	}
 	if m.Unread, err = s.Notifications.HasUnseen(ctx, u.ID); err != nil {
 		s.fail(w, r, err)

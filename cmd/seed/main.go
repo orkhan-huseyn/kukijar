@@ -169,8 +169,8 @@ var demoFollows = []struct{ author, track string }{
 func seed(ctx context.Context, pool *pgxpool.Pool) error {
 	ids := map[string]string{}
 	for _, p := range people {
-		_, err := pool.Exec(ctx, `INSERT INTO users (id, handle, display_name, color, bio, can_post, probation)
-			VALUES ($1, $2, $3, $4, $5, true, false) ON CONFLICT DO NOTHING`, p.id, p.handle, p.name, p.color, p.bio)
+		_, err := pool.Exec(ctx, `INSERT INTO users (id, handle, display_name, color, bio, probation)
+			VALUES ($1, $2, $3, $4, $5, false) ON CONFLICT DO NOTHING`, p.id, p.handle, p.name, p.color, p.bio)
 		if err != nil {
 			return err
 		}

@@ -161,8 +161,8 @@ func (s *Service) mustPost(ctx context.Context, actor *auth.Actor) error {
 	if actor == nil {
 		return apperr.ErrForbidden
 	}
-	u, err := s.users.Get(ctx, actor.UserID)
-	if errors.Is(err, apperr.ErrNotFound) || (err == nil && !u.CanPost) {
+	_, err := s.users.Get(ctx, actor.UserID)
+	if errors.Is(err, apperr.ErrNotFound) {
 		return apperr.ErrForbidden
 	}
 	return err

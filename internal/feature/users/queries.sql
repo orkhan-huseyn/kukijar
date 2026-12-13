@@ -9,12 +9,12 @@ INSERT INTO users (id, handle, display_name, color)
 VALUES ($1, $2, $3, $4)
 RETURNING *;
 
--- name: SetCanPost :exec
-UPDATE users SET can_post = true, invited_by = $2 WHERE id = $1;
+-- name: SetInvitedBy :exec
+UPDATE users SET invited_by = $2 WHERE id = $1;
 
 -- name: SpendInvite :execrows
 UPDATE users SET invites_left = invites_left - 1
-WHERE id = $1 AND invites_left > 0 AND can_post AND NOT probation;
+WHERE id = $1 AND invites_left > 0 AND NOT probation;
 
 -- name: CreateInvite :one
 INSERT INTO invites (code, created_by, note, for_name) VALUES ($1, $2, $3, $4) RETURNING *;
@@ -59,7 +59,7 @@ UPDATE users SET avatar_path = $2, profile_updated_at = now() WHERE id = $1;
 
 -- name: ProbationProgress :one
 -- The four checks for leaving probation, plus the slow route. Members who value a post: a good reaction or a save
--- from someone established (can post, off probation, trust Steady or higher); the author and their inviter don't count.
+-- from someone established (off probation, trust Steady or higher); the author doesn't count.
 WITH valued AS (
     SELECT r.user_id, r.post_id FROM reactions r JOIN posts p ON p.id = r.post_id
     WHERE p.author_id = sqlc.arg(user_id) AND r.kind <> 'slop'
@@ -70,8 +70,7 @@ WITH valued AS (
     SELECT v.* FROM valued v
     JOIN users voucher ON voucher.id = v.user_id
     JOIN users u ON u.id = sqlc.arg(user_id)
-    WHERE voucher.can_post AND NOT voucher.probation AND voucher.trust >= 0.8
-      AND v.user_id <> u.id AND v.user_id IS DISTINCT FROM u.invited_by
+    WHERE NOT voucher.probation AND voucher.trust >= 0.8 AND v.user_id <> u.id
 )
 SELECT
     (SELECT count(DISTINCT user_id) FROM counted)::int AS people,
@@ -81,14 +80,15 @@ SELECT
     COALESCE((SELECT min(m.created_at) FROM posts m WHERE m.author_id = sqlc.arg(user_id)), now())::timestamptz AS first_post; -- no posts yet: the clocks start with the first
 
 -- name: LockProbation :one
-SELECT probation FROM users WHERE id = $1 AND can_post FOR UPDATE;
+SELECT probation FROM users WHERE id = $1 FOR UPDATE;
 
 -- name: EndProbation :execrows
 UPDATE users SET probation = false, probation_ended_at = now(), invites_left = invites_left + 2
-WHERE id = $1 AND can_post AND probation;
+WHERE id = $1 AND probation;
 
 -- name: OnProbation :many
-SELECT id FROM users WHERE can_post AND probation;
+-- Only people with a kuki: without one, no check can pass.
+SELECT id FROM users u WHERE probation AND EXISTS (SELECT 1 FROM posts p WHERE p.author_id = u.id);
 
 -- name: SignInIdentity :one
 -- Finds who an account signs in as. A new account joins the person with the same verified email, else gets a new id.

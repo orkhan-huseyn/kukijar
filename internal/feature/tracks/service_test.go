@@ -35,11 +35,6 @@ func TestCreate(t *testing.T) {
 	}
 
 	in := CreateInput{Title: " Learning  Inference ", Description: "Serving LLMs", Topics: []string{"Inference Engineering", "GPUs", "GPUs"}}
-	if _, err := s.Create(ctx, a, in); !errors.Is(err, apperr.ErrForbidden) {
-		t.Fatalf("user without posting rights created a track: %v", err)
-	}
-	pool.Exec(ctx, "UPDATE users SET can_post = true WHERE id = $1", a.UserID)
-
 	tr, err := s.Create(ctx, a, in)
 	if err != nil || tr.Slug != "learning-inference" || tr.Title != "Learning Inference" || tr.Status != "active" {
 		t.Fatalf("create: %+v %v", tr, err)

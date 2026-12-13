@@ -95,7 +95,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 			return
 		}
 		s.render(w, r, http.StatusForbidden, templates.Message(s.page(r, "Not allowed · kukijar", ""),
-			"You can’t do that yet.", "Posting opens with an invite from a member."))
+			"You can’t do that.", "This isn’t open to your account."))
 	case errors.Is(err, apperr.ErrRateLimited):
 		s.render(w, r, http.StatusTooManyRequests, templates.Message(s.page(r, "Slow down · kukijar", ""),
 			"That’s all for today.", "You’ve used today’s posts. Come back tomorrow."))

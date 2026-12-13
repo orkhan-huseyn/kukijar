@@ -36,11 +36,11 @@ func TestProbation(t *testing.T) {
 		return
 	}
 
-	// 1 inviter, 2 newcomer, 3-6 established members, 7 a member on probation, 8 a member with low trust, 9 slow poster
+	// 1 a member who never reacts, 2 newcomer, 3-6 established members, 7 a member on probation, 8 a member with low trust, 9 slow poster
 	for n := 1; n <= 9; n++ {
-		exec(`INSERT INTO users (id, handle, display_name, color, can_post, probation) VALUES ($1, $2, 'X', 'teal', true, false)`, id(n), fmt.Sprint("user", n))
+		exec(`INSERT INTO users (id, handle, display_name, color, probation) VALUES ($1, $2, 'X', 'teal', false)`, id(n), fmt.Sprint("user", n))
 	}
-	exec(`UPDATE users SET invited_by = $1, probation = true WHERE id IN ($2, $3)`, id(1), id(2), id(9))
+	exec(`UPDATE users SET probation = true WHERE id IN ($1, $2)`, id(2), id(9))
 	exec(`UPDATE users SET probation = true WHERE id = $1`, id(7))
 	exec(`UPDATE users SET trust = 0.7 WHERE id = $1`, id(8))
 
@@ -52,9 +52,9 @@ func TestProbation(t *testing.T) {
 	exec(`INSERT INTO tracks (id, owner_id, slug, title) VALUES ('t', $1, 't', 'T'), ('t9', $2, 't', 'T')`, id(2), id(9))
 	exec(`INSERT INTO posts (id, author_id, track_id, created_at) VALUES ('a', $1, 't', now() - interval '3 days'), ('b', $1, 't', now())`, id(2))
 
-	// The inviter, a member on probation, a low-trust member and Slop don't count; 3 real members on one kuki aren't enough.
+	// The author, a member on probation, a low-trust member and Slop don't count; 3 real members on one kuki aren't enough.
 	exec(`INSERT INTO reactions (user_id, post_id, kind, weight) VALUES ($1, 'a', 'insight', 1), ($2, 'a', 'sweet', 1), ($3, 'a', 'dope', 1),
-		($4, 'a', 'sweet', 1), ($5, 'b', 'sweet', 1), ($6, 'b', 'sweet', 1)`, id(1), id(7), id(8), id(3), id(4), id(5))
+		($4, 'a', 'sweet', 1), ($5, 'b', 'sweet', 1), ($6, 'b', 'sweet', 1)`, id(2), id(7), id(8), id(3), id(4), id(5))
 	exec(`INSERT INTO reactions (user_id, post_id, kind, slop_reason, weight) VALUES ($1, 'b', 'slop', 'filler text', 1)`, id(6))
 	if p, _ = s.Probation(ctx, id(2)); p.People != 3 || p.Posts != 2 || p.Passed() {
 		t.Fatalf("only 3, 4 and 5 count, and it's day 3: %+v", p)
@@ -102,12 +102,5 @@ func TestProbation(t *testing.T) {
 	}
 	if n := sweep(); n != 1 {
 		t.Fatalf("slow route: ended %d", n)
-	}
-
-	// A reader who can't post is never swept.
-	exec(`UPDATE users SET can_post = false, probation = true WHERE id = $1`, id(8))
-	sweep()
-	if on, _, _ := state(id(8)); !on {
-		t.Fatal("a reader left probation")
 	}
 }

@@ -48,7 +48,7 @@ func TestKukisOnSteps(t *testing.T) {
 		}
 	}
 	for _, sql := range []string{
-		`UPDATE users SET can_post = true, probation = false`,
+		`UPDATE users SET probation = false`,
 		`INSERT INTO tracks (id, owner_id, slug, title) VALUES ('t1', '` + owner.UserID + `', 'planned', 'Planned'), ('t2', '` + owner.UserID + `', 'unplanned', 'Unplanned'),
 			('t3', '` + other.UserID + `', 'theirs', 'Theirs')`,
 	} {

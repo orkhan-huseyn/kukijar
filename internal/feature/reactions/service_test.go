@@ -30,7 +30,7 @@ func TestReactAndFold(t *testing.T) {
 	users := make([]*auth.Actor, 5)
 	for i := range users {
 		users[i] = &auth.Actor{UserID: fmt.Sprintf("00000000-0000-0000-0000-00000000000%d", i)}
-		pool.Exec(ctx, `INSERT INTO users (id, handle, display_name, color, can_post) VALUES ($1, $2, 'U', 'blue', true)`,
+		pool.Exec(ctx, `INSERT INTO users (id, handle, display_name, color) VALUES ($1, $2, 'U', 'blue')`,
 			users[i].UserID, fmt.Sprintf("user%d", i))
 	}
 	author := users[0]
@@ -121,7 +121,7 @@ func TestFoldNeedsTwoSlopPeople(t *testing.T) {
 	ctx := context.Background()
 	s := NewService(pool, users.NewService(pool))
 	author := "00000000-0000-0000-0000-000000000000"
-	pool.Exec(ctx, `INSERT INTO users (id, handle, display_name, color, can_post) VALUES ($1, 'author', 'A', 'blue', true)`, author)
+	pool.Exec(ctx, `INSERT INTO users (id, handle, display_name, color) VALUES ($1, 'author', 'A', 'blue')`, author)
 	pool.Exec(ctx, `INSERT INTO tracks (id, owner_id, slug, title) VALUES ('t1', $1, 't', 'T')`, author)
 
 	type vote struct {
@@ -145,7 +145,7 @@ func TestFoldNeedsTwoSlopPeople(t *testing.T) {
 		for _, v := range c.votes {
 			reader++
 			id := fmt.Sprintf("00000000-0000-0000-0000-%012d", reader)
-			pool.Exec(ctx, `INSERT INTO users (id, handle, display_name, color, can_post, trust) VALUES ($1, $2, 'R', 'blue', true, $3)`,
+			pool.Exec(ctx, `INSERT INTO users (id, handle, display_name, color, trust) VALUES ($1, $2, 'R', 'blue', $3)`,
 				id, fmt.Sprintf("reader%d", reader), v.trust)
 			if err := s.React(ctx, &auth.Actor{UserID: id}, post, v.kind, "nothing new in this kuki"); err != nil {
 				t.Fatalf("%s: react: %v", c.name, err)
@@ -167,7 +167,7 @@ func TestReactEndsProbation(t *testing.T) {
 	s, sv := NewService(pool, us), saves.NewService(pool, us)
 	id := func(n int) string { return fmt.Sprintf("00000000-0000-0000-0000-00000000000%d", n) }
 	for n := 1; n <= 4; n++ {
-		pool.Exec(ctx, `INSERT INTO users (id, handle, display_name, color, can_post, probation) VALUES ($1, $2, 'U', 'blue', true, $3)`,
+		pool.Exec(ctx, `INSERT INTO users (id, handle, display_name, color, probation) VALUES ($1, $2, 'U', 'blue', $3)`,
 			id(n), fmt.Sprintf("user%d", n), n == 1)
 	}
 	pool.Exec(ctx, `INSERT INTO tracks (id, owner_id, slug, title) VALUES ('t1', $1, 't', 'T')`, id(1))
