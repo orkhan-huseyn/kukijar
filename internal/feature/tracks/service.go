@@ -48,39 +48,56 @@ func (s *Service) Create(ctx context.Context, actor *auth.Actor, in CreateInput)
 		return nil, err
 	}
 
+	in.Title, in.Description, in.Topics = title, desc, topics
 	var tr Track
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := s.q.WithTx(tx)
-		slug := in.Slug
 		var err error
-		if slug == "" {
-			slug, err = uniqueSlug(ctx, q, actor.UserID, Slugify(title))
-		} else {
-			err = checkSlug(ctx, q, actor.UserID, slug)
-		}
-		if err != nil {
-			return err
-		}
-		tr, err = q.CreateTrack(ctx, CreateTrackParams{ID: ulid.Make().String(), OwnerID: actor.UserID,
-			Slug: slug, Title: title, Description: desc})
-		if err != nil {
-			return err
-		}
-		prompted, err := q.PromptFollowers(ctx, PromptFollowersParams{TrackID: tr.ID, OwnerID: actor.UserID})
-		if err != nil {
-			return err
-		}
-		for _, f := range prompted {
-			if err := notifications.Notify(ctx, tx, notifications.Event{Kind: notifications.NewTrack, Recipient: f, Actor: actor.UserID, TrackID: tr.ID}); err != nil {
-				return err
-			}
-		}
-		return addTopics(ctx, q, tr.ID, topics)
+		tr, err = create(ctx, tx, actor.UserID, in)
+		return err
 	})
 	if err == nil {
 		analytics.Capture(actor.UserID, "track_created", analytics.Props{"track_id": tr.ID, "topics": topics})
 	}
 	return &tr, err
+}
+
+// CreateTx starts a track for ownerID inside the caller's transaction, such as a book club's.
+func CreateTx(ctx context.Context, tx pgx.Tx, ownerID string, in CreateInput) (Track, error) {
+	var err error
+	if in.Title, in.Description, in.Topics, err = clean(in.Title, in.Description, in.Topics); err != nil {
+		return Track{}, err
+	}
+	return create(ctx, tx, ownerID, in)
+}
+
+// create inserts a track whose fields clean has checked.
+func create(ctx context.Context, tx pgx.Tx, owner string, in CreateInput) (Track, error) {
+	q := New(tx)
+	slug := in.Slug
+	var err error
+	if slug == "" {
+		slug, err = uniqueSlug(ctx, q, owner, Slugify(in.Title))
+	} else {
+		err = checkSlug(ctx, q, owner, slug)
+	}
+	if err != nil {
+		return Track{}, err
+	}
+	tr, err := q.CreateTrack(ctx, CreateTrackParams{ID: ulid.Make().String(), OwnerID: owner,
+		Slug: slug, Title: in.Title, Description: in.Description})
+	if err != nil {
+		return Track{}, err
+	}
+	prompted, err := q.PromptFollowers(ctx, PromptFollowersParams{TrackID: tr.ID, OwnerID: owner})
+	if err != nil {
+		return Track{}, err
+	}
+	for _, f := range prompted {
+		if err := notifications.Notify(ctx, tx, notifications.Event{Kind: notifications.NewTrack, Recipient: f, Actor: owner, TrackID: tr.ID}); err != nil {
+			return Track{}, err
+		}
+	}
+	return tr, addTopics(ctx, q, tr.ID, in.Topics)
 }
 
 // clean trims a track's fields and checks them the same way for creating and editing.
