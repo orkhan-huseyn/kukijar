@@ -83,4 +83,24 @@ func TestFeed(t *testing.T) {
 	if items, _, _ := s.Public(ctx, "", ""); len(items) != 2 {
 		t.Fatalf("public with b on probation: %d items", len(items))
 	}
+
+	// A deleted kuki leaves the feed, the public home and saved lists; Undo brings it back.
+	if err := ps.Delete(ctx, a, inf); err != nil {
+		t.Fatal(err)
+	}
+	if items, _, _ := s.Page(ctx, reader, aInf.ID, ""); len(items) != 0 {
+		t.Fatalf("deleted kuki in feed: %+v", items)
+	}
+	if items, _, _ := s.Public(ctx, "", ""); len(items) != 1 {
+		t.Fatalf("deleted kuki on public home: %d items", len(items))
+	}
+	if items, _, _ := s.Saved(ctx, reader, ""); len(items) != 0 {
+		t.Fatalf("deleted kuki in saved: %+v", items)
+	}
+	if err := ps.Restore(ctx, a, inf); err != nil {
+		t.Fatal(err)
+	}
+	if items, _, _ := s.Saved(ctx, reader, ""); len(items) != 1 {
+		t.Fatalf("restored kuki not saved: %+v", items)
+	}
 }

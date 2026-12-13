@@ -89,7 +89,7 @@ func (q *Queries) GetRoadmap(ctx context.Context, trackID string) (int32, error)
 
 const listSteps = `-- name: ListSteps :many
 SELECT s.id, s.track_id, s.position, s.title, s.body_md, s.checked_at, count(p.id)::int AS kukis
-FROM roadmap_steps s LEFT JOIN posts p ON p.step_id = s.id
+FROM roadmap_steps s LEFT JOIN posts p ON p.step_id = s.id AND p.deleted_at IS NULL
 WHERE s.track_id = $1
 GROUP BY s.id
 ORDER BY s.position

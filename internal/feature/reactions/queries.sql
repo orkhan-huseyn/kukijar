@@ -1,5 +1,5 @@
 -- name: PostAuthor :one
-SELECT author_id FROM posts WHERE id = $1;
+SELECT author_id FROM posts WHERE id = $1 AND deleted_at IS NULL;
 
 -- name: Trust :one
 SELECT trust FROM users WHERE id = $1;
@@ -48,5 +48,5 @@ FROM reactions r
 JOIN posts p ON p.id = r.post_id
 JOIN tracks t ON t.id = p.track_id
 LEFT JOIN chunks c ON c.post_id = p.id AND c.position = 1
-WHERE p.author_id = $1 AND r.kind = 'slop'
+WHERE p.author_id = $1 AND r.kind = 'slop' AND p.deleted_at IS NULL
 ORDER BY p.created_at DESC, p.id, r.created_at;

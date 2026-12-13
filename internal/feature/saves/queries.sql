@@ -8,4 +8,4 @@ DELETE FROM saves WHERE user_id = $1 AND post_id = $2;
 SELECT post_id FROM saves WHERE user_id = $1 AND post_id = ANY(sqlc.arg(post_ids)::text[]);
 
 -- name: PostAuthor :one
-SELECT author_id FROM posts WHERE id = $1;
+SELECT author_id FROM posts WHERE id = $1 AND deleted_at IS NULL;

@@ -10,7 +10,7 @@ import (
 )
 
 const postAuthor = `-- name: PostAuthor :one
-SELECT author_id FROM posts WHERE id = $1
+SELECT author_id FROM posts WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) PostAuthor(ctx context.Context, id string) (string, error) {

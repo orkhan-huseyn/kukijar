@@ -11,7 +11,7 @@ import (
 )
 
 const feed = `-- name: Feed :many
-SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, posts.slug, posts.title, posts.step_id, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, users.theme, users.trust_week, t.title AS track_title, t.slug AS track_slug, c.body_html
+SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, posts.slug, posts.title, posts.step_id, posts.deleted_at, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, users.theme, users.trust_week, t.title AS track_title, t.slug AS track_slug, c.body_html
 FROM posts
 JOIN users ON users.id = posts.author_id
 JOIN tracks t ON t.id = posts.track_id
@@ -20,6 +20,7 @@ WHERE EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = $1
               AND f.author_id = posts.author_id AND (f.track_id IS NULL OR f.track_id = posts.track_id))
   AND ($2::text = '' OR posts.track_id = $2::text)
   AND (posts.created_at, posts.id) < ($3::timestamptz, $4::text)
+  AND posts.deleted_at IS NULL
 ORDER BY posts.created_at DESC, posts.id DESC
 LIMIT $5
 `
@@ -66,6 +67,7 @@ func (q *Queries) Feed(ctx context.Context, arg FeedParams) ([]FeedRow, error) {
 			&i.Post.Slug,
 			&i.Post.Title,
 			&i.Post.StepID,
+			&i.Post.DeletedAt,
 			&i.User.ID,
 			&i.User.Handle,
 			&i.User.DisplayName,
@@ -102,7 +104,7 @@ func (q *Queries) Feed(ctx context.Context, arg FeedParams) ([]FeedRow, error) {
 }
 
 const public = `-- name: Public :many
-SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, posts.slug, posts.title, posts.step_id, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, users.theme, users.trust_week, t.title AS track_title, t.slug AS track_slug, c.body_html
+SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, posts.slug, posts.title, posts.step_id, posts.deleted_at, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, users.theme, users.trust_week, t.title AS track_title, t.slug AS track_slug, c.body_html
 FROM posts
 JOIN users ON users.id = posts.author_id
 JOIN tracks t ON t.id = posts.track_id
@@ -112,6 +114,7 @@ WHERE NOT users.probation
       SELECT 1 FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
       WHERE tt.track_id = posts.track_id AND tp.slug = $1::text))
   AND (posts.created_at, posts.id) < ($2::timestamptz, $3::text)
+  AND posts.deleted_at IS NULL
 ORDER BY posts.created_at DESC, posts.id DESC
 LIMIT $4
 `
@@ -157,6 +160,7 @@ func (q *Queries) Public(ctx context.Context, arg PublicParams) ([]PublicRow, er
 			&i.Post.Slug,
 			&i.Post.Title,
 			&i.Post.StepID,
+			&i.Post.DeletedAt,
 			&i.User.ID,
 			&i.User.Handle,
 			&i.User.DisplayName,
@@ -193,7 +197,7 @@ func (q *Queries) Public(ctx context.Context, arg PublicParams) ([]PublicRow, er
 }
 
 const saved = `-- name: Saved :many
-SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, posts.slug, posts.title, posts.step_id, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, users.theme, users.trust_week, t.title AS track_title, t.slug AS track_slug, c.body_html, s.created_at AS saved_at
+SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, posts.slug, posts.title, posts.step_id, posts.deleted_at, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, users.theme, users.trust_week, t.title AS track_title, t.slug AS track_slug, c.body_html, s.created_at AS saved_at
 FROM saves s
 JOIN posts ON posts.id = s.post_id
 JOIN users ON users.id = posts.author_id
@@ -201,6 +205,7 @@ JOIN tracks t ON t.id = posts.track_id
 JOIN chunks c ON c.post_id = posts.id AND c.position = 1
 WHERE s.user_id = $1
   AND (s.created_at, posts.id) < ($2::timestamptz, $3::text)
+  AND posts.deleted_at IS NULL
 ORDER BY s.created_at DESC, posts.id DESC
 LIMIT $4
 `
@@ -246,6 +251,7 @@ func (q *Queries) Saved(ctx context.Context, arg SavedParams) ([]SavedRow, error
 			&i.Post.Slug,
 			&i.Post.Title,
 			&i.Post.StepID,
+			&i.Post.DeletedAt,
 			&i.User.ID,
 			&i.User.Handle,
 			&i.User.DisplayName,

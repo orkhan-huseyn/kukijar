@@ -42,7 +42,7 @@ SELECT p.id,
     EXISTS (SELECT 1 FROM trust_events e WHERE e.kind = 'kuki' AND e.post_id = p.id) AS has_kuki,
     EXISTS (SELECT 1 FROM trust_events e WHERE e.kind = 'saves' AND e.post_id = p.id) AS has_saves
 FROM posts p
-WHERE p.author_id = $1 AND NOT p.folded
+WHERE p.author_id = $1 AND NOT p.folded AND p.deleted_at IS NULL
   AND NOT (EXISTS (SELECT 1 FROM trust_events e WHERE e.kind = 'kuki' AND e.post_id = p.id)
        AND EXISTS (SELECT 1 FROM trust_events e WHERE e.kind = 'saves' AND e.post_id = p.id))
 ORDER BY p.created_at, p.id;

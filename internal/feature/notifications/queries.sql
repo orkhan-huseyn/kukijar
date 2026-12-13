@@ -19,7 +19,8 @@ SELECT EXISTS (SELECT 1 FROM notifications WHERE recipient_id = $1 AND kind = $2
 
 -- name: HasUnseen :one
 SELECT EXISTS (SELECT 1 FROM notifications n JOIN users u ON u.id = n.recipient_id
-               WHERE n.recipient_id = $1 AND n.updated_at > u.notifications_seen_at);
+               WHERE n.recipient_id = $1 AND n.updated_at > u.notifications_seen_at
+                 AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.id = n.post_id AND p.deleted_at IS NOT NULL));
 
 -- name: MarkSeen :exec
 UPDATE users SET notifications_seen_at = $2 WHERE id = $1;
@@ -44,7 +45,7 @@ LEFT JOIN chunks c ON c.post_id = n.post_id AND c.position = 1
 LEFT JOIN tracks t ON t.id = n.track_id
 LEFT JOIN users o ON o.id = t.owner_id
 LEFT JOIN follow_prompts fp ON fp.follower_id = n.recipient_id AND fp.track_id = n.track_id
-WHERE n.recipient_id = $1 AND (n.updated_at, n.id) < (sqlc.arg(before_at)::timestamptz, sqlc.arg(before_id)::text)
+WHERE n.recipient_id = $1 AND p.deleted_at IS NULL AND (n.updated_at, n.id) < (sqlc.arg(before_at)::timestamptz, sqlc.arg(before_id)::text)
 ORDER BY n.updated_at DESC, n.id DESC
 LIMIT $2;
 

@@ -44,7 +44,7 @@ func (q *Queries) CountPostsSince(ctx context.Context, arg CountPostsSinceParams
 }
 
 const createPost = `-- name: CreatePost :one
-INSERT INTO posts (id, author_id, track_id, title, step_id, slug) VALUES ($1, $2, $3, $4, $5, post_slug($1, $6::text)) RETURNING id, author_id, track_id, created_at, updated_at, folded, slug, title, step_id
+INSERT INTO posts (id, author_id, track_id, title, step_id, slug) VALUES ($1, $2, $3, $4, $5, post_slug($1, $6::text)) RETURNING id, author_id, track_id, created_at, updated_at, folded, slug, title, step_id, deleted_at
 `
 
 type CreatePostParams struct {
@@ -77,6 +77,7 @@ func (q *Queries) CreatePost(ctx context.Context, arg CreatePostParams) (Post, e
 		&i.Slug,
 		&i.Title,
 		&i.StepID,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -90,6 +91,23 @@ func (q *Queries) DeleteChunks(ctx context.Context, postID string) error {
 	return err
 }
 
+const deletePost = `-- name: DeletePost :execrows
+UPDATE posts SET deleted_at = now() WHERE id = $1 AND author_id = $2 AND deleted_at IS NULL
+`
+
+type DeletePostParams struct {
+	ID       string
+	AuthorID string
+}
+
+func (q *Queries) DeletePost(ctx context.Context, arg DeletePostParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePost, arg.ID, arg.AuthorID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteSlop = `-- name: DeleteSlop :exec
 DELETE FROM reactions WHERE post_id = $1 AND kind = 'slop'
 `
@@ -100,9 +118,9 @@ func (q *Queries) DeleteSlop(ctx context.Context, postID string) error {
 }
 
 const getPost = `-- name: GetPost :one
-SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, posts.slug, posts.title, posts.step_id, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, users.theme, users.trust_week, tracks.id, tracks.owner_id, tracks.slug, tracks.title, tracks.description, tracks.status, tracks.created_at,
-       (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id AND p2.created_at <= posts.created_at)::int AS number,
-       (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id)::int AS total,
+SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, posts.slug, posts.title, posts.step_id, posts.deleted_at, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, users.theme, users.trust_week, tracks.id, tracks.owner_id, tracks.slug, tracks.title, tracks.description, tracks.status, tracks.created_at,
+       (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id AND p2.created_at <= posts.created_at AND p2.deleted_at IS NULL)::int AS number,
+       (SELECT count(*) FROM posts p2 WHERE p2.track_id = posts.track_id AND p2.deleted_at IS NULL)::int AS total,
        coalesce(tp.slug, '')::text AS topic_slug, coalesce(tp.name, '')::text AS topic_name,
        coalesce(rs.title, '')::text AS step_title, coalesce(rs.position, 0)::int AS step_position,
        -- other non-probation people with a track on the same topic, as Explore counts them
@@ -115,7 +133,7 @@ JOIN tracks ON tracks.id = posts.track_id
 LEFT JOIN roadmap_steps rs ON rs.id = posts.step_id
 LEFT JOIN LATERAL (SELECT tp.id, tp.slug, tp.name FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
                    WHERE tt.track_id = tracks.id ORDER BY tp.name LIMIT 1) tp ON true
-WHERE posts.id = $1 OR posts.slug = $1
+WHERE (posts.id = $1 OR posts.slug = $1) AND posts.deleted_at IS NULL
 `
 
 type GetPostRow struct {
@@ -144,6 +162,7 @@ func (q *Queries) GetPost(ctx context.Context, id string) (GetPostRow, error) {
 		&i.Post.Slug,
 		&i.Post.Title,
 		&i.Post.StepID,
+		&i.Post.DeletedAt,
 		&i.User.ID,
 		&i.User.Handle,
 		&i.User.DisplayName,
@@ -184,7 +203,7 @@ func (q *Queries) GetPost(ctx context.Context, id string) (GetPostRow, error) {
 }
 
 const getPostAuthor = `-- name: GetPostAuthor :one
-SELECT author_id, track_id FROM posts WHERE id = $1
+SELECT author_id, track_id FROM posts WHERE id = $1 AND deleted_at IS NULL
 `
 
 type GetPostAuthorRow struct {
@@ -311,11 +330,11 @@ func (q *Queries) ListChunks(ctx context.Context, postID string) ([]Chunk, error
 }
 
 const listStepPosts = `-- name: ListStepPosts :many
-SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, posts.slug, posts.title, posts.step_id, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, users.theme, users.trust_week, c.body_html
+SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, posts.slug, posts.title, posts.step_id, posts.deleted_at, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, users.theme, users.trust_week, c.body_html
 FROM posts
 JOIN users ON users.id = posts.author_id
 JOIN chunks c ON c.post_id = posts.id AND c.position = 1
-WHERE posts.track_id = $1 AND posts.step_id IS NOT NULL
+WHERE posts.track_id = $1 AND posts.step_id IS NOT NULL AND posts.deleted_at IS NULL
 ORDER BY posts.created_at, posts.id
 LIMIT 500
 `
@@ -347,6 +366,7 @@ func (q *Queries) ListStepPosts(ctx context.Context, trackID string) ([]ListStep
 			&i.Post.Slug,
 			&i.Post.Title,
 			&i.Post.StepID,
+			&i.Post.DeletedAt,
 			&i.User.ID,
 			&i.User.Handle,
 			&i.User.DisplayName,
@@ -384,7 +404,7 @@ const listTrackFeed = `-- name: ListTrackFeed :many
 SELECT p.id, p.slug, p.title, p.created_at, p.updated_at, string_agg(c.body_html, E'\n' ORDER BY c.position)::text AS body_html
 FROM posts p
 JOIN chunks c ON c.post_id = p.id
-WHERE p.track_id = $1
+WHERE p.track_id = $1 AND p.deleted_at IS NULL
 GROUP BY p.id
 ORDER BY p.created_at DESC, p.id DESC
 LIMIT 20
@@ -428,11 +448,11 @@ func (q *Queries) ListTrackFeed(ctx context.Context, trackID string) ([]ListTrac
 }
 
 const listTrackPosts = `-- name: ListTrackPosts :many
-SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, posts.slug, posts.title, posts.step_id, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, users.theme, users.trust_week, c.body_html
+SELECT posts.id, posts.author_id, posts.track_id, posts.created_at, posts.updated_at, posts.folded, posts.slug, posts.title, posts.step_id, posts.deleted_at, users.id, users.handle, users.display_name, users.bio, users.color, users.invited_by, users.trust, users.can_post, users.probation, users.invites_left, users.is_moderator, users.created_at, users.avatar_path, users.profile_updated_at, users.probation_ended_at, users.notifications_seen_at, users.notify_reactions, users.notify_follows, users.notify_new_tracks, users.theme, users.trust_week, c.body_html
 FROM posts
 JOIN users ON users.id = posts.author_id
 JOIN chunks c ON c.post_id = posts.id AND c.position = 1
-WHERE posts.track_id = $1
+WHERE posts.track_id = $1 AND posts.deleted_at IS NULL
   AND (posts.created_at, posts.id) < ($2::timestamptz, $3::text)
 ORDER BY posts.created_at DESC, posts.id DESC
 LIMIT $4
@@ -476,6 +496,7 @@ func (q *Queries) ListTrackPosts(ctx context.Context, arg ListTrackPostsParams) 
 			&i.Post.Slug,
 			&i.Post.Title,
 			&i.Post.StepID,
+			&i.Post.DeletedAt,
 			&i.User.ID,
 			&i.User.Handle,
 			&i.User.DisplayName,
@@ -522,7 +543,7 @@ func (q *Queries) LockUser(ctx context.Context, id string) error {
 const neighbor = `-- name: Neighbor :one
 SELECT p.id, p.slug, p.title, c.body_html
 FROM posts p JOIN chunks c ON c.post_id = p.id AND c.position = 1
-WHERE p.track_id = $1
+WHERE p.track_id = $1 AND p.deleted_at IS NULL
   AND CASE WHEN $2::int < 0 THEN (p.created_at, p.id) < ($3::timestamptz, $4::text)
            ELSE (p.created_at, p.id) > ($3::timestamptz, $4::text) END
 ORDER BY CASE WHEN $2::int < 0 THEN p.created_at END DESC,
@@ -563,7 +584,7 @@ func (q *Queries) Neighbor(ctx context.Context, arg NeighborParams) (NeighborRow
 }
 
 const postIDsByTail = `-- name: PostIDsByTail :many
-SELECT id FROM posts WHERE lower(right(id, 6)) = right($1::text, 6) LIMIT 2
+SELECT id FROM posts WHERE lower(right(id, 6)) = right($1::text, 6) AND deleted_at IS NULL LIMIT 2
 `
 
 // Kukis whose ULID ends like this slug: an old slug of a renamed kuki. Two rows means the tail is ambiguous.
@@ -594,6 +615,23 @@ UPDATE posts SET folded = false WHERE id = $1 AND folded
 // An edit reopens a folded post; its Slop votes were about the old version, so new reactions decide.
 func (q *Queries) Reopen(ctx context.Context, id string) (int64, error) {
 	result, err := q.db.Exec(ctx, reopen, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const restorePost = `-- name: RestorePost :execrows
+UPDATE posts SET deleted_at = NULL WHERE id = $1 AND author_id = $2 AND deleted_at IS NOT NULL
+`
+
+type RestorePostParams struct {
+	ID       string
+	AuthorID string
+}
+
+func (q *Queries) RestorePost(ctx context.Context, arg RestorePostParams) (int64, error) {
+	result, err := q.db.Exec(ctx, restorePost, arg.ID, arg.AuthorID)
 	if err != nil {
 		return 0, err
 	}

@@ -22,13 +22,13 @@ WITH learners AS (
     SELECT t.id, t.slug, t.title, t.status, t.created_at, t.owner_id,
            u.handle, u.display_name, u.color, u.avatar_path,
            array(SELECT DISTINCT floor(extract(epoch FROM now() - p.created_at) / 604800)::int
-                 FROM posts p WHERE p.track_id = t.id AND p.created_at > now() - interval '12 weeks')::int[] AS weeks,
+                 FROM posts p WHERE p.track_id = t.id AND p.created_at > now() - interval '12 weeks' AND p.deleted_at IS NULL)::int[] AS weeks,
            (SELECT count(*) FROM saves s JOIN posts p ON p.id = s.post_id
-            WHERE p.track_id = t.id AND s.created_at > now() - interval '30 days')::int AS saves,
-           (SELECT count(*) FROM saves s JOIN posts p ON p.id = s.post_id WHERE p.track_id = t.id)::int AS saved,
-           (SELECT count(*) FROM posts p WHERE p.track_id = t.id)::int AS posts,
+            WHERE p.track_id = t.id AND s.created_at > now() - interval '30 days' AND p.deleted_at IS NULL)::int AS saves,
+           (SELECT count(*) FROM saves s JOIN posts p ON p.id = s.post_id WHERE p.track_id = t.id AND p.deleted_at IS NULL)::int AS saved,
+           (SELECT count(*) FROM posts p WHERE p.track_id = t.id AND p.deleted_at IS NULL)::int AS posts,
            coalesce((SELECT c.body_html FROM posts p JOIN chunks c ON c.post_id = p.id AND c.position = 1
-                     WHERE p.track_id = t.id ORDER BY p.created_at DESC LIMIT 1), '')::text AS latest_html,
+                     WHERE p.track_id = t.id AND p.deleted_at IS NULL ORDER BY p.created_at DESC LIMIT 1), '')::text AS latest_html,
            (SELECT count(DISTINCT f.follower_id) FROM follows f
             WHERE f.author_id = t.owner_id AND (f.track_id IS NULL OR f.track_id = t.id)
               AND f.follower_id IN (SELECT m.author_id FROM follows m WHERE m.follower_id = $3::uuid))::int AS network,
@@ -166,7 +166,7 @@ JOIN LATERAL (SELECT ch.position, ch.body_html FROM chunks ch
               WHERE ch.post_id = p.id AND (strpos(lower(ch.body_md), lower($1::text)) > 0
                     OR (ch.position = 1 AND strpos(lower(p.title), lower($1::text)) > 0))
               ORDER BY ch.position LIMIT 1) c ON true
-WHERE NOT u.probation AND NOT p.folded
+WHERE NOT u.probation AND NOT p.folded AND p.deleted_at IS NULL
 ORDER BY p.created_at DESC, p.id DESC
 LIMIT $2
 `
@@ -330,8 +330,8 @@ SELECT t.id, t.slug, t.title, t.status, u.handle, u.display_name, u.color, u.ava
                  FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
                  WHERE tt.track_id = t.id), '')::text AS topics,
        array(SELECT DISTINCT floor(extract(epoch FROM now() - p.created_at) / 604800)::int
-             FROM posts p WHERE p.track_id = t.id AND p.created_at > now() - interval '12 weeks')::int[] AS weeks,
-       (SELECT count(*) FROM posts p WHERE p.track_id = t.id)::int AS posts,
+             FROM posts p WHERE p.track_id = t.id AND p.created_at > now() - interval '12 weeks' AND p.deleted_at IS NULL)::int[] AS weeks,
+       (SELECT count(*) FROM posts p WHERE p.track_id = t.id AND p.deleted_at IS NULL)::int AS posts,
        t.owner_id = $1::uuid AS mine,
        EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = $1::uuid AND f.author_id = t.owner_id
                AND (f.track_id IS NULL OR f.track_id = t.id)) AS following
@@ -342,7 +342,7 @@ WHERE NOT u.probation
       WHERE tt.track_id = t.id AND strpos(lower(tp.name), lower($2::text)) > 0))
 ORDER BY strpos(lower(t.title), lower($2::text)) = 0,
          (SELECT count(DISTINCT floor(extract(epoch FROM now() - p.created_at) / 604800)) FROM posts p
-          WHERE p.track_id = t.id AND p.created_at > now() - interval '12 weeks') DESC,
+          WHERE p.track_id = t.id AND p.created_at > now() - interval '12 weeks' AND p.deleted_at IS NULL) DESC,
          t.created_at DESC
 LIMIT $3
 `
@@ -407,11 +407,11 @@ func (q *Queries) SearchTracks(ctx context.Context, arg SearchTracksParams) ([]S
 const sitemap = `-- name: Sitemap :many
 SELECT ('/p/' || p.slug)::text AS path, p.updated_at::timestamptz AS lastmod
 FROM posts p JOIN users u ON u.id = p.author_id
-WHERE NOT u.probation AND NOT p.folded
+WHERE NOT u.probation AND NOT p.folded AND p.deleted_at IS NULL
 UNION ALL
 SELECT ('/@' || u.handle::text || '/' || t.slug)::text, coalesce(max(p.updated_at), t.created_at)::timestamptz
 FROM tracks t JOIN users u ON u.id = t.owner_id
-LEFT JOIN posts p ON p.track_id = t.id AND NOT p.folded
+LEFT JOIN posts p ON p.track_id = t.id AND NOT p.folded AND p.deleted_at IS NULL
 WHERE NOT u.probation
 GROUP BY t.id, u.handle
 UNION ALL
