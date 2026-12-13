@@ -16,8 +16,9 @@ SELECT id FROM posts WHERE lower(right(id, 6)) = right(sqlc.arg(slug)::text, 6) 
 INSERT INTO chunks (post_id, position, body_md, body_html, content) VALUES ($1, $2, $3, $4, $5);
 
 -- name: CountPostsSince :one
--- Published posts, deleted ones too.
-SELECT count(*) FROM posts WHERE posts.author_id = sqlc.arg(author_id) AND posts.created_at > sqlc.arg(created_at);
+-- Published posts, deleted ones too: deleting a kuki doesn't give back its place.
+SELECT ((SELECT count(*) FROM posts WHERE posts.author_id = sqlc.arg(author_id) AND posts.created_at > sqlc.arg(created_at))
+      + (SELECT count(*) FROM deleted_posts d WHERE d.author_id = sqlc.arg(author_id) AND d.created_at > sqlc.arg(created_at)))::bigint AS count;
 
 -- name: LockUser :exec
 -- Serializes one person's posting so two tabs can't both take the last place.
@@ -122,3 +123,41 @@ DELETE FROM reactions WHERE post_id = $1 AND kind = 'slop';
 
 -- name: LastTrack :one
 SELECT track_id FROM posts WHERE author_id = $1 ORDER BY created_at DESC LIMIT 1;
+
+-- name: TrashPost :exec
+-- Keeps a copy of the post and of every row that is deleted with it, for Undo.
+INSERT INTO deleted_posts (id, author_id, created_at, data)
+SELECT p.id, p.author_id, p.created_at, jsonb_build_object(
+    'post', to_jsonb(p),
+    'chunks', (SELECT coalesce(jsonb_agg(c ORDER BY c.position), '[]') FROM chunks c WHERE c.post_id = p.id),
+    'reactions', (SELECT coalesce(jsonb_agg(r), '[]') FROM reactions r WHERE r.post_id = p.id),
+    'saves', (SELECT coalesce(jsonb_agg(s), '[]') FROM saves s WHERE s.post_id = p.id),
+    'notifications', (SELECT coalesce(jsonb_agg(n), '[]') FROM notifications n WHERE n.post_id = p.id),
+    'images', (SELECT coalesce(jsonb_agg(i.id), '[]') FROM post_images i WHERE i.post_id = p.id))
+FROM posts p WHERE p.id = $1;
+
+-- name: DeletePost :exec
+DELETE FROM posts WHERE id = $1;
+
+-- name: RestorePost :one
+-- Puts a deleted post and its rows back as they were. Foreign keys are checked at the end of the statement.
+WITH t AS (DELETE FROM deleted_posts WHERE deleted_posts.id = $1 AND deleted_posts.author_id = $2 RETURNING data),
+p AS (INSERT INTO posts SELECT (r).* FROM t, jsonb_populate_record(NULL::posts, t.data->'post') r RETURNING posts.id, posts.slug),
+c AS (INSERT INTO chunks SELECT (r).* FROM t, jsonb_populate_recordset(NULL::chunks, t.data->'chunks') r),
+rx AS (INSERT INTO reactions SELECT (r).* FROM t, jsonb_populate_recordset(NULL::reactions, t.data->'reactions') r),
+sv AS (INSERT INTO saves SELECT (r).* FROM t, jsonb_populate_recordset(NULL::saves, t.data->'saves') r),
+n AS (INSERT INTO notifications SELECT (r).* FROM t, jsonb_populate_recordset(NULL::notifications, t.data->'notifications') r),
+i AS (UPDATE post_images SET post_id = p.id FROM t, p
+      WHERE post_images.id IN (SELECT jsonb_array_elements_text(t.data->'images')) AND post_images.post_id IS NULL)
+SELECT p.slug FROM p;
+
+-- name: GetDeletedPost :one
+SELECT (d.data->'post'->>'title')::text AS title, (d.data->'chunks'->0->>'body_html')::text AS first_html,
+       t.slug AS track_slug, u.handle
+FROM deleted_posts d
+JOIN tracks t ON t.id = d.data->'post'->>'track_id'
+JOIN users u ON u.id = d.author_id
+WHERE d.id = $1 AND d.author_id = $2;
+
+-- name: PurgeDeletedPosts :execrows
+DELETE FROM deleted_posts WHERE deleted_at < now() - interval '1 day';

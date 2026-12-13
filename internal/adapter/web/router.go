@@ -95,6 +95,7 @@ func NewRouter(d Deps) http.Handler {
 		prober, pruner = d.Users, d.Notifications
 		jobs = []cron.Job{
 			{Name: "clean up drafts", Run: func(ctx context.Context) (int, error) { n, err := d.Drafts.Cleanup(ctx); return int(n), err }},
+			{Name: "clean up deleted kukis", Run: d.Posts.PurgeDeleted},
 			{Name: "prune unused pictures", Run: d.Media.PruneImages},
 			{Name: "update trust", Run: d.Trust.RunWeek},
 		}

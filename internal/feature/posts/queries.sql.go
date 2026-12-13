@@ -27,7 +27,8 @@ func (q *Queries) AttachImages(ctx context.Context, arg AttachImagesParams) erro
 }
 
 const countPostsSince = `-- name: CountPostsSince :one
-SELECT count(*) FROM posts WHERE posts.author_id = $1 AND posts.created_at > $2
+SELECT ((SELECT count(*) FROM posts WHERE posts.author_id = $1 AND posts.created_at > $2)
+      + (SELECT count(*) FROM deleted_posts d WHERE d.author_id = $1 AND d.created_at > $2))::bigint AS count
 `
 
 type CountPostsSinceParams struct {
@@ -35,7 +36,7 @@ type CountPostsSinceParams struct {
 	CreatedAt time.Time
 }
 
-// Published posts, deleted ones too.
+// Published posts, deleted ones too: deleting a kuki doesn't give back its place.
 func (q *Queries) CountPostsSince(ctx context.Context, arg CountPostsSinceParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countPostsSince, arg.AuthorID, arg.CreatedAt)
 	var count int64
@@ -90,6 +91,15 @@ func (q *Queries) DeleteChunks(ctx context.Context, postID string) error {
 	return err
 }
 
+const deletePost = `-- name: DeletePost :exec
+DELETE FROM posts WHERE id = $1
+`
+
+func (q *Queries) DeletePost(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, deletePost, id)
+	return err
+}
+
 const deleteSlop = `-- name: DeleteSlop :exec
 DELETE FROM reactions WHERE post_id = $1 AND kind = 'slop'
 `
@@ -97,6 +107,39 @@ DELETE FROM reactions WHERE post_id = $1 AND kind = 'slop'
 func (q *Queries) DeleteSlop(ctx context.Context, postID string) error {
 	_, err := q.db.Exec(ctx, deleteSlop, postID)
 	return err
+}
+
+const getDeletedPost = `-- name: GetDeletedPost :one
+SELECT (d.data->'post'->>'title')::text AS title, (d.data->'chunks'->0->>'body_html')::text AS first_html,
+       t.slug AS track_slug, u.handle
+FROM deleted_posts d
+JOIN tracks t ON t.id = d.data->'post'->>'track_id'
+JOIN users u ON u.id = d.author_id
+WHERE d.id = $1 AND d.author_id = $2
+`
+
+type GetDeletedPostParams struct {
+	ID       string
+	AuthorID string
+}
+
+type GetDeletedPostRow struct {
+	Title     string
+	FirstHtml string
+	TrackSlug string
+	Handle    string
+}
+
+func (q *Queries) GetDeletedPost(ctx context.Context, arg GetDeletedPostParams) (GetDeletedPostRow, error) {
+	row := q.db.QueryRow(ctx, getDeletedPost, arg.ID, arg.AuthorID)
+	var i GetDeletedPostRow
+	err := row.Scan(
+		&i.Title,
+		&i.FirstHtml,
+		&i.TrackSlug,
+		&i.Handle,
+	)
+	return i, err
 }
 
 const getPost = `-- name: GetPost :one
@@ -587,6 +630,18 @@ func (q *Queries) PostIDsByTail(ctx context.Context, slug string) ([]string, err
 	return items, nil
 }
 
+const purgeDeletedPosts = `-- name: PurgeDeletedPosts :execrows
+DELETE FROM deleted_posts WHERE deleted_at < now() - interval '1 day'
+`
+
+func (q *Queries) PurgeDeletedPosts(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeDeletedPosts)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const reopen = `-- name: Reopen :execrows
 UPDATE posts SET folded = false WHERE id = $1 AND folded
 `
@@ -598,6 +653,31 @@ func (q *Queries) Reopen(ctx context.Context, id string) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const restorePost = `-- name: RestorePost :one
+WITH t AS (DELETE FROM deleted_posts WHERE deleted_posts.id = $1 AND deleted_posts.author_id = $2 RETURNING data),
+p AS (INSERT INTO posts SELECT (r).* FROM t, jsonb_populate_record(NULL::posts, t.data->'post') r RETURNING posts.id, posts.slug),
+c AS (INSERT INTO chunks SELECT (r).* FROM t, jsonb_populate_recordset(NULL::chunks, t.data->'chunks') r),
+rx AS (INSERT INTO reactions SELECT (r).* FROM t, jsonb_populate_recordset(NULL::reactions, t.data->'reactions') r),
+sv AS (INSERT INTO saves SELECT (r).* FROM t, jsonb_populate_recordset(NULL::saves, t.data->'saves') r),
+n AS (INSERT INTO notifications SELECT (r).* FROM t, jsonb_populate_recordset(NULL::notifications, t.data->'notifications') r),
+i AS (UPDATE post_images SET post_id = p.id FROM t, p
+      WHERE post_images.id IN (SELECT jsonb_array_elements_text(t.data->'images')) AND post_images.post_id IS NULL)
+SELECT p.slug FROM p
+`
+
+type RestorePostParams struct {
+	ID       string
+	AuthorID string
+}
+
+// Puts a deleted post and its rows back as they were. Foreign keys are checked at the end of the statement.
+func (q *Queries) RestorePost(ctx context.Context, arg RestorePostParams) (string, error) {
+	row := q.db.QueryRow(ctx, restorePost, arg.ID, arg.AuthorID)
+	var slug string
+	err := row.Scan(&slug)
+	return slug, err
 }
 
 const setStep = `-- name: SetStep :exec
@@ -649,5 +729,23 @@ UPDATE posts SET updated_at = now() WHERE id = $1
 
 func (q *Queries) TouchPost(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, touchPost, id)
+	return err
+}
+
+const trashPost = `-- name: TrashPost :exec
+INSERT INTO deleted_posts (id, author_id, created_at, data)
+SELECT p.id, p.author_id, p.created_at, jsonb_build_object(
+    'post', to_jsonb(p),
+    'chunks', (SELECT coalesce(jsonb_agg(c ORDER BY c.position), '[]') FROM chunks c WHERE c.post_id = p.id),
+    'reactions', (SELECT coalesce(jsonb_agg(r), '[]') FROM reactions r WHERE r.post_id = p.id),
+    'saves', (SELECT coalesce(jsonb_agg(s), '[]') FROM saves s WHERE s.post_id = p.id),
+    'notifications', (SELECT coalesce(jsonb_agg(n), '[]') FROM notifications n WHERE n.post_id = p.id),
+    'images', (SELECT coalesce(jsonb_agg(i.id), '[]') FROM post_images i WHERE i.post_id = p.id))
+FROM posts p WHERE p.id = $1
+`
+
+// Keeps a copy of the post and of every row that is deleted with it, for Undo.
+func (q *Queries) TrashPost(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, trashPost, id)
 	return err
 }

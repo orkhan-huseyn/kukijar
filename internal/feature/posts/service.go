@@ -356,6 +356,65 @@ func (s *Service) Update(ctx context.Context, actor *auth.Actor, id string, c Co
 	return reopened, err
 }
 
+// Delete removes the author's post from every page at once. A copy waits for Restore (Undo) until the daily
+// cleanup, and the post still counts toward the day's allowance.
+func (s *Service) Delete(ctx context.Context, actor *auth.Actor, id string) error {
+	if actor == nil {
+		return apperr.ErrForbidden
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		post, err := q.GetPostAuthor(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apperr.ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		if post.AuthorID != actor.UserID {
+			return apperr.ErrForbidden
+		}
+		if err := q.TrashPost(ctx, id); err != nil {
+			return err
+		}
+		return q.DeletePost(ctx, id)
+	})
+}
+
+// Deleted is a post its author just deleted, as the Undo page shows it.
+type Deleted struct {
+	ID, Label, Handle, TrackSlug string
+}
+
+// GetDeleted is the actor's deleted post that Restore can still bring back.
+func (s *Service) GetDeleted(ctx context.Context, actor *auth.Actor, id string) (Deleted, error) {
+	if actor == nil {
+		return Deleted{}, apperr.ErrNotFound
+	}
+	d, err := s.q.GetDeletedPost(ctx, GetDeletedPostParams{ID: id, AuthorID: actor.UserID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Deleted{}, apperr.ErrNotFound
+	}
+	return Deleted{ID: id, Label: Label(d.Title, d.FirstHtml, 70), Handle: d.Handle, TrackSlug: d.TrackSlug}, err
+}
+
+// Restore puts the actor's deleted post back with its reactions, saves and notifications. It returns the slug.
+func (s *Service) Restore(ctx context.Context, actor *auth.Actor, id string) (string, error) {
+	if actor == nil {
+		return "", apperr.ErrNotFound
+	}
+	slug, err := s.q.RestorePost(ctx, RestorePostParams{ID: id, AuthorID: actor.UserID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", apperr.ErrNotFound
+	}
+	return slug, err
+}
+
+// PurgeDeleted removes deleted posts older than a day for good, so Restore can't bring them back.
+func (s *Service) PurgeDeleted(ctx context.Context) (int, error) {
+	n, err := s.q.PurgeDeletedPosts(ctx)
+	return int(n), err
+}
+
 // ContentOf is a post's chunks in the editor's format, converting any chunk saved before chunks had content.
 func ContentOf(chunks []Chunk) Content {
 	c := Content{V: 1}

@@ -324,3 +324,92 @@ func TestPostSteps(t *testing.T) {
 		t.Errorf("clear step: %v %v", err, step())
 	}
 }
+
+// Deleting hides a kuki everywhere at once; Undo brings it back with its reactions, saves, notifications and
+// pictures until the daily cleanup. Deleting never gives back a place in the day's allowance.
+func TestDeleteAndRestore(t *testing.T) {
+	pool := dbtest.Pool(t)
+	ctx := context.Background()
+	us := users.NewService(pool)
+	ts := tracks.NewService(pool, us)
+	s := NewService(pool, us, markdown.New("/media/"))
+	a := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000001"}
+	b := &auth.Actor{UserID: "00000000-0000-0000-0000-000000000002"}
+	us.Onboard(ctx, a, users.OnboardInput{Handle: "aaa", DisplayName: "A"})
+	us.Onboard(ctx, b, users.OnboardInput{Handle: "bbb", DisplayName: "B"})
+	pool.Exec(ctx, "UPDATE users SET can_post = true, probation = false")
+	tr, _ := ts.Create(ctx, a, tracks.CreateInput{Title: "T"})
+	pool.Exec(ctx, "INSERT INTO post_images (id, owner_id, storage_path, width, height) VALUES ('IMG', $1, 'a/IMG.png', 1, 1)", a.UserID)
+	c := Content{Title: "Paged attention", Chunks: []ChunkContent{NewChunk("", "first", []Block{{ID: "p", Type: "picture", ImageID: "IMG", Alt: "a"}}), NewChunk("", "second", nil)}}
+	p, err := s.Create(ctx, a, CreateInput{TrackID: tr.ID, Content: c})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.Exec(ctx, "INSERT INTO reactions (user_id, post_id, kind, weight) VALUES ($1, $2, 'insight', 1)", b.UserID, p.ID)
+	pool.Exec(ctx, "INSERT INTO saves (user_id, post_id) VALUES ($1, $2)", b.UserID, p.ID)
+	pool.Exec(ctx, "INSERT INTO notifications (id, recipient_id, kind, group_key, post_id) VALUES ('N1', $1, 'reaction', $2, $2)", a.UserID, p.ID)
+	rows := func() (n int) {
+		pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM chunks WHERE post_id = $1) + (SELECT count(*) FROM reactions WHERE post_id = $1)
+			+ (SELECT count(*) FROM saves WHERE post_id = $1) + (SELECT count(*) FROM notifications WHERE post_id = $1)
+			+ (SELECT count(*) FROM post_images WHERE post_id = $1)`, p.ID).Scan(&n)
+		return n
+	}
+	if n := rows(); n != 6 {
+		t.Fatalf("%d rows before deleting", n)
+	}
+
+	if err := s.Delete(ctx, b, p.ID); !errors.Is(err, apperr.ErrForbidden) {
+		t.Fatalf("other user deleted: %v", err)
+	}
+	if err := s.Delete(ctx, a, "nope"); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("missing post: %v", err)
+	}
+	if err := s.Delete(ctx, a, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Get(ctx, p.Slug); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("deleted kuki still shows: %v", err)
+	}
+	if n := rows(); n != 0 {
+		t.Fatalf("%d rows left after deleting", n)
+	}
+	if left, _, _ := s.Allowance(ctx, a); left != 2 {
+		t.Fatalf("deleting gave back a place: %d left", left)
+	}
+	if _, err := s.GetDeleted(ctx, b, p.ID); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("other user sees the deleted kuki: %v", err)
+	}
+	if d, err := s.GetDeleted(ctx, a, p.ID); err != nil || d.Label != "Paged attention" || d.Handle != "aaa" || d.TrackSlug != tr.Slug {
+		t.Fatalf("deleted %+v: %v", d, err)
+	}
+
+	if _, err := s.Restore(ctx, b, p.ID); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("other user restored: %v", err)
+	}
+	if slug, err := s.Restore(ctx, a, p.ID); err != nil || slug != p.Slug {
+		t.Fatalf("restore %q: %v", slug, err)
+	}
+	th, err := s.Get(ctx, p.Slug)
+	if err != nil || th.Post.Title != "Paged attention" || len(th.Chunks) != 2 || th.Chunks[1].BodyMd != "second" {
+		t.Fatalf("restored %+v: %v", th, err)
+	}
+	if n := rows(); n != 6 {
+		t.Fatalf("%d rows after Undo, want 6", n)
+	}
+	if _, err := s.Restore(ctx, a, p.ID); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("restored twice: %v", err)
+	}
+
+	// After a day the cleanup removes it for good.
+	s.Delete(ctx, a, p.ID)
+	if n, err := s.PurgeDeleted(ctx); err != nil || n != 0 {
+		t.Fatalf("purged %d fresh: %v", n, err)
+	}
+	pool.Exec(ctx, "UPDATE deleted_posts SET deleted_at = now() - interval '25 hours'")
+	if n, err := s.PurgeDeleted(ctx); err != nil || n != 1 {
+		t.Fatalf("purged %d: %v", n, err)
+	}
+	if _, err := s.Restore(ctx, a, p.ID); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("restored after cleanup: %v", err)
+	}
+}
