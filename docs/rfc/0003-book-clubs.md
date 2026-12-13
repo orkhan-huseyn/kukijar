@@ -1,9 +1,9 @@
 # RFC 0003: Book clubs
 
-- Status: Proposed
+- Status: Implemented
 - Date: 2026-12-12. Updated 2026-12-13: no reader pass, because everyone can post.
 - Design: "Kukijar — app design" canvas (https://claude.ai/artifact/V1GvCuPLpXZ8NqWhcZ48Ff). Artboards: BookClub, BookClub-Join, BookChapter, BookStart, with mobile and dark versions.
-- Designs to come: Reads page, host tools, ISBN field.
+- Built in six phases, 2026-12-12 to 2026-12-13. The Reads page and the ISBN field were designed during the build. Host tools have no artboard.
 
 ## 1. Project overview
 
@@ -119,16 +119,19 @@ Everyone can post (migration `00029_open_posting`), so a club gives no special p
 
 ```mermaid
 flowchart LR
-    ISBN["Host types ISBN"] --> OL{"Open Library<br/>timeout 5 s"}
+    ISBN["Host types or pastes<br/>a whole ISBN"] --> OL{"Open Library<br/>timeout 5 s"}
     OL -->|found| Fill["Fill title, authors,<br/>cover, chapters"]
     OL -->|not found, error| Hand
     Fill --> Hand["Host fills the empty fields"]
     Hand --> Cover{"Cover?"}
-    Cover -->|yes| Bucket["Copy to our bucket"]
+    Cover -->|"upload, else<br/>Open Library's"| Bucket["Copy to our bucket"]
     Cover -->|no| Drawn["Drawn cover"]
 ```
 
 - Use only Open Library. It is free and has no key.
+- The lookup starts by itself when the field holds a whole ISBN. There is no Look up button. It fills only empty fields.
+- If the edition has no authors, use the authors of its work.
+- A cover the host uploads comes first. If the Open Library cover fails, the page draws one; the read still starts.
 - Open Library often has no chapters. New books are often not there. The manual form must be easy.
 - Pages do not link to Open Library.
 
@@ -151,11 +154,11 @@ The daily cron job sends "chapter opens".
 
 | Screen | Artboard | Content |
 |---|---|---|
-| Reads | To come | Nav item. Open reads: book, host, current chapter, places. **Start a read**. |
+| Reads | Reads | Nav item. Open reads: book, host, current chapter, places. **Start a read**. |
 | Start a read | BookStart | ISBN, title, authors, cover, chapters, start, pace, question, topics, host track name. End date line. Reason if the person cannot host. |
 | Club page | BookClub | Book, host, schedule, "N reading · M places", chapter list. |
 | Join dialog | BookClub-Join | Host question, answer, track name. |
-| Host tools | To come | On the club page, host only: requests, members, edit chapters, end read. |
+| Host tools | None (BookClub style) | On the club page, host only: requests, members, edit chapters, end read. |
 | Chapter page | BookChapter | Dates, kuki count, **Post a kuki to this chapter**, previous and next, kukis of current members. |
 | Composer | Compose-Step | Only open chapters. A chapter is necessary. |
 
@@ -281,15 +284,15 @@ flowchart LR
 |---|---|
 | `GET /reads` | Reads page |
 | `GET /reads/new`, `POST /reads` | Start a read |
-| `GET /reads/isbn/{isbn}` | ISBN lookup (htmx) |
+| `GET /reads/new/isbn/{isbn}` | ISBN lookup (JSON for `book-lookup.js`). Under `/new` because `/reads/isbn/…` conflicts with `/reads/{slug}/join`. |
 | `GET /reads/{slug}` | Club page and host tools |
 | `GET /reads/{slug}/{n}` | Chapter page |
-| `POST /reads/{slug}/requests` | Ask to join |
+| `GET /reads/{slug}/join`, `POST /reads/{slug}/requests` | Ask to join |
 | `POST /reads/{slug}/requests/{user}/approve`, `/decline` | Host decision |
 | `POST /reads/{slug}/leave` | Leave |
-| `POST /reads/{slug}/members/{user}/remove` | Remove |
+| `GET`, `POST /reads/{slug}/members/{user}/remove` | Remove, with a confirm page |
 | `POST /reads/{slug}/chapters` | Edit chapters |
-| `POST /reads/{slug}/end` | End early |
+| `GET`, `POST /reads/{slug}/end` | End early, with a confirm page |
 
 `router.go` only adds the routes. `layout.templ` only adds the Reads nav item.
 
@@ -302,6 +305,7 @@ flowchart LR
 - Main measure: the percentage of members on probation at join who become full members before the read ends.
 - Health: the percentage of members who post to half or more of the open chapters, requests to approvals, kukis for each chapter.
 - PostHog events: `read_started`, `read_join_requested`, `read_joined`, `read_left`, `read_ended`. Add `club: true` to the post event.
+- `read_ended` comes only from an early end (`early: true`). A read that ends on schedule has its end date in the database. `read_joined` has `probation`, for the main measure.
 
 ## 5. App and user flow
 
@@ -335,12 +339,12 @@ No new dependencies.
 | Layer | Use |
 |---|---|
 | Go, `net/http` | Routes. Open Library call with a timeout. |
-| templ, htmx | Pages, ISBN fill, approve and decline |
+| templ, htmx | Pages, approve and decline |
 | Postgres, pgx, sqlc, goose | Tables, one migration |
 | S3 bucket, `media` | Covers |
 | GitHub Actions `cron` | Chapter opens |
 | PostHog | Events |
-| Vanilla JS, plain CSS | Chapter rows, drawn cover, dark mode |
+| Vanilla JS, plain CSS | Chapter rows, ISBN fill, drawn cover, dark mode |
 | Open Library | Free book data |
 
 ## 7. Implementation plan
