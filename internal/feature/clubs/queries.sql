@@ -85,3 +85,26 @@ UPDATE roadmap_steps SET chapter_id = NULL WHERE track_id = $1;
 
 -- name: EndClub :exec
 UPDATE clubs SET ended_at = now() WHERE id = $1 AND ended_at IS NULL;
+
+-- name: UpdateChapter :exec
+UPDATE club_chapters SET position = $2, title = $3 WHERE id = $1;
+
+-- name: DeleteChapterSteps :exec
+-- Before DeleteChapters: a step keeps its chapter (ON DELETE RESTRICT).
+DELETE FROM roadmap_steps WHERE chapter_id = ANY(sqlc.arg(ids)::text[]);
+
+-- name: DeleteChapters :exec
+DELETE FROM club_chapters WHERE id = ANY(sqlc.arg(ids)::text[]);
+
+-- name: SyncSteps :exec
+-- Copies the chapter titles and order to every member's steps.
+UPDATE roadmap_steps s SET position = ch.position, title = ch.title
+FROM club_chapters ch WHERE s.chapter_id = ch.id AND ch.club_id = $1;
+
+-- name: MemberTracks :many
+SELECT track_id FROM club_members WHERE club_id = $1;
+
+-- name: BumpRoadmaps :exec
+-- A roadmap page open in another tab sees the change.
+UPDATE roadmaps SET version = version + 1, updated_at = now()
+WHERE track_id IN (SELECT track_id FROM club_members WHERE club_id = $1);

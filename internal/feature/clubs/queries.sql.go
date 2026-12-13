@@ -10,6 +10,17 @@ import (
 	"time"
 )
 
+const bumpRoadmaps = `-- name: BumpRoadmaps :exec
+UPDATE roadmaps SET version = version + 1, updated_at = now()
+WHERE track_id IN (SELECT track_id FROM club_members WHERE club_id = $1)
+`
+
+// A roadmap page open in another tab sees the change.
+func (q *Queries) BumpRoadmaps(ctx context.Context, clubID string) error {
+	_, err := q.db.Exec(ctx, bumpRoadmaps, clubID)
+	return err
+}
+
 const chapterCount = `-- name: ChapterCount :one
 SELECT count(*)::int FROM club_chapters WHERE club_id = $1
 `
@@ -150,6 +161,25 @@ func (q *Queries) DeclineRequest(ctx context.Context, arg DeclineRequestParams) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteChapterSteps = `-- name: DeleteChapterSteps :exec
+DELETE FROM roadmap_steps WHERE chapter_id = ANY($1::text[])
+`
+
+// Before DeleteChapters: a step keeps its chapter (ON DELETE RESTRICT).
+func (q *Queries) DeleteChapterSteps(ctx context.Context, ids []string) error {
+	_, err := q.db.Exec(ctx, deleteChapterSteps, ids)
+	return err
+}
+
+const deleteChapters = `-- name: DeleteChapters :exec
+DELETE FROM club_chapters WHERE id = ANY($1::text[])
+`
+
+func (q *Queries) DeleteChapters(ctx context.Context, ids []string) error {
+	_, err := q.db.Exec(ctx, deleteChapters, ids)
+	return err
 }
 
 const deleteMember = `-- name: DeleteMember :one
@@ -399,6 +429,30 @@ func (q *Queries) MemberTrack(ctx context.Context, arg MemberTrackParams) (strin
 	return track_id, err
 }
 
+const memberTracks = `-- name: MemberTracks :many
+SELECT track_id FROM club_members WHERE club_id = $1
+`
+
+func (q *Queries) MemberTracks(ctx context.Context, clubID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, memberTracks, clubID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var track_id string
+		if err := rows.Scan(&track_id); err != nil {
+			return nil, err
+		}
+		items = append(items, track_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openClubsOfHost = `-- name: OpenClubsOfHost :many
 SELECT c.id, c.slug, c.host_id, c.title, c.authors, c.isbn, c.cover_path, c.question, c.starts_on, c.pace_days, c.cap, c.ended_at, c.created_at, (SELECT count(*) FROM club_chapters ch WHERE ch.club_id = c.id)::int AS chapters
 FROM clubs c WHERE c.host_id = $1 AND c.ended_at IS NULL
@@ -457,6 +511,17 @@ func (q *Queries) StepChapter(ctx context.Context, id string) (int32, error) {
 	return column_1, err
 }
 
+const syncSteps = `-- name: SyncSteps :exec
+UPDATE roadmap_steps s SET position = ch.position, title = ch.title
+FROM club_chapters ch WHERE s.chapter_id = ch.id AND ch.club_id = $1
+`
+
+// Copies the chapter titles and order to every member's steps.
+func (q *Queries) SyncSteps(ctx context.Context, clubID string) error {
+	_, err := q.db.Exec(ctx, syncSteps, clubID)
+	return err
+}
+
 const trackTopicNames = `-- name: TrackTopicNames :many
 SELECT t.name FROM topics t JOIN track_topics tt ON tt.topic_id = t.id WHERE tt.track_id = $1 ORDER BY t.name
 `
@@ -488,6 +553,21 @@ UPDATE roadmap_steps SET chapter_id = NULL WHERE track_id = $1
 // The track becomes a normal track: its owner can edit the roadmap again.
 func (q *Queries) UnlinkSteps(ctx context.Context, trackID string) error {
 	_, err := q.db.Exec(ctx, unlinkSteps, trackID)
+	return err
+}
+
+const updateChapter = `-- name: UpdateChapter :exec
+UPDATE club_chapters SET position = $2, title = $3 WHERE id = $1
+`
+
+type UpdateChapterParams struct {
+	ID       string
+	Position int32
+	Title    string
+}
+
+func (q *Queries) UpdateChapter(ctx context.Context, arg UpdateChapterParams) error {
+	_, err := q.db.Exec(ctx, updateChapter, arg.ID, arg.Position, arg.Title)
 	return err
 }
 
