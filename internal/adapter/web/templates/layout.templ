@@ -249,6 +249,7 @@ templ topBar(p Page) {
 					<a href="/" aria-current={ current(p, "feed") }>Feed</a>
 				}
 				<a href="/explore" aria-current={ current(p, "explore") }>Explore</a>
+				<a href="/reads" aria-current={ current(p, "reads") }>Reads</a>
 			</nav>
 			if p.Viewer != nil {
 				<form class="search" action="/search" method="get" role="search">
@@ -304,11 +305,11 @@ templ tabBar(p Page) {
 		<a class="tab-write" href="/write" aria-label="Post a kuki">
 			@plusIcon("22")
 		</a>
-		<a href="/saved" aria-current={ current(p, "saved") }>
-			<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"></path></svg>
-			Saved
+		<a href="/reads" aria-current={ current(p, "reads") }>
+			<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10.3 5.2 7.9 4.5 4 4.5v14c3.9 0 6.3.7 8 2 1.7-1.3 4.1-2 8-2v-14c-3.9 0-6.3.7-8 2Z"></path><path d="M12 6.5v14"></path></svg>
+			Reads
 		</a>
-		<a href={ templ.URL("/@" + p.Viewer.Handle) } aria-current={ current(p, "me") }>
+		<a href={ templ.URL("/@" + p.Viewer.Handle) } aria-current={ onProfile(p) }>
 			<span class={ "avatar", "c-" + p.Viewer.Color } aria-hidden="true">
 				@face(p.Viewer.Name, p.Viewer.Photo)
 			</span>

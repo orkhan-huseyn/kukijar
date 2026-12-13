@@ -962,3 +962,105 @@ templ StartPage(p Page, f StartForm) {
 		<script src={ asset("/static/js/chapters.js") } defer></script>
 	}
 }
+
+// ReadsView is the Reads page: reads with open places, in two groups.
+type ReadsView struct {
+	Soon, Underway []clubs.ListItem
+}
+
+func readWhen(it clubs.ListItem) string {
+	if it.Current == 0 {
+		return fmt.Sprintf("starts %s, a chapter %s", day(it.Club.StartsOn), pace(it.Club.PaceDays))
+	}
+	return fmt.Sprintf("now on chapter %d of %d", it.Current, it.Chapters)
+}
+
+func placesTaken(it clubs.ListItem) string {
+	return fmt.Sprintf("%d of %d places taken", it.Members, it.Club.Cap)
+}
+
+templ ReadsPage(p Page, v ReadsView) {
+	@Layout(p) {
+		<div class="bc-page bc-reads">
+			<header class="bc-mhead bc-rhead">
+				<h1>Reads</h1>
+				@startReadLink()
+			</header>
+			<div class="bc-shead bc-rtop">
+				<div>
+					<h1 class="d-only">Reads</h1>
+					<p>Read a book together, one chapter at a time. Each reader posts to their own track.</p>
+				</div>
+				<span class="d-only">
+					@startReadLink()
+				</span>
+			</div>
+			@readsGroup("Starting soon", v.Soon)
+			@readsGroup("Under way, still open", v.Underway)
+			if len(v.Soon) + len(v.Underway) == 0 {
+				<p class="empty">No reads take members right now. Start one: people ask to join and you approve them.</p>
+			}
+			<p class="bc-cfoot">Only reads with open places show here. Full and finished reads stay readable from their own page.</p>
+		</div>
+	}
+}
+
+templ startReadLink() {
+	<a class="btn btn-primary bc-startlink" href="/reads/new">
+		<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+		Start a read
+	</a>
+}
+
+templ readsGroup(label string, items []clubs.ListItem) {
+	if len(items) > 0 {
+		<section class="bc-group" aria-label={ label }>
+			<h2 class="bc-label">{ label }</h2>
+			for _, it := range items {
+				@readCard(it)
+			}
+		</section>
+	}
+}
+
+templ readCard(it clubs.ListItem) {
+	<article class="card bc-rcard">
+		<div class="bc-rmain">
+			@bookCover(it.Club, "bc-cover-list")
+			<div class="bc-rtext">
+				<a class="bc-rtitle" href={ templ.SafeURL("/reads/" + it.Club.Slug) }>{ it.Club.Title }</a>
+				if it.Club.Authors != "" {
+					<span class="bc-rauthors">{ it.Club.Authors }</span>
+				}
+				<span class="bc-rhost d-only">
+					@hostFace(&it.Host)
+					{ fmt.Sprintf("Hosted by %s · %s", it.Host.Name, readWhen(it)) }
+				</span>
+			</div>
+		</div>
+		<span class="bc-rhost m-only">
+			@hostFace(&it.Host)
+			<span>{ fmt.Sprintf("Hosted by %s · %s", it.Host.Name, readWhen(it)) }</span>
+		</span>
+		<div class="bc-rside">
+			<div class="bc-bar m-only" aria-hidden="true"><span style={ fmt.Sprintf("width: %d%%", 100*it.Members/max(int(it.Club.Cap), 1)) }></span></div>
+			switch it.State {
+				case clubs.StateMember:
+					<a class="btn btn-line bc-rjoin" href={ templ.SafeURL("/reads/" + it.Club.Slug) }>
+						@checkIcon("16")
+						<span>You’re in</span>
+					</a>
+				case clubs.StatePending:
+					<span class="btn bc-off bc-rjoin">
+						@clockIcon()
+						<span>Requested</span>
+					</span>
+				default:
+					<a class="btn btn-line bc-rjoin" href={ templ.SafeURL("/reads/" + it.Club.Slug + "/join") } aria-label={ "Join " + it.Club.Title }>
+						<span class="d-only">Join</span><span class="m-only">Join this read →</span>
+					</a>
+			}
+			<span class="bc-places">{ placesTaken(it) }</span>
+		</div>
+	</article>
+}
