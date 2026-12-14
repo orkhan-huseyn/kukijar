@@ -97,4 +97,24 @@ func TestCreate(t *testing.T) {
 	if got, err := s.Owned(ctx, a, tr.ID); err != nil || got.Title != "Serving LLMs" || got.Description != "vLLM" || got.Topics != "CUDA" || got.Slug != "learning-inference" {
 		t.Fatalf("after edit: %+v %v", got, err)
 	}
+
+	// A track in a book club: the club sets its name, so the owner can't edit it.
+	if _, err := pool.Exec(ctx, `INSERT INTO clubs (id, slug, host_id, title, question, starts_on, pace_days, cap) VALUES ('c', 'c', $1, 'Book', 'Why?', now(), 7, 30)`, a.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO club_members (club_id, user_id, track_id) VALUES ('c', $1, $2)`, a.UserID, again.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.BySlug(ctx, "orkan", again.Slug); err != nil || !got.Club {
+		t.Fatalf("club track: %+v %v", got, err)
+	}
+	if _, err := s.Editable(ctx, a, again.ID); !errors.Is(err, apperr.ErrForbidden) {
+		t.Fatalf("club track opened the edit form: %v", err)
+	}
+	if err := s.Update(ctx, a, again.ID, CreateInput{Title: "Renamed"}); !errors.Is(err, apperr.ErrForbidden) {
+		t.Fatalf("club track edited: %v", err)
+	}
+	if _, err := s.Editable(ctx, a, tr.ID); err != nil {
+		t.Fatalf("own track: %v", err)
+	}
 }

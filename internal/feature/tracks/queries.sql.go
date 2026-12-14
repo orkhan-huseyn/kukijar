@@ -72,7 +72,8 @@ const getTrack = `-- name: GetTrack :one
 SELECT t.id, t.owner_id, t.slug, t.title, t.description, t.status, t.created_at,
        coalesce((SELECT string_agg(tp.name, ', ' ORDER BY tp.name)
                  FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
-                 WHERE tt.track_id = t.id), '')::text AS topics
+                 WHERE tt.track_id = t.id), '')::text AS topics,
+       EXISTS (SELECT 1 FROM club_members m WHERE m.track_id = t.id) AS club
 FROM tracks t WHERE t.id = $1
 `
 
@@ -85,6 +86,7 @@ type GetTrackRow struct {
 	Status      string
 	CreatedAt   time.Time
 	Topics      string
+	Club        bool
 }
 
 func (q *Queries) GetTrack(ctx context.Context, id string) (GetTrackRow, error) {
@@ -99,6 +101,7 @@ func (q *Queries) GetTrack(ctx context.Context, id string) (GetTrackRow, error) 
 		&i.Status,
 		&i.CreatedAt,
 		&i.Topics,
+		&i.Club,
 	)
 	return i, err
 }
@@ -107,7 +110,8 @@ const getTrackBySlug = `-- name: GetTrackBySlug :one
 SELECT t.id, t.owner_id, t.slug, t.title, t.description, t.status, t.created_at,
        coalesce((SELECT string_agg(tp.name, ', ' ORDER BY tp.name)
                  FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
-                 WHERE tt.track_id = t.id), '')::text AS topics
+                 WHERE tt.track_id = t.id), '')::text AS topics,
+       EXISTS (SELECT 1 FROM club_members m WHERE m.track_id = t.id) AS club
 FROM tracks t JOIN users u ON u.id = t.owner_id
 WHERE u.handle = $1 AND t.slug = $2
 `
@@ -126,6 +130,7 @@ type GetTrackBySlugRow struct {
 	Status      string
 	CreatedAt   time.Time
 	Topics      string
+	Club        bool
 }
 
 func (q *Queries) GetTrackBySlug(ctx context.Context, arg GetTrackBySlugParams) (GetTrackBySlugRow, error) {
@@ -140,6 +145,7 @@ func (q *Queries) GetTrackBySlug(ctx context.Context, arg GetTrackBySlugParams) 
 		&i.Status,
 		&i.CreatedAt,
 		&i.Topics,
+		&i.Club,
 	)
 	return i, err
 }

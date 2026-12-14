@@ -96,7 +96,7 @@ templ RoadmapSteps(p Page, tp TrackPage) {
 		<div class="rm-head">
 			<h2 id="rm-h">Roadmap</h2>
 			<span class="rm-progress">{ tp.progress() }</span>
-			if tp.IsOwner {
+			if tp.IsOwner && !tp.Track.Club {
 				<a class="new-post rm-edit" href={ templ.SafeURL("/tracks/" + tp.Track.ID + "/roadmap/edit") }>
 					<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"></path><path d="m14 8 3 3"></path></svg>
 					<span class="d-only">Edit roadmap</span><span class="m-only">Edit</span>

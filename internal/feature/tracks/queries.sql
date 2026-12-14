@@ -32,7 +32,8 @@ ORDER BY (t.status = 'active') DESC, t.created_at DESC;
 SELECT t.*,
        coalesce((SELECT string_agg(tp.name, ', ' ORDER BY tp.name)
                  FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
-                 WHERE tt.track_id = t.id), '')::text AS topics
+                 WHERE tt.track_id = t.id), '')::text AS topics,
+       EXISTS (SELECT 1 FROM club_members m WHERE m.track_id = t.id) AS club
 FROM tracks t JOIN users u ON u.id = t.owner_id
 WHERE u.handle = $1 AND t.slug = $2;
 
@@ -40,7 +41,8 @@ WHERE u.handle = $1 AND t.slug = $2;
 SELECT t.*,
        coalesce((SELECT string_agg(tp.name, ', ' ORDER BY tp.name)
                  FROM track_topics tt JOIN topics tp ON tp.id = tt.topic_id
-                 WHERE tt.track_id = t.id), '')::text AS topics
+                 WHERE tt.track_id = t.id), '')::text AS topics,
+       EXISTS (SELECT 1 FROM club_members m WHERE m.track_id = t.id) AS club
 FROM tracks t WHERE t.id = $1;
 
 -- name: UpdateTrack :execrows
