@@ -1693,7 +1693,7 @@ fieldset.cmp-att .cmp-icon { align-self: flex-end; }
 .cmp-dialog-back { position: fixed; inset: 0; z-index: 60; padding: 24px; box-sizing: border-box; background: var(--bg-overlay); display: flex; align-items: center; justify-content: center; }
 .cmp-dialog { width: 400px; max-width: 100%; border-radius: 20px; padding: 24px; box-sizing: border-box; background: var(--bg-card); box-shadow: 0 24px 64px rgb(var(--shade) / calc(.24 * var(--shade-k))); display: flex; flex-direction: column; gap: 10px; }
 .cmp-dialog h2 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
-.cmp-dialog p { margin: 0 0 10px; font-size: 15px; line-height: 1.5; color: var(--text-secondary); }
+.cmp-dialog p:not(.form-error) { margin: 0 0 10px; font-size: 15px; line-height: 1.5; color: var(--text-secondary); }
 .cmp-dlg-err { color: var(--danger); font-size: 14px; }
 .cmp-dlg-err:empty { display: none; }
 .cmp-dlg-btn { height: 48px; border-radius: 12px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font: 600 15px var(--sans); text-decoration: none; cursor: pointer; border: 0; background: transparent; color: var(--text-body); }
