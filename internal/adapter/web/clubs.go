@@ -87,7 +87,7 @@ func (s *Server) renderClub(w http.ResponseWriter, r *http.Request, status int, 
 	s.render(w, r, status, templates.ClubPage(s.clubPageMeta(r, v), v))
 }
 
-// clubJoinForm is the join form on its own page, for browsers without JavaScript.
+// clubJoinForm is the club page with the join dialog open, for links from outside the club page.
 func (s *Server) clubJoinForm(w http.ResponseWriter, r *http.Request) {
 	if !s.requireUser(w, r) {
 		return
@@ -101,7 +101,8 @@ func (s *Server) clubJoinForm(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, v.URL(), http.StatusSeeOther)
 		return
 	}
-	s.render(w, r, http.StatusOK, templates.ClubJoin(s.clubPageMeta(r, v), v))
+	v.JoinOpen = true
+	s.renderClub(w, r, http.StatusOK, v)
 }
 
 // reason turns a refusal like "forbidden: this read is full" into a sentence, or "" for a plain one.
@@ -144,11 +145,11 @@ func (s *Server) clubRequest(w http.ResponseWriter, r *http.Request) {
 	if v.State != clubs.StateNone { // asked in another tab, or the read closed: the page says why
 		v.JoinOpen = false
 	}
+	status := http.StatusUnprocessableEntity
 	if isHTMX(r) { // htmx swaps 2xx only
-		s.renderClub(w, r, http.StatusOK, v)
-		return
+		status = http.StatusOK
 	}
-	s.render(w, r, http.StatusUnprocessableEntity, templates.ClubJoin(s.clubPageMeta(r, v), v))
+	s.renderClub(w, r, status, v)
 }
 
 // hostAction runs one host decision. htmx gets the host tools back with notice; a plain form post

@@ -137,9 +137,9 @@ func TestClubPages(t *testing.T) {
 		}
 	}
 
-	// The join page has no #bc-main for htmx to swap, so its form posts as a plain form.
-	if _, _, body := do("GET", "/reads/proofs/join", reader, nil, true); !strings.Contains(body, `bc-page" hx-disable`) {
-		t.Error("join page: the form posts with htmx")
+	// The join link is the club page with the dialog open, so the form's htmx target is there.
+	if code, _, body := do("GET", "/reads/proofs/join", reader, nil, true); code != 200 || !strings.Contains(body, `id="bc-main"`) || !strings.Contains(body, `id="join-dlg" aria-labelledby="jn-h" open data-show`) {
+		t.Errorf("join page: %d, no club page with the dialog open", code)
 	}
 
 	// The reader asks, the host approves. Without CSRF, nothing happens.

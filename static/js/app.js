@@ -494,7 +494,8 @@ document.addEventListener("htmx:afterSettle", () => {
 
 // Book clubs: a link with data-dialog opens that <dialog>; without JS it goes to a page that asks.
 // Its other data-* values fill the dialog's [data-slot] spans, and its href becomes the form's target.
-// A dialog with data-show opens itself: the join form came back with an error.
+// A dialog with data-show opens itself as a modal: the join link, or the join form back with an error.
+// The server also marks it open, so the form shows without JavaScript.
 document.addEventListener("click", (e) => {
   const cancel = e.target.closest("dialog [data-cancel]");
   if (cancel) {
@@ -519,7 +520,11 @@ document.addEventListener("click", (e) => {
   dlg.showModal();
 });
 function showDialogs() {
-  document.querySelectorAll("dialog[data-show]:not([open])").forEach((d) => d.showModal());
+  document.querySelectorAll("dialog[data-show]").forEach((d) => {
+    if (d.matches(":modal")) return;
+    d.close();
+    d.showModal();
+  });
 }
 showDialogs();
 document.addEventListener("htmx:afterSettle", showDialogs);
