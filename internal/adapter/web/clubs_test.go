@@ -146,6 +146,10 @@ func TestClubPages(t *testing.T) {
 	if code, _, body := do("GET", "/reads/proofs/1", reader, nil, true); code != 200 || strings.Contains(body, "/reads/proofs/join") {
 		t.Errorf("chapter page: %d, or it offers a join", code)
 	}
+	// With no kukis yet, a visitor sees what members do here, and no "No kukis yet" count.
+	if _, _, body := do("GET", "/reads/proofs/1", reader, nil, true); !strings.Contains(body, "Members post what they learn here as they read.") || strings.Contains(body, "No kukis yet") {
+		t.Error("chapter page: no empty card for a visitor")
+	}
 
 	// The reader asks, the host approves. Without CSRF, nothing happens.
 	if code, _, _ := do("POST", "/reads/proofs/requests", reader, url.Values{"answer": {"To learn"}, "track_name": {"My proofs"}}, false); code != 403 {
@@ -187,7 +191,7 @@ func TestClubPages(t *testing.T) {
 		t.Errorf("composer on the club track: %d", code)
 	}
 	_, _, body = do("GET", "/reads/proofs/1", reader, nil, true)
-	if !strings.Contains(body, "Post a kuki to this chapter") {
+	if !strings.Contains(body, "Post the first kuki") || !strings.Contains(body, `href="/write?track=`+track) {
 		t.Error("chapter 1: no post button for a member")
 	}
 	if _, err := pool.Exec(ctx, "UPDATE clubs SET starts_on = starts_on - 7"); err != nil {

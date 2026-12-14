@@ -2191,11 +2191,16 @@ div.bc-cover-list span { display: none; }
 .bc-chead h1 { font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -0.025em; color: var(--ink); }
 .bc-ccount { font-size: 14px; color: var(--text-secondary); }
 .bc-cact { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-.bc-cnav { margin-left: auto; display: flex; gap: 8px; }
-.bc-cnav a { height: 36px; padding: 0 10px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; color: var(--text-body); text-decoration: none; }
+.bc-crow1 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 32px; }
+.bc-cnav { margin: 0 -10px 0 auto; display: flex; gap: 2px; }
+.bc-cnav a { height: 32px; padding: 0 10px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; color: var(--text-body); text-decoration: none; }
 .bc-cnav a:hover { background: var(--bg-soft); }
 .bc-cfoot { margin: 4px 0 0; text-align: center; font-size: 13px; color: var(--text-muted); }
 .bc-chapter { gap: 16px; }
+.bc-cempty { padding: 40px 24px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; background: var(--bg-subtle); border: 1px dashed var(--border-dashed); border-radius: 16px; }
+.bc-cempty > span { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--bg-soft); color: var(--text-secondary); }
+.bc-cempty h2 { margin: 4px 0 0; font-size: 18px; line-height: 1.3; font-weight: 700; color: var(--ink); }
+.bc-cempty p { margin: 0; max-width: 440px; font-size: 14px; line-height: 1.5; color: var(--text-body); }
 
 @media (max-width: 760px) {
   body:has(.bc-page) .m-header { display: none; }
