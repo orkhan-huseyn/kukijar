@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -148,7 +149,14 @@ func TestRequest(t *testing.T) {
 	if err := k.s.Request(ctx, reader, slug, "a", "b"); !errors.Is(err, apperr.ErrForbidden) || !strings.Contains(err.Error(), "ask again on") {
 		t.Fatalf("too soon: %v", err)
 	}
+	// The page says so before the reader writes an answer.
+	if p, err := k.s.Get(ctx, reader, slug); err != nil || p.State != StateDeclined || p.AskAgain.Before(time.Now().Add(6*24*time.Hour)) {
+		t.Fatalf("declined page: %v %v", p, err)
+	}
 	k.exec("UPDATE club_requests SET updated_at = now() - interval '8 days'")
+	if p, err := k.s.Get(ctx, reader, slug); err != nil || p.State != StateNone {
+		t.Fatalf("page after 7 days: %v %v", p, err)
+	}
 	if err := k.s.Request(ctx, reader, slug, "Again", "My read"); err != nil {
 		t.Fatalf("after 7 days: %v", err)
 	}
@@ -158,6 +166,9 @@ func TestRequest(t *testing.T) {
 	k.exec("UPDATE club_requests SET updated_at = now() - interval '8 days'")
 	if err := k.s.Request(ctx, reader, slug, "a", "b"); !errors.Is(err, ErrBlocked) {
 		t.Fatalf("two declines: %v", err)
+	}
+	if p, err := k.s.Get(ctx, reader, slug); err != nil || p.State != StateDeclined || !p.AskAgain.IsZero() {
+		t.Fatalf("blocked page: %v %v", p, err)
 	}
 
 	// Requests close when the host falls below Steady, and when the last chapter opens.

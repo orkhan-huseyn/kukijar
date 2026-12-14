@@ -28,7 +28,7 @@ var (
 	ErrMember   = fmt.Errorf("%w: you are already in this read", apperr.ErrForbidden)
 	ErrPending  = fmt.Errorf("%w: you already asked to join", apperr.ErrForbidden)
 	ErrClosed   = fmt.Errorf("%w: this read takes no new members", apperr.ErrForbidden)
-	ErrBlocked  = fmt.Errorf("%w: the host declined you twice", apperr.ErrForbidden)
+	ErrBlocked  = fmt.Errorf("%w: the host declined your request twice, so you can't ask again", apperr.ErrForbidden)
 	ErrFull     = fmt.Errorf("%w: this read is full", apperr.ErrForbidden)
 	ErrHostStay = fmt.Errorf("%w: hosts can't leave their read", apperr.ErrForbidden)
 )
@@ -89,8 +89,8 @@ func (s *Service) Request(ctx context.Context, actor *auth.Actor, slug, answer, 
 			return ErrPending
 		case r.Declines >= MaxDeclines:
 			return ErrBlocked
-		case time.Since(r.UpdatedAt) < DeclineWait:
-			return fmt.Errorf("%w: you can ask again on %s", apperr.ErrForbidden, r.UpdatedAt.Add(DeclineWait).UTC().Format("Jan 2"))
+		case time.Now().Before(r.AskAgain()):
+			return fmt.Errorf("%w: the host declined your request. You can ask again on %s", apperr.ErrForbidden, r.AskAgain().UTC().Format("Jan 2"))
 		}
 		if err := q.UpsertRequest(ctx, UpsertRequestParams{ClubID: c.ID, UserID: actor.UserID, Answer: &answer, TrackName: trackName}); err != nil {
 			return err
@@ -107,6 +107,14 @@ func (s *Service) Request(ctx context.Context, actor *auth.Actor, slug, answer, 
 		analytics.Capture(actor.UserID, "read_join_requested", analytics.Props{"club_id": clubID})
 	}
 	return err
+}
+
+// AskAgain is when a declined person may ask to join again; the zero time once the host declined them MaxDeclines times.
+func (r ClubRequest) AskAgain() time.Time {
+	if r.Declines >= MaxDeclines {
+		return time.Time{}
+	}
+	return r.UpdatedAt.Add(DeclineWait)
 }
 
 // Approve lets userID into the read. Their track gets the host track's topics, so every club kuki shows
