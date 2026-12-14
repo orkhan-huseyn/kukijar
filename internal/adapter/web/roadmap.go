@@ -22,12 +22,12 @@ func (s *Server) roadmapRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /tracks/{id}/roadmap/steps/{step}/check", s.roadmapCheck)
 }
 
-// roadmapBase loads the owner's track for the editor; anyone else gets a 404.
+// roadmapBase loads the owner's track for the editor; anyone else gets a 404, and a club track a 403.
 func (s *Server) roadmapBase(w http.ResponseWriter, r *http.Request) (templates.RoadmapForm, bool) {
 	if !s.requireUser(w, r) {
 		return templates.RoadmapForm{}, false
 	}
-	t, err := s.tracks.Owned(r.Context(), auth.ActorFrom(r.Context()), r.PathValue("id"))
+	t, err := s.tracks.Editable(r.Context(), auth.ActorFrom(r.Context()), r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return templates.RoadmapForm{}, false

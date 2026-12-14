@@ -303,7 +303,7 @@ func (s *Server) editTrackForm(w http.ResponseWriter, r *http.Request) {
 	if !s.requireUser(w, r) {
 		return
 	}
-	t, err := s.tracks.Owned(r.Context(), auth.ActorFrom(r.Context()), r.PathValue("id"))
+	t, err := s.tracks.Editable(r.Context(), auth.ActorFrom(r.Context()), r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return

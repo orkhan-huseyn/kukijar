@@ -148,11 +148,20 @@ func (s *Service) Owned(ctx context.Context, actor *auth.Actor, id string) (*Get
 	return &t, err
 }
 
+// Editable is Owned, but a track in a book club gives apperr.ErrForbidden: the club sets its name and roadmap.
+func (s *Service) Editable(ctx context.Context, actor *auth.Actor, id string) (*GetTrackRow, error) {
+	t, err := s.Owned(ctx, actor, id)
+	if err == nil && t.Club {
+		return nil, apperr.ErrForbidden
+	}
+	return t, err
+}
+
 // Update renames a track and replaces its description and topics. The link never changes, and
 // followers aren't notified. Only its owner may edit it.
 func (s *Service) Update(ctx context.Context, actor *auth.Actor, id string, in CreateInput) error {
-	if actor == nil {
-		return apperr.ErrForbidden
+	if _, err := s.Editable(ctx, actor, id); err != nil {
+		return err
 	}
 	title, desc, topics, err := clean(in.Title, in.Description, in.Topics)
 	if err != nil {
