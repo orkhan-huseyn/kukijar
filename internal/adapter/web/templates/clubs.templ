@@ -289,7 +289,11 @@ templ joinForm(p Page, v ClubView) {
 		<div class="bc-join-head">
 			<div>
 				<h2 id="jn-h">Join this read</h2>
-				<p>{ fmt.Sprintf("%s reads your answer and approves members. As a member you get your own track with the %d chapters as its roadmap. Kukis you post to a chapter also show on that chapter’s page.", hostName(v.Page), len(v.Chapters)) }</p>
+				<p>
+					{ hostName(v.Page) + " reads your answer and approves members." }
+					<span class="d-only">{ fmt.Sprintf("As a member you get your own track with the %d chapters as its roadmap. Kukis you post to a chapter also show on that chapter’s page.", len(v.Chapters)) }</span>
+					<span class="m-only">{ fmt.Sprintf("You get your own track with the %d chapters as its roadmap.", len(v.Chapters)) }</span>
+				</p>
 			</div>
 			<a class="icon-btn bc-x d-only" href={ templ.SafeURL(v.URL()) } aria-label="Close" data-cancel>
 				@closeIcon()
@@ -305,7 +309,7 @@ templ joinForm(p Page, v ClubView) {
 			if v.Errors["answer"] != "" {
 				<span class="form-error">{ v.Errors["answer"] }</span>
 			}
-			<span class="hint">{ "Only " + hostName(v.Page) + " sees your answer. It is deleted after the decision." }</span>
+			<span class="hint">{ "Only " + hostName(v.Page) + " sees your answer." }<span class="d-only">{ " It is deleted after the decision." }</span></span>
 		</div>
 		<div class="field bc-field">
 			<label class="bc-small-label" for="jn-t">Track name</label>
@@ -757,8 +761,6 @@ templ ChapterPage(p Page, v ChapterView) {
 							<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
 							Post a kuki to this chapter
 						</a>
-					} else if v.State == clubs.StateNone {
-						<a class="btn btn-line" href={ templ.SafeURL("/reads/" + v.Club.Slug + "/join") }>Join this read to post</a>
 					}
 					<span class="bc-cnav">
 						if v.Prev != nil {
@@ -864,7 +866,10 @@ templ StartPage(p Page, f StartForm) {
 					<p class="form-error" role="alert">{ f.Errors["form"] }</p>
 				}
 				@startField("bs-i", "ISBN", f.Errors["isbn"]) {
-					<input id="bs-i" class="input bc-isbn" name="isbn" value={ f.ISBN } inputmode="numeric" autocomplete="off" maxlength="20" aria-describedby="bs-i-status"/>
+					<div class="bc-isbnrow">
+						<input id="bs-i" class="input bc-isbn" name="isbn" value={ f.ISBN } inputmode="numeric" autocomplete="off" maxlength="20" aria-describedby="bs-i-status"/>
+						<button class="btn btn-line" type="button" hidden data-lookup-btn>Look up</button>
+					</div>
 					<span class="hint bc-lookup" id="bs-i-status" role="status">
 						<span class="bc-lookup-ok" hidden data-lookup-ok>
 							@checkIcon("15")
@@ -877,7 +882,7 @@ templ StartPage(p Page, f StartForm) {
 					<img class="bc-cover bc-cover-sm" alt="" hidden data-cover-img/>
 					<div>
 						<span class="bc-slabel">Cover</span>
-						<span class="hint" data-cover-hint>No cover found, so we draw one from the title. You can upload the real one.</span>
+						<span class="hint" data-cover-hint>No cover found, so we draw one from the title.<span class="d-only">{ " You can upload the real one." }</span></span>
 						<label class="btn btn-outline upl">
 							Upload a cover
 							<input class="sr-only" type="file" name="cover" accept="image/jpeg,image/png,image/webp" data-cover-input/>
@@ -1042,7 +1047,7 @@ templ ReadsPage(p Page, v ReadsView) {
 			if len(v.Soon) + len(v.Underway) == 0 {
 				<p class="empty">No reads are open to join right now. Start one, and other people can ask to join it.</p>
 			}
-			<p class="bc-cfoot">Only reads with open places show here. Full and finished reads stay readable from their own page.</p>
+			<p class="bc-cfoot d-only">Only reads with open places show here. Full and finished reads stay readable from their own page.</p>
 		</div>
 	}
 }
@@ -1098,7 +1103,7 @@ templ readCard(it clubs.ListItem) {
 						<span>Requested</span>
 					</span>
 				default:
-					<a class="btn btn-line bc-rjoin" href={ templ.SafeURL("/reads/" + it.Club.Slug + "/join") } aria-label={ "Join " + it.Club.Title }>
+					<a class="btn btn-primary bc-rjoin" href={ templ.SafeURL("/reads/" + it.Club.Slug + "/join") } aria-label={ "Join " + it.Club.Title }>
 						<span class="d-only">Join</span><span class="m-only">Join this read →</span>
 					</a>
 			}
