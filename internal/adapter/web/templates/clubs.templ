@@ -321,10 +321,11 @@ templ joinForm(p Page, v ClubView) {
 	</form>
 }
 
-// ClubJoin is the join form on its own page, for browsers without JavaScript.
+// ClubJoin is the join form on its own page, for links from outside the club page and browsers without
+// JavaScript. It posts without htmx: this page has no #bc-main to swap.
 templ ClubJoin(p Page, v ClubView) {
 	@Layout(p) {
-		<div class="rme-confirm bc-page">
+		<div class="rme-confirm bc-page" hx-disable>
 			<div class="cmp-dialog bc-dlg" role="dialog" aria-labelledby="jn-h">
 				@joinForm(p, v)
 			</div>
