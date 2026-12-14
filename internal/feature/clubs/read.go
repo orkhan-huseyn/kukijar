@@ -14,12 +14,13 @@ import (
 
 // The viewer's place in a read, which picks the button on its pages.
 const (
-	StateHost    = "host"
-	StateMember  = "member"
-	StatePending = "pending"
-	StateClosed  = "closed" // requests closed: the last chapter is open, the read ended, or the host can't take members
-	StateFull    = "full"
-	StateNone    = "none" // may ask to join (or sign in first)
+	StateHost     = "host"
+	StateMember   = "member"
+	StatePending  = "pending"
+	StateClosed   = "closed" // requests closed: the last chapter is open, the read ended, or the host can't take members
+	StateFull     = "full"
+	StateDeclined = "declined" // the host declined the viewer and they can't ask again yet; see Page.AskAgain
+	StateNone     = "none"     // may ask to join (or sign in first)
 )
 
 type Person struct {
@@ -61,6 +62,7 @@ type Page struct {
 	Current  int // the chapter of this pace; 0 before the start
 	Members  int
 	State    string
+	AskAgain time.Time // for StateDeclined: when the viewer may ask again, zero for never
 	Track    *TrackRef // the viewer's, for the host and members
 	Requests []Request
 	People   []Member
@@ -130,9 +132,14 @@ func (s *Service) Get(ctx context.Context, actor *auth.Actor, slug string) (*Pag
 		return nil, err
 	default:
 		r, err := s.q.GetRequest(ctx, GetRequestParams{ClubID: p.Club.ID, UserID: actor.UserID})
-		if err == nil && r.Status == "pending" {
+		switch {
+		case err == nil && r.Status == "pending":
 			p.State = StatePending
-		} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		case err == nil && r.Status == "declined" && open:
+			if at := r.AskAgain(); at.IsZero() || time.Now().Before(at) {
+				p.State, p.AskAgain = StateDeclined, at
+			}
+		case err != nil && !errors.Is(err, pgx.ErrNoRows):
 			return nil, err
 		}
 	}

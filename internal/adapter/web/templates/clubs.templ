@@ -91,6 +91,8 @@ func stateLabel(state string) string {
 		return "Requested"
 	case clubs.StateFull:
 		return "Full"
+	case clubs.StateDeclined:
+		return "Declined"
 	}
 	return "Requests closed"
 }
@@ -99,6 +101,11 @@ func stateNote(p *clubs.Page) string {
 	switch p.State {
 	case clubs.StatePending:
 		return hostName(p) + " has your request. You get a notification when you are in."
+	case clubs.StateDeclined:
+		if p.AskAgain.IsZero() {
+			return hostName(p) + " declined your request twice, so you can't ask again."
+		}
+		return hostName(p) + " declined your request. You can ask again on " + p.AskAgain.UTC().Format("Jan 2") + "."
 	case clubs.StateFull:
 		return fmt.Sprintf("All %d places are taken. The host cannot approve more requests.", p.Club.Cap)
 	case clubs.StateClosed:
