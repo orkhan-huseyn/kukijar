@@ -128,6 +128,12 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, handle, slug 
 		OwnerColor: owner.Color, OwnerPhoto: owner.AvatarPath, RoadmapTab: roadmap}
 	me := userFrom(r.Context())
 	isOwner := me != nil && me.ID == owner.ID
+	if t.Club {
+		if tp.Club, err = s.clubs.OfTrack(r.Context(), t.ID); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	var cards []posts.Card
 	if roadmap {
 		err = s.loadRoadmap(r, &tp)

@@ -261,6 +261,12 @@ func (s *Service) Kukis(ctx context.Context, chapterID string, beforeAt time.Tim
 	return s.q.ChapterKukis(ctx, ChapterKukisParams{ChapterID: &chapterID, BeforeAt: beforeAt, BeforeID: beforeID, Lim: KukiPageSize})
 }
 
+// OfTrack is the read that a member's track belongs to.
+func (s *Service) OfTrack(ctx context.Context, trackID string) (*Club, error) {
+	c, err := s.q.ClubOfTrack(ctx, trackID)
+	return &c, err
+}
+
 // OpenSteps says whether trackID is a club track and, if so, which of its steps are open chapters,
 // in order. The composer offers only those: a kuki there needs an open chapter.
 func (s *Service) OpenSteps(ctx context.Context, trackID string) (ids []string, club bool, err error) {

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/orkhan-huseyn/kukijar/internal/feature/clubs"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/follows"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/roadmaps"
@@ -19,6 +20,7 @@ type TrackPage struct {
 	OwnerColor  string
 	OwnerPhoto  *string
 	IsOwner     bool
+	Club        *clubs.Club // the read a member's track belongs to; nil for any other track
 	Following   bool
 	Saved       bool // the owner just changed the status
 	Cards       []Card
@@ -85,6 +87,19 @@ templ Track(p Page, tp TrackPage) {
 				if tp.Track.Description != "" {
 					<p class="track-desc">{ tp.Track.Description }</p>
 				}
+				if tp.Club != nil {
+					<a class="club-badge" href={ templ.SafeURL("/reads/" + tp.Club.Slug) } aria-label={ "From a book club: " + tp.Club.Title + ". Open the book club" }>
+						@bookCover(*tp.Club, "bc-cover-badge")
+						<span class="club-badge-text">
+							<span class="club-badge-kicker">
+								<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5v-13A2.5 2.5 0 0 1 6.5 3z"></path></svg>
+								From a book club
+							</span>
+							<span class="club-badge-title">{ tp.Club.Title }</span>
+						</span>
+						<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
+					</a>
+				}
 				@TopicChips(tp.Track.Topics, "topics-wrap")
 				if tp.IsOwner {
 					<div class="owner-acts">
@@ -97,6 +112,11 @@ templ Track(p Page, tp TrackPage) {
 								<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"></path><path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L12 15l-4 1 1-4z"></path></svg>
 								<span class="d-only">Edit track</span><span class="m-only">Edit</span>
 							</a>
+						} else {
+							<span class="club-locked" title="This track came from a book club. Its name, description and roadmap (the chapters) can't be changed.">
+								<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+								<span class="d-only">Name, description and roadmap set by the book club</span><span class="m-only">Set by the club</span>
+							</span>
 						}
 						<span class="spacer"></span>
 						@followersList(tp)
