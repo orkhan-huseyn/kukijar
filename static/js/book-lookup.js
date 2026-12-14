@@ -11,6 +11,7 @@
   const drawn = img.previousElementSibling;
   const hint = form.querySelector("[data-cover-hint]");
   const upload = form.querySelector("[data-cover-input]");
+  const btn = form.querySelector("[data-lookup-btn]");
   let last = "", seq = 0, timer;
 
   const norm = (v) => v.replace(/[\s-]/g, "").toUpperCase();
@@ -63,6 +64,8 @@
   }
 
   isbn.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(lookup, 300); });
+  btn.hidden = false;
+  btn.addEventListener("click", () => { last = ""; lookup(); }); // asks again, e.g. after Open Library didn’t answer
   upload.addEventListener("change", () => {
     if (upload.files.length) showCover(URL.createObjectURL(upload.files[0]), "Your cover. It replaces any other.");
   });

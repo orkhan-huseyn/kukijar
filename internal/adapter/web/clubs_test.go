@@ -142,6 +142,11 @@ func TestClubPages(t *testing.T) {
 		t.Errorf("join page: %d, no club page with the dialog open", code)
 	}
 
+	// A chapter page is open to read, but nobody joins one chapter: the join is on the club page only.
+	if code, _, body := do("GET", "/reads/proofs/1", reader, nil, true); code != 200 || strings.Contains(body, "/reads/proofs/join") {
+		t.Errorf("chapter page: %d, or it offers a join", code)
+	}
+
 	// The reader asks, the host approves. Without CSRF, nothing happens.
 	if code, _, _ := do("POST", "/reads/proofs/requests", reader, url.Values{"answer": {"To learn"}, "track_name": {"My proofs"}}, false); code != 403 {
 		t.Errorf("request without CSRF: %d", code)
