@@ -240,7 +240,7 @@ templ clubMain(p Page, v ClubView) {
 	</section>
 	<p class="bc-foot m-only">Members post to their own track. Kukis on a chapter show on its page.</p>
 	if v.State == clubs.StateNone && p.Viewer != nil {
-		<dialog class="cmp-dialog rme-dialog bc-dlg" id="join-dlg" aria-labelledby="jn-h" data-show?={ v.JoinOpen }>
+		<dialog class="cmp-dialog rme-dialog bc-dlg" id="join-dlg" aria-labelledby="jn-h" open?={ v.JoinOpen } data-show?={ v.JoinOpen }>
 			@joinForm(p, v)
 		</dialog>
 	}
@@ -319,18 +319,6 @@ templ joinForm(p Page, v ClubView) {
 			<button class="btn btn-primary" type="submit">Send request</button>
 		</div>
 	</form>
-}
-
-// ClubJoin is the join form on its own page, for links from outside the club page and browsers without
-// JavaScript. It posts without htmx: this page has no #bc-main to swap.
-templ ClubJoin(p Page, v ClubView) {
-	@Layout(p) {
-		<div class="rme-confirm bc-page" hx-disable>
-			<div class="cmp-dialog bc-dlg" role="dialog" aria-labelledby="jn-h">
-				@joinForm(p, v)
-			</div>
-		</div>
-	}
 }
 
 func tabURL(v ClubView, tab string) string { return v.URL() + "?tab=" + tab }
