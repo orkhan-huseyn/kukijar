@@ -137,6 +137,11 @@ func TestClubPages(t *testing.T) {
 		}
 	}
 
+	// The join page has no #bc-main for htmx to swap, so its form posts as a plain form.
+	if _, _, body := do("GET", "/reads/proofs/join", reader, nil, true); !strings.Contains(body, `bc-page" hx-disable`) {
+		t.Error("join page: the form posts with htmx")
+	}
+
 	// The reader asks, the host approves. Without CSRF, nothing happens.
 	if code, _, _ := do("POST", "/reads/proofs/requests", reader, url.Values{"answer": {"To learn"}, "track_name": {"My proofs"}}, false); code != 403 {
 		t.Errorf("request without CSRF: %d", code)
