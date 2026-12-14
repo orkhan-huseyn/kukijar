@@ -710,25 +710,54 @@ type ChapterView struct {
 
 func (v ChapterView) URL() string { return fmt.Sprintf("/reads/%s/%d", v.Club.Slug, v.Chapter.N) }
 
-// chapterWhen is "This week, Mar 22 to Apr 4" for the chapter of this pace, the dates for an earlier one,
-// and "Opens Apr 5" for a later one.
+// chapterWhen is "This week" for the chapter of this pace, "Up next" for the one after it, and "" for the rest.
 func chapterWhen(v ChapterView) string {
-	ch := v.Chapter
-	if !ch.Open {
-		return "Opens " + day(ch.OpensOn)
+	switch {
+	case v.Ended():
+		return ""
+	case v.Chapter.N == v.Current:
+		return "This week"
+	case v.Chapter.N == v.Current+1:
+		return "Up next"
 	}
-	span := day(ch.OpensOn) + " to " + day(ch.OpensOn.AddDate(0, 0, int(v.Club.PaceDays)-1))
-	if ch.N == v.Current && !v.Ended() {
-		return "This week, " + span
-	}
-	return span
+	return ""
+}
+
+func chapterSpan(v ChapterView) string {
+	return day(v.Chapter.OpensOn) + " to " + day(v.Chapter.OpensOn.AddDate(0, 0, int(v.Club.PaceDays)-1))
 }
 
 func chapterCount(ch clubs.ChapterInfo) string {
-	if ch.Kukis == 0 {
-		return "No kukis yet"
-	}
 	return fmt.Sprintf("%d %s from %d %s", ch.Kukis, plural(ch.Kukis, "kuki", "kukis"), ch.Readers, plural(ch.Readers, "member", "members"))
+}
+
+func chapterEmpty(v ChapterView) string {
+	switch {
+	case !v.Chapter.Open && v.Track != nil:
+		return "The club starts this chapter on " + day(v.Chapter.OpensOn) + ". Kukis you post to it will show here."
+	case !v.Chapter.Open:
+		return "The club starts this chapter on " + day(v.Chapter.OpensOn) + ". Members post what they learn here as they read."
+	case v.Track != nil:
+		return "Nobody has posted on this chapter yet. Yours can be the first."
+	}
+	return "The club started this chapter on " + day(v.Chapter.OpensOn) + ". Members post what they learn here as they read."
+}
+
+templ chapterNav(v ChapterView, class string) {
+	<nav class={ "bc-cnav", class } aria-label="Chapters">
+		if v.Prev != nil {
+			<a href={ templ.SafeURL(fmt.Sprintf("/reads/%s/%d", v.Club.Slug, v.Prev.N)) }>
+				<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"></path></svg>
+				{ fmt.Sprintf("Chapter %d", v.Prev.N) }
+			</a>
+		}
+		if v.Next != nil {
+			<a class="bc-next" href={ templ.SafeURL(fmt.Sprintf("/reads/%s/%d", v.Club.Slug, v.Next.N)) }>
+				{ fmt.Sprintf("Chapter %d", v.Next.N) }
+				<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
+			</a>
+		}
+	</nav>
 }
 
 templ ChapterPage(p Page, v ChapterView) {
@@ -740,44 +769,46 @@ templ ChapterPage(p Page, v ChapterView) {
 				{ v.Club.Title }
 			</a>
 			<section class="card bc-chead" aria-labelledby="cp-h">
-				<span class="bc-cwhen">
-					{ fmt.Sprintf("Chapter %d of %d · ", v.Chapter.N, len(v.Chapters)) }
-					if strings.HasPrefix(chapterWhen(v), "This week") {
-						<strong>This week</strong><span class="d-only">{ strings.TrimPrefix(chapterWhen(v), "This week") }</span>
-					} else {
-						<span class={ templ.KV("d-only", v.Chapter.Open) }>{ chapterWhen(v) }</span>
-					}
-				</span>
+				<div class="bc-crow1">
+					<span class="bc-cwhen">
+						{ fmt.Sprintf("Chapter %d of %d", v.Chapter.N, len(v.Chapters)) }
+						if w := chapterWhen(v); w != "" {
+							{ " · " }<strong>{ w }</strong><span class="d-only">{ ", " + chapterSpan(v) }</span>
+						} else {
+							<span class="d-only">{ " · " + chapterSpan(v) }</span>
+						}
+					</span>
+					@chapterNav(v, "d-only")
+				</div>
 				<h1 id="cp-h">{ v.Chapter.Title }</h1>
-				<span class="bc-ccount">
-					if v.Chapter.Open {
-						<span class="m-only">{ strings.TrimPrefix(chapterWhen(v), "This week, ") + " · " }</span>
+				<span class={ "bc-ccount", templ.KV("m-only", v.Chapter.Kukis == 0) }>
+					<span class="m-only">{ chapterSpan(v) }</span>
+					if v.Chapter.Kukis > 0 {
+						<span class="m-only">{ " · " }</span>
+						{ chapterCount(v.Chapter) }
 					}
-					{ chapterCount(v.Chapter) }
 				</span>
-				<div class="bc-cact">
+				<div class={ "bc-cact", templ.KV("m-only", v.StepID == "" || !v.Chapter.Open) }>
 					if v.StepID != "" && v.Chapter.Open {
 						<a class="btn btn-primary" href={ templ.SafeURL("/write?track=" + v.Track.ID + "&step=" + v.StepID) }>
 							<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
-							Post a kuki to this chapter
+							if v.Chapter.Kukis == 0 && chapterWhen(v) == "This week" {
+								Post the first kuki
+							} else {
+								Post a kuki to this chapter
+							}
 						</a>
 					}
-					<span class="bc-cnav">
-						if v.Prev != nil {
-							<a href={ templ.SafeURL(fmt.Sprintf("/reads/%s/%d", v.Club.Slug, v.Prev.N)) }>
-								<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"></path></svg>
-								{ fmt.Sprintf("Chapter %d", v.Prev.N) }
-							</a>
-						}
-						if v.Next != nil {
-							<a class="bc-next" href={ templ.SafeURL(fmt.Sprintf("/reads/%s/%d", v.Club.Slug, v.Next.N)) }>
-								{ fmt.Sprintf("Chapter %d", v.Next.N) }
-								<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg>
-							</a>
-						}
-					</span>
+					@chapterNav(v, "m-only")
 				</div>
 			</section>
+			if len(v.Cards) == 0 {
+				<section class="bc-cempty" aria-labelledby="ce-h">
+					<span aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2z"></path><path d="M22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"></path></svg></span>
+					<h2 id="ce-h">{ "No kukis on " + v.Chapter.Title + " yet" }</h2>
+					<p>{ chapterEmpty(v) }</p>
+				</section>
+			}
 			<div id="chapter-cards" class="contents">
 				for _, c := range v.Cards {
 					@PostCard(p, c)
