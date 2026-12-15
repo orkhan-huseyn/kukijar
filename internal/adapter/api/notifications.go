@@ -16,7 +16,7 @@ func (s *Server) notificationRoutes(mux *http.ServeMux) {
 // Notification is structured, never a sentence: the app words it from kind.
 type Notification struct {
 	ID        string     `json:"id"`
-	Kind      string     `json:"kind"` // reaction, follow, new_track, invite_accepted, slop, folded, probation_ended, trust_level, posting_open
+	Kind      string     `json:"kind"` // see api/openapi.yaml
 	Actors    []Actor    `json:"actors"`
 	HasMore   bool       `json:"has_more"` // "and others"
 	PostID    string     `json:"post_id,omitempty"`
@@ -25,8 +25,10 @@ type Notification struct {
 	Reason    string     `json:"reason,omitempty"` // slop
 	Prompt    string     `json:"prompt,omitempty"` // new_track: open, added or dismissed
 	Reactions *Reactions `json:"reactions,omitempty"`
-	Trust     *TrustNote `json:"trust,omitempty"` // trust_level
-	New       bool       `json:"new"`             // since the last visit
+	Trust     *TrustNote `json:"trust,omitempty"`   // trust_level
+	Read      *ReadRef   `json:"read,omitempty"`    // club notices
+	Chapter   int        `json:"chapter,omitempty"` // chapter_open
+	New       bool       `json:"new"`               // since the last visit
 	At        time.Time  `json:"at"`
 }
 
@@ -36,6 +38,11 @@ type TrustNote struct {
 	Up    bool       `json:"up"`
 	Why   string     `json:"why,omitempty"`
 	Until *time.Time `json:"until,omitempty"`
+}
+
+type ReadRef struct {
+	Slug  string `json:"slug"`
+	Title string `json:"title"`
 }
 
 type Actor struct {
@@ -80,7 +87,10 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
 		Settings: Prefs{pg.Prefs.Reactions, pg.Prefs.Follows, pg.Prefs.NewTracks}}
 	for _, it := range pg.Items {
 		n := Notification{ID: it.ID, Kind: it.Kind, Actors: []Actor{}, HasMore: it.HasMore, PostID: it.PostID, PostHTML: it.PostHTML,
-			Reason: it.Reason, Prompt: it.Prompt, New: it.New, At: it.When}
+			Reason: it.Reason, Prompt: it.Prompt, Chapter: it.Chapter, New: it.New, At: it.When}
+		if it.Club != nil {
+			n.Read = &ReadRef{it.Club.Slug, it.Club.Title}
+		}
 		for _, a := range it.Actors {
 			tr := a.Tracks
 			if tr == nil {

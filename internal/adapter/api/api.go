@@ -4,6 +4,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -67,6 +68,7 @@ func New(d Deps) http.Handler {
 	s.discoverRoutes(mux)
 	s.draftRoutes(mux)
 	s.roadmapRoutes(mux)
+	s.clubRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not_found", "No such endpoint.", "")
 	})
@@ -158,7 +160,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 			writeErr(w, http.StatusUnauthorized, "unauthorized", "Sign in first.", "")
 			return
 		}
-		writeErr(w, http.StatusForbidden, "forbidden", "You can't do that.", "")
+		writeErr(w, http.StatusForbidden, "forbidden", cmp.Or(apperr.Reason(err), "You can't do that."), "")
 	case errors.Is(err, apperr.ErrConflict):
 		writeErr(w, http.StatusConflict, "conflict", "This changed somewhere else. Load it again.", "")
 	case errors.Is(err, apperr.ErrGone):
