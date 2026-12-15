@@ -47,6 +47,7 @@ tags:
   - name: Discover
   - name: Drafts
   - name: Roadmaps
+  - name: Reads
 
 paths:
   /api/v1/auth/token:
@@ -1058,6 +1059,255 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /api/v1/reads:
+    get:
+      tags: [Reads]
+      summary: Reads that take requests and have places left
+      description: Book clubs. A host reads a book with members, one chapter at a time; each reader posts to their own track.
+      security: [{}, { bearer: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  soon: { type: array, items: { $ref: "#/components/schemas/ReadItem" }, description: Not started yet. }
+                  underway: { type: array, items: { $ref: "#/components/schemas/ReadItem" } }
+    post:
+      tags: [Reads]
+      summary: Start a read and host it
+      description: >-
+        Check GET /api/v1/me/hosting first. The host becomes the first member, with a new track named track_name.
+        A missing cover takes Open Library's for the isbn, else the app draws one. Field errors use the names below,
+        except pace_days, whose errors name the field "pace", and chapter titles, named "chapters[i]".
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [title, question, chapters, starts_on, pace_days, track_name]
+              properties:
+                title: { type: string, maxLength: 200, description: The book. }
+                authors: { type: string, maxLength: 200 }
+                isbn: { type: string, description: 10 or 13 digits; spaces and dashes are ignored. }
+                question: { type: string, maxLength: 200, description: Asked of everyone who wants to join. }
+                chapters: { type: array, minItems: 1, maxItems: 40, items: { type: string, maxLength: 80 }, description: "Chapter titles in order: one form field each. Blank ones are dropped." }
+                starts_on: { type: string, format: date, description: Today or later. }
+                pace_days: { type: integer, enum: [7, 14], description: A new chapter opens every 7 or 14 days. }
+                topics: { type: array, maxItems: 3, items: { type: string }, description: One form field each. They go on the host's track. }
+                track_name: { type: string, maxLength: 80, description: The host's own track. }
+                cover: { type: string, format: binary, description: "Optional. JPEG, PNG, GIF or WebP, up to 5 MB." }
+      responses:
+        "201": { description: Started, content: { application/json: { schema: { $ref: "#/components/schemas/ReadPage" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/v1/me/hosting:
+    get:
+      tags: [Reads]
+      summary: Can the viewer start a read now?
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  may_host: { type: boolean }
+                  cap: { type: integer, description: The member cap a new read would get. }
+                  reason:
+                    type: string
+                    enum: [probation, trust, busy]
+                    description: "When not: hosts are full members (probation) with Steady or Trusted trust (trust), and host one read at a time (busy)."
+                  busy:
+                    type: object
+                    description: busy only. The read the viewer hosts now.
+                    properties: { title: { type: string }, ends_on: { type: string, format: date } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /api/v1/books/{isbn}:
+    get:
+      tags: [Reads]
+      summary: What Open Library knows about an ISBN, to fill the Start a read form
+      description: Any field can be empty. 404 when Open Library doesn't know it; 502 when it doesn't answer.
+      parameters: [{ name: isbn, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  isbn: { type: string }
+                  title: { type: string }
+                  authors: { type: string }
+                  chapters: { type: array, items: { type: string } }
+                  cover_url: { type: string, description: Open Library's, for the preview. }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+
+  /api/v1/reads/{slug}:
+    get:
+      tags: [Reads]
+      summary: A read's club page
+      security: [{}, { bearer: [] }]
+      parameters: [{ $ref: "#/components/parameters/readSlug" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ReadPage" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/reads/{slug}/chapters:
+    put:
+      tags: [Reads]
+      summary: Edit the chapters (host)
+      description: >-
+        The full list in order. Send a chapter's id to keep it; leave the id out to add one. Open chapters can't move or go.
+        Every member's track follows.
+      parameters: [{ $ref: "#/components/parameters/readSlug" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [chapters]
+              additionalProperties: false
+              properties:
+                chapters:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    properties: { id: { type: string }, title: { type: string, maxLength: 80 } }
+      responses:
+        "200": { $ref: "#/components/responses/ReadPage" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/v1/reads/{slug}/chapters/{n}:
+    get:
+      tags: [Reads]
+      summary: One chapter and a page of its kukis, newest first
+      security: [{}, { bearer: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/readSlug" }
+        - { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - { $ref: "#/components/parameters/cursor" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/CardPage" }
+                  - type: object
+                    properties:
+                      read: { $ref: "#/components/schemas/ReadPage" }
+                      chapter: { $ref: "#/components/schemas/Chapter" }
+                      prev_chapter: { oneOf: [{ $ref: "#/components/schemas/Chapter" }, { type: "null" }] }
+                      next_chapter: { oneOf: [{ $ref: "#/components/schemas/Chapter" }, { type: "null" }] }
+                      step_id: { type: string, description: "The viewer's step for this chapter, as a kuki's content.step_id; empty for non-members." }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/v1/reads/{slug}/requests:
+    post:
+      tags: [Reads]
+      summary: Ask to join a read
+      description: The host sees the answer and decides. 403 says why when it can't be sent (full, closed, already asked, asked too soon after a no).
+      parameters: [{ $ref: "#/components/parameters/readSlug" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answer, track_name]
+              additionalProperties: false
+              properties:
+                answer: { type: string, maxLength: 1000, description: The answer to the read's question. }
+                track_name: { type: string, maxLength: 80, description: The track the reader gets once approved. }
+      responses:
+        "200": { $ref: "#/components/responses/ReadPage" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/v1/reads/{slug}/requests/{user}/approve:
+    post:
+      tags: [Reads]
+      summary: Approve a request (host)
+      description: The reader joins, gets a notice and a track with the open chapters. The answer is deleted.
+      parameters: [{ $ref: "#/components/parameters/readSlug" }, { $ref: "#/components/parameters/userId" }]
+      responses:
+        "200": { $ref: "#/components/responses/ReadPage" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/reads/{slug}/requests/{user}/decline:
+    post:
+      tags: [Reads]
+      summary: Decline a request (host)
+      description: No notice is sent. The person can ask again after 7 days; a second no is final.
+      parameters: [{ $ref: "#/components/parameters/readSlug" }, { $ref: "#/components/parameters/userId" }]
+      responses:
+        "200": { $ref: "#/components/responses/ReadPage" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/reads/{slug}/members/{user}:
+    delete:
+      tags: [Reads]
+      summary: Remove a member (host)
+      description: They get a notice. Their track is theirs again and their kukis leave the chapter pages.
+      parameters: [{ $ref: "#/components/parameters/readSlug" }, { $ref: "#/components/parameters/userId" }]
+      responses:
+        "200": { $ref: "#/components/responses/ReadPage" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/reads/{slug}/leave:
+    post:
+      tags: [Reads]
+      summary: Leave a read
+      description: The track and its kukis stay the viewer's, as a normal track. The host can't leave (403).
+      parameters: [{ $ref: "#/components/parameters/readSlug" }]
+      responses:
+        "200": { $ref: "#/components/responses/ReadPage" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/reads/{slug}/end:
+    post:
+      tags: [Reads]
+      summary: End a read now (host)
+      description: Opens every chapter and closes requests. The tracks and kukis stay.
+      parameters: [{ $ref: "#/components/parameters/readSlug" }]
+      responses:
+        "200": { $ref: "#/components/responses/ReadPage" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
 components:
   securitySchemes:
     bearer:
@@ -1071,6 +1321,8 @@ components:
     draftId: { name: id, in: path, required: true, schema: { type: string, pattern: "^[0-9A-HJKMNP-TV-Z]{26}$" }, description: A ULID the app makes. }
     trackId: { name: id, in: path, required: true, schema: { type: string } }
     handle: { name: handle, in: path, required: true, schema: { type: string } }
+    readSlug: { name: slug, in: path, required: true, schema: { type: string } }
+    userId: { name: user, in: path, required: true, schema: { type: string }, description: The user_id from the read's requests or people. }
 
   responses:
     Error:
@@ -1094,6 +1346,9 @@ components:
     Saved:
       description: OK
       content: { application/json: { schema: { type: object, properties: { saved: { type: boolean } } } } }
+    ReadPage:
+      description: The read as the viewer now sees it
+      content: { application/json: { schema: { $ref: "#/components/schemas/ReadPage" } } }
     Checked:
       description: OK
       content: { application/json: { schema: { type: object, properties: { checked: { type: boolean } } } } }
@@ -1145,8 +1400,8 @@ components:
           properties:
             code:
               type: string
-              enum: [unauthorized, onboarding_required, forbidden, not_found, conflict, gone, invalid, rate_limited, too_large, server_error]
-            message: { type: string }
+              enum: [unauthorized, onboarding_required, forbidden, not_found, conflict, gone, invalid, rate_limited, too_large, server_error, unavailable]
+            message: { type: string, description: "For forbidden, it says why when the server knows, e.g. \"This read is full.\"" }
             field: { type: string }
 
     Token:
@@ -1400,7 +1655,10 @@ components:
       description: Structured, never a sentence; the app words it from kind.
       properties:
         id: { type: string }
-        kind: { type: string, enum: [reaction, follow, new_track, invite_accepted, slop, folded, probation_ended, trust_level, posting_open] }
+        kind:
+          type: string
+          enum: [reaction, follow, new_track, invite_accepted, slop, folded, probation_ended, trust_level, posting_open, club_request, club_approved, club_removed, chapter_open]
+          description: "club_request goes to the host; club_approved, club_removed and chapter_open to a member. track is the recipient's club track."
         actors:
           type: array
           maxItems: 2
@@ -1431,6 +1689,11 @@ components:
               enum: [fold, break, unfold, expired]
               description: "What moved it. fold and unfold name the kuki in post_id. Absent when steady gains raised it."
             until: { type: string, format: date-time, description: "fold only: when that fold's trust comes back at the latest." }
+        read:
+          type: object
+          description: Club notices only. The read, for GET /api/v1/reads/{slug}.
+          properties: { slug: { type: string }, title: { type: string } }
+        chapter: { type: integer, description: chapter_open only. The chapter that opened. }
         new: { type: boolean, description: Since the last visit. }
         at: { type: string, format: date-time }
 
@@ -1515,3 +1778,74 @@ components:
               body_html: { type: string }
               checked_at: { type: [string, "null"], format: date-time }
               kukis: { type: array, items: { $ref: "#/components/schemas/Card" }, description: Oldest first. }
+
+    Read:
+      type: object
+      properties:
+        slug: { type: string }
+        title: { type: string, description: The book. }
+        authors: { type: string }
+        isbn: { type: [string, "null"] }
+        cover_url: { type: [string, "null"], format: uri, description: Null draws a cover from the title. }
+        starts_on: { type: string, format: date }
+        ends_on: { type: string, format: date }
+        pace_days: { type: integer, enum: [7, 14] }
+        cap: { type: integer, description: The most members. }
+        chapters: { type: integer }
+        current: { type: integer, description: The chapter of this pace; 0 before the start. }
+        members: { type: integer }
+        state: { type: string, enum: [host, member, pending, closed, full, none], description: "The viewer's place: none may ask to join." }
+        share_url: { type: string, format: uri }
+
+    ReadItem:
+      allOf:
+        - { $ref: "#/components/schemas/Read" }
+        - type: object
+          properties: { host: { $ref: "#/components/schemas/Person" } }
+
+    Chapter:
+      type: object
+      properties:
+        id: { type: string }
+        n: { type: integer, description: 1-based. }
+        title: { type: string }
+        opens_on: { type: string, format: date }
+        open: { type: boolean }
+        kukis: { type: integer }
+        readers: { type: integer }
+
+    ReadPage:
+      allOf:
+        - { $ref: "#/components/schemas/Read" }
+        - type: object
+          properties:
+            question: { type: string, description: Asked of everyone who wants to join. }
+            host: { oneOf: [{ $ref: "#/components/schemas/Person" }, { type: "null" }], description: Null when the host deleted their account. }
+            ended: { type: boolean }
+            track: { oneOf: [{ $ref: "#/components/schemas/TrackRef" }, { type: "null" }], description: "The viewer's club track (host and members); title is empty." }
+            chapter_list: { type: array, items: { $ref: "#/components/schemas/Chapter" } }
+            requests:
+              type: array
+              description: The host only. Pending requests.
+              items:
+                allOf:
+                  - { $ref: "#/components/schemas/Person" }
+                  - type: object
+                    properties:
+                      user_id: { type: string }
+                      answer: { type: string }
+                      track_name: { type: string }
+                      again: { type: boolean, description: Declined once before; a second no is final. }
+                      at: { type: string, format: date-time }
+            people:
+              type: array
+              description: The host only. Members, the host included.
+              items:
+                allOf:
+                  - { $ref: "#/components/schemas/Person" }
+                  - type: object
+                    properties:
+                      user_id: { type: string }
+                      track: { $ref: "#/components/schemas/TrackRef" }
+                      joined_at: { type: string, format: date-time }
+                      host: { type: boolean }

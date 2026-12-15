@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/orkhan-huseyn/kukijar/internal/adapter/web/templates"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/clubs"
@@ -105,17 +104,6 @@ func (s *Server) clubJoinForm(w http.ResponseWriter, r *http.Request) {
 	s.renderClub(w, r, http.StatusOK, v)
 }
 
-// reason turns a refusal like "forbidden: this read is full" into a sentence, or "" for a plain one.
-func reason(err error) string {
-	msg, ok := strings.CutPrefix(err.Error(), apperr.ErrForbidden.Error()+": ")
-	if !errors.Is(err, apperr.ErrForbidden) || !ok {
-		return ""
-	}
-	r := []rune(msg)
-	r[0] = unicode.ToUpper(r[0])
-	return string(r) + "."
-}
-
 // clubRequest sends the join form. A refusal shows in the form again: in the dialog with htmx, else on its page.
 func (s *Server) clubRequest(w http.ResponseWriter, r *http.Request) {
 	if !s.requireUser(w, r) {
@@ -129,7 +117,7 @@ func (s *Server) clubRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fields := apperr.Fields(err)
-	if msg := reason(err); msg != "" {
+	if msg := apperr.Reason(err); msg != "" {
 		fields = map[string]string{"form": msg}
 	}
 	if fields == nil {
@@ -170,7 +158,7 @@ func (s *Server) hostAction(w http.ResponseWriter, r *http.Request, tab string, 
 	notice, err := do(v)
 	msg := ""
 	if err != nil {
-		if msg = reason(err); msg == "" && apperr.Fields(err) == nil {
+		if msg = apperr.Reason(err); msg == "" && apperr.Fields(err) == nil {
 			s.fail(w, r, err)
 			return
 		}
@@ -447,7 +435,7 @@ func (s *Server) clubStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fields := apperr.Fields(err)
-	if msg := reason(err); msg != "" {
+	if msg := apperr.Reason(err); msg != "" {
 		fields = map[string]string{"form": msg}
 	}
 	if fields == nil {

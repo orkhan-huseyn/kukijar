@@ -1,7 +1,11 @@
 // Package apperr holds the typed errors services return; adapters map them to status codes.
 package apperr
 
-import "errors"
+import (
+	"errors"
+	"strings"
+	"unicode"
+)
 
 var (
 	ErrNotFound    = errors.New("not found")
@@ -43,4 +47,15 @@ func Fields(err error) map[string]string {
 	}
 	walk(err)
 	return out
+}
+
+// Reason turns a refusal like "forbidden: this read is full" into a sentence, or "" for a plain one.
+func Reason(err error) string {
+	msg, ok := strings.CutPrefix(err.Error(), ErrForbidden.Error()+": ")
+	if !errors.Is(err, ErrForbidden) || !ok {
+		return ""
+	}
+	r := []rune(msg)
+	r[0] = unicode.ToUpper(r[0])
+	return string(r) + "."
 }
