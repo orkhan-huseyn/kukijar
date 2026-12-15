@@ -46,6 +46,7 @@ tags:
   - name: Invites
   - name: Discover
   - name: Drafts
+  - name: Roadmaps
 
 paths:
   /api/v1/auth/token:
@@ -949,6 +950,114 @@ paths:
         "422": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
 
+  /api/v1/users/{handle}/tracks/{slug}/roadmap:
+    get:
+      tags: [Roadmaps]
+      summary: A track's roadmap, with the kukis on each step
+      description: 404 when the track has no roadmap. On a book club track the steps are the book's chapters.
+      security: [{}, { bearer: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/handle" }
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Roadmap" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/tracks/{id}/roadmap:
+    parameters: [{ $ref: "#/components/parameters/trackId" }]
+    put:
+      tags: [Roadmaps]
+      summary: Create or edit the roadmap of an own track
+      description: >-
+        Replaces the steps, in order. version 0 creates the roadmap; else send the version you loaded, or get 409.
+        Steps sent with their id keep their check and kukis; a step left out is deleted and its kukis stay without a step.
+        Empty steps are dropped. 403 on a book club track. Field errors name the row, e.g. "steps[2].title".
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, steps]
+              additionalProperties: false
+              properties:
+                version: { type: integer }
+                steps:
+                  type: array
+                  minItems: 1
+                  maxItems: 30
+                  items:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      id: { type: string, description: Empty for a new step. }
+                      title: { type: string, maxLength: 80 }
+                      body_md: { type: string, description: "Markdown, up to 2,000 visible characters." }
+      responses:
+        "200":
+          description: Saved
+          content: { application/json: { schema: { type: object, properties: { version: { type: integer } } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Roadmaps]
+      summary: Delete the roadmap of an own track
+      description: Its kukis stay on the track, without a step. 403 on a book club track.
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/tracks/{id}/roadmap/steps/{step}/check:
+    parameters:
+      - { $ref: "#/components/parameters/trackId" }
+      - { name: step, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [Roadmaps]
+      summary: Check a step of an own roadmap
+      responses:
+        "200": { $ref: "#/components/responses/Checked" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Roadmaps]
+      summary: Uncheck a step of an own roadmap
+      responses:
+        "200": { $ref: "#/components/responses/Checked" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/tracks/{id}/steps:
+    get:
+      tags: [Roadmaps]
+      summary: The steps a new kuki on an own track can go on (the composer's step picker)
+      description: >-
+        The roadmap's steps, with selected on the first unchecked one. On a book club track (club true) only the
+        open chapters, with selected on the latest; a kuki there needs one. No roadmap gives no steps.
+      parameters: [{ $ref: "#/components/parameters/trackId" }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  club: { type: boolean }
+                  selected: { type: string, description: The step id to start on; empty for none. }
+                  steps:
+                    type: array
+                    items: { type: object, properties: { id: { type: string }, position: { type: integer }, title: { type: string } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
 components:
   securitySchemes:
     bearer:
@@ -985,6 +1094,9 @@ components:
     Saved:
       description: OK
       content: { application/json: { schema: { type: object, properties: { saved: { type: boolean } } } } }
+    Checked:
+      description: OK
+      content: { application/json: { schema: { type: object, properties: { checked: { type: boolean } } } } }
     Following:
       description: OK
       content: { application/json: { schema: { type: object, properties: { following: { type: boolean } } } } }
@@ -1385,3 +1497,21 @@ components:
         revision: { type: integer }
         status: { type: string, enum: [editing, posted] }
         post_id: { type: [string, "null"], description: The kuki, once posted. }
+
+    Roadmap:
+      type: object
+      properties:
+        version: { type: integer, description: Send it back when saving. }
+        club: { type: boolean, description: A book club keeps these steps (its chapters); they can't be edited here. }
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              position: { type: integer, description: 1-based. }
+              title: { type: string }
+              body_md: { type: string, description: The source, for editing. }
+              body_html: { type: string }
+              checked_at: { type: [string, "null"], format: date-time }
+              kukis: { type: array, items: { $ref: "#/components/schemas/Card" }, description: Oldest first. }

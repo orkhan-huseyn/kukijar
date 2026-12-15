@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/orkhan-huseyn/kukijar/internal/feature/clubs"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/drafts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/feed"
@@ -19,6 +20,7 @@ import (
 	"github.com/orkhan-huseyn/kukijar/internal/feature/notifications"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/reactions"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/roadmaps"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/saves"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
@@ -44,6 +46,8 @@ type Deps struct {
 	Discover      *discover.Service
 	Notifications *notifications.Service
 	Drafts        *drafts.Service
+	Roadmaps      *roadmaps.Service
+	Clubs         *clubs.Service
 }
 
 type Server struct{ Deps }
@@ -62,6 +66,7 @@ func New(d Deps) http.Handler {
 	s.inviteRoutes(mux)
 	s.discoverRoutes(mux)
 	s.draftRoutes(mux)
+	s.roadmapRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not_found", "No such endpoint.", "")
 	})

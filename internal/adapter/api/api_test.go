@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/orkhan-huseyn/kukijar/internal/feature/clubs"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/drafts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/feed"
@@ -20,6 +21,7 @@ import (
 	"github.com/orkhan-huseyn/kukijar/internal/feature/notifications"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/reactions"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/roadmaps"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/saves"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/tracks"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/users"
@@ -79,7 +81,8 @@ func newAPI(t *testing.T) (client, *auth.Verifier, *pgxpool.Pool) {
 	h := New(Deps{Cfg: cfg, Verifier: v, Users: us, Tracks: tracks.NewService(pool, us),
 		Posts: ps, Follows: follows.NewService(pool), Feed: feed.NewService(pool),
 		Reactions: reactions.NewService(pool, us), Saves: saves.NewService(pool, us), Discover: discover.NewService(pool),
-		Notifications: notifications.NewService(pool), Drafts: drafts.NewService(pool, us, ps)})
+		Notifications: notifications.NewService(pool), Drafts: drafts.NewService(pool, us, ps),
+		Roadmaps: roadmaps.NewService(pool, markdown.NewStep()), Clubs: clubs.NewService(pool, nil)})
 	return client{t, h}, v, pool
 }
 
