@@ -131,6 +131,17 @@ func TestClubPages(t *testing.T) {
 	if _, _, body = do("GET", "/reads/proofs", reader, nil, true); strings.Contains(body, `class="post-fab"`) {
 		t.Error("club page: Post button shows")
 	}
+	// The right column lists what you follow, except on pages with their own cards there.
+	if _, _, body = do("GET", "/reads", reader, nil, true); !strings.Contains(body, "Tracks you follow") {
+		t.Error("reads: no Tracks you follow")
+	}
+	if code, _, body := do("GET", "/tracks/new", reader, nil, true); code != 200 || strings.Contains(body, "Tracks you follow") || !strings.Contains(body, "What makes a good track") {
+		t.Errorf("new track: %d, right column is not the track tips", code)
+	}
+	// The feed filters by track with tabs that are links, so they work without JS.
+	if _, _, body = do("GET", "/", reader, nil, true); !strings.Contains(body, `role="tablist"`) || !strings.Contains(body, `<a role="tab" href="/" aria-selected="true" aria-current="page">All followed</a>`) {
+		t.Error("feed: no track tabs")
+	}
 
 	if _, _, body = do("GET", "/", nil, nil, false); !strings.Contains(body, `<a href="/reads">join a book club</a>`) {
 		t.Error("signed-out home: no link to the reads")

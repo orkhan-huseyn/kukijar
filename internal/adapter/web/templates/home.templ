@@ -1,32 +1,13 @@
 package templates
 
-import (
-	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
-)
-
-// HomePage is the signed-out home: everyone's newest kukis, filtered by topic.
+// HomePage is the signed-out home: everyone's newest kukis.
 type HomePage struct {
-	Topics []discover.TopTopicsRow
-	Active string // topic slug, "" = all
-	Cards  []Card
-	Next   string
-}
-
-func topicURL(slug string) string {
-	if slug == "" {
-		return "/"
-	}
-	return "/?topic=" + slug
+	Cards []Card
+	Next  string
 }
 
 templ HomeOut(p Page, h HomePage) {
 	@Layout(p) {
-		<nav class="chips-row" aria-label="Filter by topic">
-			@chip(h.Active == "", "/", "All", "")
-			for _, t := range h.Topics {
-				@chip(h.Active == t.Slug, topicURL(t.Slug), t.Name, "topic")
-			}
-		</nav>
 		<div class="feed-layout">
 			<div id="feed" class="feed-main">
 				<section class="welcome" aria-labelledby="welcome-h">
@@ -46,7 +27,7 @@ templ HomeOut(p Page, h HomePage) {
 					@PostCard(p, c)
 				}
 				if h.Next != "" {
-					<a class="btn older" href={ templ.SafeURL(topicURL(h.Active) + sep(h.Active) + "cursor=" + h.Next) }>Older kukis</a>
+					<a class="btn older" href={ templ.SafeURL("/?cursor=" + h.Next) }>Older kukis</a>
 				}
 				if len(h.Cards) > 0 {
 					<p class="feed-note">Newest first, from every topic. Sign in to follow just the tracks you want.</p>

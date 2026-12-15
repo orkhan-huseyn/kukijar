@@ -34,6 +34,7 @@ type Page struct {
 	RSS         string // absolute URL of the page's track feed, if any
 	Followed    []follows.FollowedTracksRow // right column, signed in
 	Topics      []discover.TopTopicsRow     // right column, signed out
+	Aside       templ.Component             // the page's own right-column cards, in place of what you follow
 	NoIndex     bool   // keep a public page out of search results; pages without a Canonical are kept out anyway
 }
 
@@ -303,7 +304,7 @@ templ sidebar(p Page) {
 	</header>
 }
 
-// rail is the right column: search, then what you follow (or, signed out, a way in and topics), then the site links.
+// rail is the right column: search, then the page's own cards or what you follow (signed out: a way in and topics), then the site links.
 templ rail(p Page) {
 	<aside class="rail" aria-label="Search and tracks">
 		<form class="search" action="/search" method="get" role="search">
@@ -311,7 +312,11 @@ templ rail(p Page) {
 			<label for="q" class="sr-only">Search</label>
 			<input id="q" name="q" type="search" placeholder="Search tracks, topics, people" value={ p.Query }/>
 		</form>
-		if p.Viewer != nil {
+		if p.Aside != nil {
+			<div class="rail-page">
+				@p.Aside
+			</div>
+		} else if p.Viewer != nil {
 			<nav class="rail-list" aria-labelledby="rail-tracks">
 				<h2 id="rail-tracks" class="section-label">Tracks you follow</h2>
 				for _, t := range p.Followed {
@@ -356,7 +361,16 @@ templ mobileHeader(p Page) {
 			<span class="wordmark" aria-hidden="true">kukijar</span>
 		</a>
 		if p.Viewer == nil {
-			<a class="btn btn-primary" href="/login">Sign in</a>
+			<span class="m-header-end">
+				<a class="round-btn" href="/explore" aria-label="Explore">
+					@searchIcon("21")
+				</a>
+				<a class="btn btn-primary" href="/login">Sign in</a>
+			</span>
+		} else if p.Active == "feed" {
+			<a class="round-btn" href="/following" aria-label="Manage what you follow">
+				@slidersIcon("22")
+			</a>
 		}
 	</header>
 }

@@ -187,12 +187,12 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, templates.Home(s.page(r, "kukijar", "feed")))
 }
 
-// homeOut is the signed-out home: everyone's newest kukis, optionally one topic.
+// homeOut is the signed-out home: everyone's newest kukis.
 func (s *Server) homeOut(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	p := s.page(r, "kukijar · Learn and build in public", "feed")
-	h := templates.HomePage{Active: r.URL.Query().Get("topic"), Topics: p.Topics}
-	items, next, err := s.feed.Public(ctx, h.Active, r.URL.Query().Get("cursor"))
+	var h templates.HomePage
+	items, next, err := s.feed.Public(ctx, "", r.URL.Query().Get("cursor"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
