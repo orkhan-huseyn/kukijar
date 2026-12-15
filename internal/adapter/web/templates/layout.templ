@@ -1,6 +1,12 @@
 package templates
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+
+	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/follows"
+)
 
 // Viewer is the signed-in user as the chrome needs it; nil when signed out.
 type Viewer struct {
@@ -8,7 +14,7 @@ type Viewer struct {
 	Name   string
 	Color  string
 	Photo  *string
-	Unread bool   // the dot on the bell
+	Unread bool   // the dot on Notifications
 	Theme  string // light | dark | system
 }
 
@@ -16,7 +22,8 @@ type Page struct {
 	Title       string
 	Description string
 	Canonical   string
-	Active      string // feed | explore | saved | me | notifications
+	Active      string // feed | explore | notifications | reads | saved | me
+	Root        bool   // one of the five tab screens on phones: shows the Post button
 	Viewer      *Viewer
 	CSRF        string
 	Content     bool   // page shows post content: load KaTeX
@@ -25,7 +32,8 @@ type Page struct {
 	OGThumb     string // absolute URL of a square image (e.g. an avatar), shown as a small card
 	OGType      string // "article" for posts, else website
 	RSS         string // absolute URL of the page's track feed, if any
-	Footer      bool   // show the site footer (house rules)
+	Followed    []follows.FollowedTracksRow // right column, signed in
+	Topics      []discover.TopTopicsRow     // right column, signed out
 	NoIndex     bool   // keep a public page out of search results; pages without a Canonical are kept out anyway
 }
 
@@ -69,7 +77,7 @@ const speculationRules = `<script type="speculationrules">{"prerender":[{"eagern
 {"not":{"selector_matches":"[rel~=nofollow], [target=_blank], [download]"}}
 ]}}]}</script>`
 
-// onProfile marks the top bar avatar on the viewer's own profile, either tab.
+// onProfile marks the tab bar avatar on the viewer's own profile, either tab.
 func onProfile(p Page) string {
 	if p.Active == "me" || p.Active == "saved" {
 		return "page"
@@ -86,7 +94,7 @@ func current(p Page, tab string) string {
 
 // Logo is the kukijar mark: a jar with a bitten cookie cut out of it, so the page shows through.
 // The lid and cookie animate when the .brand link is hovered (app.css). id must be unique per page
-// because the top bar and mobile header both render.
+// because the sidebar and mobile header both render.
 templ Logo(size, id string) {
 	<svg class="kj" width={ size } height={ size } viewBox="0 0 100 100" aria-hidden="true">
 		<defs>
@@ -186,42 +194,28 @@ templ cookieNotice() {
 	</section>
 }
 
+// Layout is the signed-in and public chrome: sidebar · page · right column on desktop,
+// header · page · tab bar on phones.
 templ Layout(p Page) {
 	@document(p) {
 		<a class="skip" href="#main">Skip to content</a>
-		@topBar(p)
 		@mobileHeader(p)
-		<main id="main">
-			{ children... }
-		</main>
-		if p.Footer {
-			@siteFoot(p)
-		}
+		<div class="shell">
+			@sidebar(p)
+			<main id="main">
+				{ children... }
+			</main>
+			@rail(p)
+		</div>
 		if p.Viewer != nil {
 			@tabBar(p)
+			if p.Root {
+				<a class="post-fab" href="/write" aria-label="Post a kuki">
+					@penIcon("24")
+				</a>
+			}
 		}
 	}
-}
-
-templ siteFoot(p Page) {
-	<footer class="site-foot">
-		<div class="site-foot-in">
-			<a class="brand" href="/" aria-label="kukijar home">
-				@Logo("20", "kk-foot")
-				<span class="wordmark" aria-hidden="true">kukijar</span>
-			</a>
-			<nav aria-label="Footer">
-				<a href="/explore">Explore</a>
-				<a href="/rules" aria-current={ current(p, "rules") }>House rules</a>
-				<a href="/privacy" aria-current={ current(p, "privacy") }>Privacy</a>
-				<a href="/explore">RSS feeds</a>
-				if p.Viewer == nil {
-					<a href="/login">Sign in</a>
-				}
-			</nav>
-			<span class="site-foot-tag">Follow what people learn, not everything they post.</span>
-		</div>
-	</footer>
 }
 
 // AuthLayout is the chrome-free centered page used by sign-in, welcome and invites.
@@ -237,36 +231,122 @@ templ AuthLayout(p Page) {
 	}
 }
 
-templ topBar(p Page) {
-	<header class="topbar">
-		<div class="topbar-in">
-			<a class="brand" href="/" aria-label="kukijar home">
-				@Logo("30", "kk-nav")
-				<span class="wordmark" aria-hidden="true">kukijar</span>
-			</a>
-			<nav class="nav" aria-label="Main">
-				<a href="/explore" aria-current={ current(p, "explore") }>Explore</a>
-				<a href="/reads" aria-current={ current(p, "reads") }>Reads</a>
-			</nav>
+func fill(on bool) string {
+	if on {
+		return "currentColor"
+	}
+	return "none"
+}
+
+// exploreStroke: the magnifier has no fill, so the active one is drawn thicker.
+func exploreStroke(on bool) string {
+	if on {
+		return "2.8"
+	}
+	return "1.9"
+}
+
+// unreadLabel is the Notifications link's name; the dot itself is hidden from screen readers.
+func unreadLabel(p Page) string {
+	if p.Viewer.Unread && p.Active != "notifications" {
+		return "Notifications, new since your last visit"
+	}
+	return "Notifications"
+}
+
+templ sidebar(p Page) {
+	<header class="sidebar">
+		<a class="brand" href="/" aria-label="kukijar home">
+			@Logo("32", "kk-nav")
+			<span class="wordmark" aria-hidden="true">kukijar</span>
+		</a>
+		<nav class="side-nav" aria-label="Main">
 			if p.Viewer != nil {
-				<form class="search" action="/search" method="get" role="search">
-					@searchIcon("16")
-					<label for="q" class="sr-only">Search</label>
-					<input id="q" name="q" type="search" placeholder="Search tracks, topics, people" value={ p.Query }/>
-				</form>
-				<a class="btn btn-primary" href="/write" aria-label="Post a kuki">
-					@plusIcon("16")
-					Post
+				<a href="/" aria-current={ current(p, "feed") }>
+					@houseIcon("26", p.Active == "feed")
+					Feed
 				</a>
-				@bell(p, "20")
-				<a class={ "avatar", "c-" + p.Viewer.Color } href={ templ.URL("/@" + p.Viewer.Handle) } aria-label="Your profile, tracks and saved kukis" aria-current={ onProfile(p) }>
-					@face(p.Viewer.Name, p.Viewer.Photo)
-				</a>
-			} else {
-				<a class="btn btn-primary" href="/login">Sign in</a>
 			}
-		</div>
+			<a href="/explore" aria-current={ current(p, "explore") }>
+				@exploreIcon("26", p.Active == "explore")
+				Explore
+			</a>
+			if p.Viewer != nil {
+				<a href="/notifications" aria-label={ unreadLabel(p) } aria-current={ current(p, "notifications") }>
+					@bellIcon("26", p.Active == "notifications", p.Viewer.Unread)
+					Notifications
+				</a>
+				<a href="/reads" aria-label="Reads (book clubs)" aria-current={ current(p, "reads") }>
+					@readsIcon("26", p.Active == "reads")
+					Reads
+				</a>
+				<a href="/saved" aria-current={ current(p, "saved") }>
+					<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill={ fill(p.Active == "saved") } stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"></path></svg>
+					Saved
+				</a>
+				<a href={ templ.URL("/@" + p.Viewer.Handle) } aria-current={ current(p, "me") }>
+					<span class={ "avatar", "c-" + p.Viewer.Color } aria-hidden="true">
+						@face(p.Viewer.Name, p.Viewer.Photo)
+					</span>
+					Profile
+				</a>
+			}
+		</nav>
+		if p.Viewer != nil {
+			<a class="btn btn-primary side-post" href="/write" aria-label="Post a kuki">
+				@penIcon("20")
+				Post a kuki
+			</a>
+		} else {
+			<a class="btn btn-primary side-post" href="/login">Sign in</a>
+		}
 	</header>
+}
+
+// rail is the right column: search, then what you follow (or, signed out, a way in and topics), then the site links.
+templ rail(p Page) {
+	<aside class="rail" aria-label="Search and tracks">
+		<form class="search" action="/search" method="get" role="search">
+			@searchIcon("18")
+			<label for="q" class="sr-only">Search</label>
+			<input id="q" name="q" type="search" placeholder="Search tracks, topics, people" value={ p.Query }/>
+		</form>
+		if p.Viewer != nil {
+			<nav class="rail-list" aria-labelledby="rail-tracks">
+				<h2 id="rail-tracks" class="section-label">Tracks you follow</h2>
+				for _, t := range p.Followed {
+					<a href={ templ.SafeURL("/@" + t.Handle + "/" + t.Slug) }>
+						<span class={ "rail-tile", "c-" + t.Color } aria-hidden="true">{ Initials(t.DisplayName) }</span>
+						<span class="rail-text"><strong>{ t.Title }</strong><span>{ t.DisplayName + " · " + statusLower(t.Status) }</span></span>
+					</a>
+				}
+				<a class="rail-manage" href="/following">
+					<span class="rail-tile" aria-hidden="true">
+						@slidersIcon("16")
+					</span>
+					Manage what you follow
+				</a>
+			</nav>
+		} else {
+			<section class="card rail-new" aria-labelledby="rail-new">
+				<h2 id="rail-new">New to kukijar?</h2>
+				<p>Reading is free. Sign in to follow just the tracks you want, react and post. New members start on probation, so the feed stays real.</p>
+				<a class="btn btn-primary" href="/login">Sign in</a>
+			</section>
+			if len(p.Topics) > 0 {
+				<nav class="rail-list" aria-labelledby="rail-topics">
+					<h2 id="rail-topics" class="section-label">Topics</h2>
+					for _, t := range p.Topics {
+						<a class="rail-topic" href={ templ.SafeURL("/t/" + t.Slug) }>
+							<strong>{ t.Name }</strong>
+							<span>{ fmt.Sprintf("%d learning", t.Learners) }</span>
+						</a>
+					}
+				</nav>
+			}
+		}
+		<p class="rail-links"><a href="/rules" aria-current={ current(p, "rules") }>House rules</a> · <a href="/privacy" aria-current={ current(p, "privacy") }>Privacy</a></p>
+	</aside>
 }
 
 templ mobileHeader(p Page) {
@@ -275,74 +355,64 @@ templ mobileHeader(p Page) {
 			@Logo("26", "kk-mnav")
 			<span class="wordmark" aria-hidden="true">kukijar</span>
 		</a>
-		if p.Viewer != nil {
-			<span class="m-header-icons">
-				<a class="icon-btn" href="/explore" aria-label="Search">
-					@searchIcon("22")
-				</a>
-				@bell(p, "21")
-			</span>
-		} else {
+		if p.Viewer == nil {
 			<a class="btn btn-primary" href="/login">Sign in</a>
 		}
 	</header>
 }
 
-// tabBar is the phone navigation; signed-in only (signed out, the header has Sign in).
+// tabBar is the phone navigation, icons only; signed-in only (signed out, the header has Sign in).
 templ tabBar(p Page) {
 	<nav class="tabbar" aria-label="Main">
-		<a href="/" aria-current={ feedTab(p) }>
-			<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>
-			Feed
+		<a href="/" aria-label="Feed" aria-current={ current(p, "feed") }>
+			@houseIcon("26", p.Active == "feed")
 		</a>
-		<a href="/explore" aria-current={ current(p, "explore") }>
-			@searchIcon("22")
-			Explore
+		<a href="/explore" aria-label="Explore" aria-current={ current(p, "explore") }>
+			@exploreIcon("26", p.Active == "explore")
 		</a>
-		<a class="tab-write" href="/write" aria-label="Post a kuki">
-			@plusIcon("22")
+		<a href="/reads" aria-label="Reads (book clubs)" aria-current={ current(p, "reads") }>
+			@readsIcon("26", p.Active == "reads")
 		</a>
-		<a href="/reads" aria-current={ current(p, "reads") }>
-			<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10.3 5.2 7.9 4.5 4 4.5v14c3.9 0 6.3.7 8 2 1.7-1.3 4.1-2 8-2v-14c-3.9 0-6.3.7-8 2Z"></path><path d="M12 6.5v14"></path></svg>
-			Reads
+		<a href="/notifications" aria-label={ unreadLabel(p) } aria-current={ current(p, "notifications") }>
+			@bellIcon("26", p.Active == "notifications", p.Viewer.Unread)
 		</a>
-		<a href={ templ.URL("/@" + p.Viewer.Handle) } aria-current={ onProfile(p) }>
+		<a href={ templ.URL("/@" + p.Viewer.Handle) } aria-label="Your profile" aria-current={ onProfile(p) }>
 			<span class={ "avatar", "c-" + p.Viewer.Color } aria-hidden="true">
 				@face(p.Viewer.Name, p.Viewer.Photo)
 			</span>
-			Me
 		</a>
 	</nav>
 }
 
-// feedTab: Notifications is pushed from the feed, so the Feed tab stays active there.
-func feedTab(p Page) string {
-	if p.Active == "notifications" {
-		return "page"
-	}
-	return current(p, "feed")
+templ houseIcon(size string, on bool) {
+	<svg aria-hidden="true" width={ size } height={ size } viewBox="0 0 24 24" fill={ fill(on) } stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>
 }
 
-func bellFill(on bool) string {
-	if on {
-		return "currentColor"
-	}
-	return "none"
+templ exploreIcon(size string, on bool) {
+	<svg aria-hidden="true" width={ size } height={ size } viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={ exploreStroke(on) } stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
 }
 
-// bell links to Notifications. Unread is a dot, never a number.
-templ bell(p Page, size string) {
-	{{ on := p.Active == "notifications" }}
-	{{ label := "Notifications" }}
-	if p.Viewer.Unread && !on {
-		{{ label = "Notifications, new since your last visit" }}
-	}
-	<a class="bell" href="/notifications" aria-label={ label } aria-current={ current(p, "notifications") }>
-		<svg aria-hidden="true" width={ size } height={ size } viewBox="0 0 24 24" fill={ bellFill(on) } stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Z"></path><path d="M10 20a2.2 2.2 0 0 0 4 0"></path></svg>
-		if p.Viewer.Unread && !on {
+// readsIcon: filled, the book's spine is cut out in the page colour.
+templ readsIcon(size string, on bool) {
+	<svg class={ "reads-icon", templ.KV("on", on) } aria-hidden="true" width={ size } height={ size } viewBox="0 0 24 24" fill={ fill(on) } stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10.3 5.2 7.9 4.5 4 4.5v14c3.9 0 6.3.7 8 2 1.7-1.3 4.1-2 8-2v-14c-3.9 0-6.3.7-8 2Z"></path><path d="M12 6.5v14"></path></svg>
+}
+
+// bellIcon shows unread as a dot, never a number, and none on Notifications itself.
+templ bellIcon(size string, on, unread bool) {
+	<span class="bell">
+		<svg aria-hidden="true" width={ size } height={ size } viewBox="0 0 24 24" fill={ fill(on) } stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Z"></path><path d="M10 20a2.2 2.2 0 0 0 4 0"></path></svg>
+		if unread && !on {
 			<span class="bell-dot" aria-hidden="true"></span>
 		}
-	</a>
+	</span>
+}
+
+templ penIcon(size string) {
+	<svg aria-hidden="true" width={ size } height={ size } viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg>
+}
+
+templ slidersIcon(size string) {
+	<svg aria-hidden="true" width={ size } height={ size } viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"></path><circle cx="16" cy="7" r="2"></circle><circle cx="8" cy="17" r="2"></circle></svg>
 }
 
 templ searchIcon(size string) {

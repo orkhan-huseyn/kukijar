@@ -112,17 +112,24 @@ func TestClubPages(t *testing.T) {
 		t.Errorf("newcomer start: %d", code)
 	}
 
-	// Reads: in the nav for everyone, and in the tab bar in place of Saved. Saved marks Me.
-	if code, _, body := do("GET", "/reads", nil, nil, false); code != 200 || !strings.Contains(body, `<a href="/reads" aria-current="page">Reads</a>`) || !strings.Contains(body, "Proofs") {
+	// Reads: open to everyone, and in the tab bar; Saved is not. Saved marks your profile.
+	if code, _, body := do("GET", "/reads", nil, nil, false); code != 200 || !strings.Contains(body, "Proofs") {
 		t.Errorf("reads signed out: %d", code)
 	}
 	_, _, body := do("GET", "/reads", reader, nil, true)
-	if tabs := body[strings.Index(body, `class="tabbar"`):]; !strings.Contains(tabs, `href="/reads" aria-current="page"`) || strings.Contains(tabs, `href="/saved"`) {
+	if tabs := body[strings.Index(body, `class="tabbar"`):]; !strings.Contains(tabs, `href="/reads" aria-label="Reads (book clubs)" aria-current="page"`) || strings.Contains(tabs, `href="/saved"`) {
 		t.Error("tab bar: no Reads, or Saved is still there")
 	}
 	_, _, body = do("GET", "/saved", reader, nil, true)
-	if tabs := body[strings.Index(body, `class="tabbar"`):]; !strings.Contains(tabs, `href="/@reader" aria-current="page"`) {
-		t.Error("saved: Me is not marked")
+	if tabs := body[strings.Index(body, `class="tabbar"`):]; !strings.Contains(tabs, `href="/@reader" aria-label="Your profile" aria-current="page"`) {
+		t.Error("saved: your profile is not marked")
+	}
+	// The phone Post button is on the five tab screens only, not on pushed ones.
+	if !strings.Contains(body, `class="post-fab"`) {
+		t.Error("saved: no Post button")
+	}
+	if _, _, body = do("GET", "/reads/proofs", reader, nil, true); strings.Contains(body, `class="post-fab"`) {
+		t.Error("club page: Post button shows")
 	}
 
 	if _, _, body = do("GET", "/", nil, nil, false); !strings.Contains(body, `<a href="/reads">join a book club</a>`) {

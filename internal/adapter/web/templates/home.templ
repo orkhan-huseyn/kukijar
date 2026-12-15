@@ -1,7 +1,6 @@
 package templates
 
 import (
-	"fmt"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
 )
 
@@ -29,21 +28,6 @@ templ HomeOut(p Page, h HomePage) {
 			}
 		</nav>
 		<div class="feed-layout">
-			<aside class="feed-side" aria-label="Topics">
-				<h2 class="section-label">Topics</h2>
-				<a class="side-track side-topic" href="/" aria-current={ ariaCurrent(h.Active == "") }><strong>All topics</strong></a>
-				for _, t := range h.Topics {
-					<a class="side-track side-topic" href={ templ.SafeURL(topicURL(t.Slug)) } aria-current={ ariaCurrent(h.Active == t.Slug) }>
-						<strong>{ t.Name }</strong>
-						<span class="muted small">{ fmt.Sprintf("%d learning", t.Learners) }</span>
-					</a>
-				}
-				<a class="manage" href="/explore">All topics in Explore →</a>
-				<div class="want-post">
-					<strong>Want to post?</strong>
-					<p>Anyone can post. Sign in and start a track. New members start on probation, so the feed stays real.</p>
-				</div>
-			</aside>
 			<div id="feed" class="feed-main">
 				<section class="welcome" aria-labelledby="welcome-h">
 					<h1 id="welcome-h">Follow what people learn, not everything they post.</h1>
