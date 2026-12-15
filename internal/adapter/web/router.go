@@ -138,7 +138,7 @@ func NewRouter(d Deps) http.Handler {
 	root := http.NewServeMux()
 	root.Handle("/api/", analytics.Visitors(withZone(applog.Requests(api.New(api.Deps{Cfg: d.Cfg, Verifier: d.Verifier, Apple: d.Apple, Users: d.Users, Tracks: d.Tracks,
 		Posts: d.Posts, Media: d.Media, Follows: d.Follows, Feed: d.Feed, Reactions: d.Reactions, Saves: d.Saves,
-		Discover: d.Discover, Notifications: d.Notifications}), api.Panic))))
+		Discover: d.Discover, Notifications: d.Notifications, Drafts: d.Drafts}), api.Panic))))
 	root.Handle("/", pages)
 	return root
 }

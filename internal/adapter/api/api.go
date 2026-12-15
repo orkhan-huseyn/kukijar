@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/drafts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/feed"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/follows"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/media"
@@ -42,6 +43,7 @@ type Deps struct {
 	Saves         *saves.Service
 	Discover      *discover.Service
 	Notifications *notifications.Service
+	Drafts        *drafts.Service
 }
 
 type Server struct{ Deps }
@@ -59,6 +61,7 @@ func New(d Deps) http.Handler {
 	s.notificationRoutes(mux)
 	s.inviteRoutes(mux)
 	s.discoverRoutes(mux)
+	s.draftRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not_found", "No such endpoint.", "")
 	})
@@ -151,6 +154,10 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 			return
 		}
 		writeErr(w, http.StatusForbidden, "forbidden", "You can't do that.", "")
+	case errors.Is(err, apperr.ErrConflict):
+		writeErr(w, http.StatusConflict, "conflict", "This changed somewhere else. Load it again.", "")
+	case errors.Is(err, apperr.ErrGone):
+		writeErr(w, http.StatusGone, "gone", "This was deleted.", "")
 	case errors.Is(err, apperr.ErrRateLimited):
 		writeErr(w, http.StatusTooManyRequests, "rate_limited", "You've used today's posts. Come back tomorrow.", "")
 	case errors.As(err, &tooBig):

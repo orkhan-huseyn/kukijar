@@ -11,8 +11,10 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/orkhan-huseyn/kukijar/internal/feature/discover"
+	"github.com/orkhan-huseyn/kukijar/internal/feature/drafts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/feed"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/follows"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/notifications"
@@ -67,17 +69,31 @@ func items(m map[string]any, key string) []any { l, _ := m[key].([]any); return 
 
 // TestAPI walks the mobile app's main screens: sign-in, onboarding, a track and a kuki, following,
 // reacting and saving, notifications, invites and explore.
-func TestAPI(t *testing.T) {
+// newAPI is the API on a fresh test database.
+func newAPI(t *testing.T) (client, *auth.Verifier, *pgxpool.Pool) {
 	pool := dbtest.Pool(t)
-	ctx := context.Background()
 	cfg := config.Config{AppURL: "https://kuki.test", SessionSecret: "k"}
 	v := auth.NewVerifier(cfg.SessionSecret)
 	us := users.NewService(pool)
+	ps := posts.NewService(pool, us, markdown.New("/media/"))
 	h := New(Deps{Cfg: cfg, Verifier: v, Users: us, Tracks: tracks.NewService(pool, us),
-		Posts: posts.NewService(pool, us, markdown.New("/media/")), Follows: follows.NewService(pool), Feed: feed.NewService(pool),
+		Posts: ps, Follows: follows.NewService(pool), Feed: feed.NewService(pool),
 		Reactions: reactions.NewService(pool, us), Saves: saves.NewService(pool, us), Discover: discover.NewService(pool),
-		Notifications: notifications.NewService(pool)})
-	c := client{t, h}
+		Notifications: notifications.NewService(pool), Drafts: drafts.NewService(pool, us, ps)})
+	return client{t, h}, v, pool
+}
+
+// person signs a new person in and onboards them; n makes the user id unique.
+func (c client) person(v *auth.Verifier, n int, handle string) string {
+	c.t.Helper()
+	tok := v.Issue(auth.Actor{UserID: fmt.Sprintf("00000000-0000-0000-0000-%012d", n), Provider: "github"})
+	c.want(201, "POST", "/api/v1/me", tok, map[string]string{"handle": handle, "display_name": handle})
+	return tok
+}
+
+func TestAPI(t *testing.T) {
+	c, v, pool := newAPI(t)
+	h, ctx := c.h, context.Background()
 
 	// Sign-in: the app trades the handoff code and its PKCE verifier for a token.
 	verifier, challenge := auth.NewPKCE()
