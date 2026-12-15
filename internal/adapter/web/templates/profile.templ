@@ -30,32 +30,32 @@ type ProfilePage struct {
 templ Profile(p Page, pr ProfilePage) {
 	@Layout(p) {
 		<section class="profile-head">
-			<span class={ "avatar", "avatar-profile", "c-" + pr.User.Color } aria-hidden="true">
-				@face(pr.User.DisplayName, pr.User.AvatarPath)
-			</span>
-			<div class="profile-info">
-				<h1>{ pr.User.DisplayName }</h1>
-				<span class="muted">{ "@" + pr.User.Handle }</span>
-				if pr.User.Bio != "" {
-					<p class="bio">{ pr.User.Bio }</p>
+			<div class="profile-top">
+				<span class={ "avatar", "avatar-profile", "c-" + pr.User.Color } aria-hidden="true">
+					@face(pr.User.DisplayName, pr.User.AvatarPath)
+				</span>
+				if pr.IsMe {
+					@editProfile("m-only")
+				} else if len(pr.Tracks) > 0 {
+					@FollowPicker(p, pr.User.DisplayName, pr.User.ID, pr.Tracks, pr.Follow, "/@"+pr.User.Handle)
 				}
-				<div class="profile-facts">
-					if pr.InvitedBy != nil {
-						<span>Invited by <a href={ templ.SafeURL("/@" + pr.InvitedBy.Handle) }>{ pr.InvitedBy.DisplayName }</a></span>
-					}
-					<span>{ profileStats(pr) }</span>
-				</div>
 			</div>
-			if pr.IsMe {
-				<div class="me-actions">
-					<a class="btn btn-outline" href="/settings/profile">
-						<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4Z"></path><path d="m13.5 6.5 4 4"></path></svg>
-						Edit profile
-					</a>
-				</div>
-			} else if !pr.IsMe && len(pr.Tracks) > 0 {
-				@FollowPicker(p, pr.User.DisplayName, pr.User.ID, pr.Tracks, pr.Follow, "/@"+pr.User.Handle)
+			<div class="profile-name">
+				<h1>{ pr.User.DisplayName }</h1>
+				<span class="profile-handle">{ "@" + pr.User.Handle }</span>
+				if pr.IsMe {
+					@editProfile("d-only")
+				}
+			</div>
+			if pr.User.Bio != "" {
+				<p class="bio">{ pr.User.Bio }</p>
 			}
+			<div class="profile-facts">
+				if pr.InvitedBy != nil {
+					<span>Invited by <a href={ templ.SafeURL("/@" + pr.InvitedBy.Handle) }>{ pr.InvitedBy.DisplayName }</a></span>
+				}
+				<span>{ profileStats(pr) }</span>
+			</div>
 		</section>
 		if pr.IsMe {
 			@standing(pr)
@@ -310,6 +310,14 @@ func boolString(b bool) string {
 }
 
 // profileStats is "4 tracks · posting since Mar" (with the year when it isn't this year).
+// editProfile is the small quiet pill: on the name line on desktop, beside the avatar on phones.
+templ editProfile(where string) {
+	<a class={ "edit-pill", where } href="/settings/profile">
+		<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4Z"></path><path d="m13.5 6.5 4 4"></path></svg>
+		Edit profile
+	</a>
+}
+
 func profileStats(pr ProfilePage) string {
 	since := pr.User.CreatedAt.Format("Jan")
 	if pr.User.CreatedAt.Year() != time.Now().Year() {

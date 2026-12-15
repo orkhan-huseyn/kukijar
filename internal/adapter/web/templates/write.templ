@@ -87,6 +87,7 @@ func (w WritePage) leftText() string {
 var attachLabels = map[string]string{"code": "Code", "quote": "Quote", "picture": "Picture", "formula": "Formula", "diagram": "Diagram"}
 
 templ Write(p Page, w WritePage) {
+	{{ p.Aside = writeTips() }}
 	@Layout(p) {
 		<div class="cmp-page">
 			<h1 class="d-only">{ w.label() }</h1>
@@ -192,22 +193,26 @@ templ Write(p Page, w WritePage) {
 						}
 					</footer>
 				</form>
-				<aside class="cmp-tips">
-					<h2>What makes a good kuki</h2>
-					<ul>
-						<li><strong>Your own words.</strong> Write what you understood. Don’t paste AI-generated text; readers can mark it as slop.</li>
-						<li><strong>Show the real work.</strong> Code, a link, a source, a formula or a screenshot, so readers can check it.</li>
-						<li><strong>Building something?</strong> Show what you learned, not just that you launched.</li>
-						<li><strong>Mistakes count.</strong> What broke and how you fixed it is often the most useful part.</li>
-						<li><strong>One idea, short.</strong> Lead with the point: the feed shows only chunk 1. Add chunks for the details.</li>
-					</ul>
-					<a href="/rules">Read the house rules</a>
-				</aside>
 			</div>
 		</div>
 		@templ.JSONScript("compose-data", w.editorData())
 		<script src={ asset("/static/js/editor.js") } defer></script>
 	}
+}
+
+// writeTips is the right column of Post a kuki; phones, with no House rules link elsewhere, keep the link.
+templ writeTips() {
+<aside class="cmp-tips">
+	<h2>What makes a good kuki</h2>
+	<ul>
+		<li><strong>Your own words.</strong> Write what you understood. Don’t paste AI-generated text; readers can mark it as slop.</li>
+		<li><strong>Show the real work.</strong> Code, a link, a source, a formula or a screenshot, so readers can check it.</li>
+		<li><strong>Building something?</strong> Show what you learned, not just that you launched.</li>
+		<li><strong>Mistakes count.</strong> What broke and how you fixed it is often the most useful part.</li>
+		<li><strong>One idea, short.</strong> Lead with the point: the feed shows only chunk 1. Add chunks for the details.</li>
+	</ul>
+	<a class="m-only" href="/rules">Read the house rules</a>
+</aside>
 }
 
 templ postButton(w WritePage) {

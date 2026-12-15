@@ -37,12 +37,17 @@ func ariaCurrent(on bool) string {
 
 templ Feed(p Page, f FeedPage) {
 	@Layout(p) {
-		<nav class="chips-row" aria-label="Filter by track">
-			@chip(f.Active == "", "/", "All", "")
-			for _, t := range f.Followed {
-				@chip(f.Active == t.ID, filterURL(t.ID), t.Title, t.Color)
-			}
-		</nav>
+		<div class="feed-tabs">
+			<div role="tablist" aria-label="Tracks you follow">
+				@trackTab(f.Active == "", "/", "All followed")
+				for _, t := range f.Followed {
+					@trackTab(f.Active == t.ID, filterURL(t.ID), t.Title)
+				}
+			</div>
+			<a class="round-btn d-only" href="/following" aria-label="Manage what you follow">
+				@slidersIcon("22")
+			</a>
+		</div>
 		<div class="feed-layout">
 			<div id="feed" class="feed-main">
 				for _, pr := range f.Prompts {
@@ -86,13 +91,9 @@ func statusLower(s string) string {
 	return s
 }
 
-templ chip(on bool, href, label, color string) {
-	<a class="feed-chip" href={ templ.SafeURL(href) } aria-current={ ariaCurrent(on) }>
-		if color != "" {
-			<span class={ "dot", "c-" + color } aria-hidden="true"></span>
-		}
-		{ label }
-	</a>
+// trackTab filters the feed by a link, so it works without JS.
+templ trackTab(on bool, href, label string) {
+	<a role="tab" href={ templ.SafeURL(href) } aria-selected={ boolString(on) } aria-current={ ariaCurrent(on) }>{ label }</a>
 }
 
 templ prompt(p Page, pr follows.PendingPromptsRow) {

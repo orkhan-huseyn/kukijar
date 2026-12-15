@@ -15,6 +15,7 @@ type PostFold struct {
 }
 
 templ Post(p Page, t *posts.Thread, following bool, social Social, fold PostFold) {
+	{{ p.Aside = postAside(p, t, following) }}
 	@Layout(p) {
 		<div class="post-layout">
 			<a class="back" href="/">← Back to feed</a>
@@ -91,31 +92,6 @@ templ Post(p Page, t *posts.Thread, following bool, social Social, fold PostFold
 					}
 				</nav>
 			</div>
-			<aside class="post-aside">
-				<div class="card track-side">
-					<h2><a href={ templ.SafeURL(trackURL(t)) }>{ t.Track.Title }</a></h2>
-					if t.Track.Description != "" {
-						<p class="muted">{ t.Track.Description }</p>
-					}
-					<div class="chips">
-						<span class={ "status", "status-" + t.Track.Status }>{ statusLabel(t.Track.Status) }</span>
-						<span class="status">{ postsLabel(t.Total) }</span>
-					</div>
-					@TrackActions(p, t.Track.ID, following, p.Viewer == nil || p.Viewer.Handle != t.Author.Handle, "/p/"+t.Post.Slug)
-				</div>
-				<figure class="share-preview">
-					<figcaption class="section-label">Share card preview</figcaption>
-					<img src={ p.OGImage } alt="" width="1200" height="630" loading="lazy"/>
-					<p class="muted small">Shown on LinkedIn and X; links back here.</p>
-				</figure>
-				if t.Others > 0 && t.Topic.Slug != "" {
-					<p class="card others-side">
-						<strong>{ fmt.Sprintf("%d %s", t.Others, plural(t.Others, "other", "others")) }</strong>
-						{ plural(t.Others, " is", " are") } learning { t.Topic.Name }.
-						<a href={ templ.SafeURL("/t/" + t.Topic.Slug) }>See their tracks →</a>
-					</p>
-				}
-			</aside>
 		</div>
 		if isAuthor(p, t) {
 			<dialog class="cmp-dialog rme-dialog kuki-dlg" id="kuki-delete-dlg" aria-labelledby="kuki-del-h" aria-describedby="kuki-del-d">
@@ -123,6 +99,37 @@ templ Post(p Page, t *posts.Thread, following bool, social Social, fold PostFold
 			</dialog>
 		}
 	}
+}
+
+// postAside is the kuki page's right column: its track, the share card and others on the topic.
+templ postAside(p Page, t *posts.Thread, following bool) {
+	@trackSide(p, t, following, p.Viewer == nil || p.Viewer.Handle != t.Author.Handle, "/p/"+t.Post.Slug)
+	<figure class="share-preview">
+		<figcaption class="section-label">Share card preview</figcaption>
+		<img src={ p.OGImage } alt="" width="1200" height="630" loading="lazy"/>
+		<p class="muted small">Shown on LinkedIn and X; links back here.</p>
+	</figure>
+	if t.Others > 0 && t.Topic.Slug != "" {
+		<p class="card others-side">
+			<strong>{ fmt.Sprintf("%d %s", t.Others, plural(t.Others, "other", "others")) }</strong>
+			{ plural(t.Others, " is", " are") } learning { t.Topic.Name }.
+			<a href={ templ.SafeURL("/t/" + t.Topic.Slug) }>See their tracks →</a>
+		</p>
+	}
+}
+
+templ trackSide(p Page, t *posts.Thread, following, canFollow bool, back string) {
+	<div class="card track-side">
+		<h2><a href={ templ.SafeURL(trackURL(t)) }>{ t.Track.Title }</a></h2>
+		if t.Track.Description != "" {
+			<p class="muted">{ t.Track.Description }</p>
+		}
+		<div class="chips">
+			<span class={ "status", "status-" + t.Track.Status }>{ statusLabel(t.Track.Status) }</span>
+			<span class="status">{ postsLabel(t.Total) }</span>
+		</div>
+		@TrackActions(p, t.Track.ID, following, canFollow, back)
+	</div>
 }
 
 // kukiMenu is the author's ⋯ menu. Delete opens a dialog; without JS it goes to a page that asks.
@@ -176,6 +183,7 @@ templ PostDelete(p Page, t *posts.Thread) {
 
 // PostDeleted is the answer to a delete. Undo lives only here: the page can't be opened again.
 templ PostDeleted(p Page, t *posts.Thread) {
+	{{ p.Aside = deletedAside(p, t) }}
 	@Layout(p) {
 		<div class="post-layout kuki-gone">
 			<a class="back" href="/">← Back to feed</a>
@@ -194,21 +202,15 @@ templ PostDeleted(p Page, t *posts.Thread) {
 					<span class="gone-hint">Undo works until you leave this <span class="d-only">page</span><span class="m-only">screen</span>.</span>
 				</section>
 			</div>
-			<aside class="post-aside">
-				<div class="card track-side">
-					<h2><a href={ templ.SafeURL(trackURL(t)) }>{ t.Track.Title }</a></h2>
-					if t.Track.Description != "" {
-						<p class="muted">{ t.Track.Description }</p>
-					}
-					<div class="chips">
-						<span class={ "status", "status-" + t.Track.Status }>{ statusLabel(t.Track.Status) }</span>
-						<span class="status">{ postsLabel(t.Total) }</span>
-					</div>
-					@TrackActions(p, t.Track.ID, false, false, trackURL(t))
-				</div>
-			</aside>
 		</div>
 	}
+}
+
+// deletedAside: phones show only the answer, as before.
+templ deletedAside(p Page, t *posts.Thread) {
+	<div class="d-only">
+		@trackSide(p, t, false, false, trackURL(t))
+	</div>
 }
 
 // foldBox tells the author why readers folded their kuki and how it opens again. Only they see it.

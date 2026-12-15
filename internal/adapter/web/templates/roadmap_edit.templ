@@ -51,6 +51,7 @@ func stepName(st roadmaps.StepInput) string {
 }
 
 templ RoadmapEdit(p Page, f RoadmapForm) {
+	{{ p.Aside = roadmapAside() }}
 	@Layout(p) {
 		<div class="nt-page rme-page">
 			<div class="nt-head">
@@ -141,19 +142,6 @@ templ RoadmapEdit(p Page, f RoadmapForm) {
 					</div>
 					<p class="sr-only" aria-live="polite" data-live></p>
 				</form>
-				<aside class="nt-aside d-only">
-					<div class="card nt-tips">
-						<h2>How roadmaps work</h2>
-						<ul>
-							<li>Made a plan with AI or in a doc? Paste each part into its step, as it is.</li>
-							<li>Check a step on the Roadmap tab when it’s done.</li>
-							<li>Pick a step when you post a kuki. It shows under that step.</li>
-							<li>A step checked without a kuki shows faint. Show the real work.</li>
-							<li>Drag a step by its handle to reorder. With a keyboard, focus the handle and use the arrow keys.</li>
-							<li>Deleting a step never deletes its kukis.</li>
-						</ul>
-					</div>
-				</aside>
 			</div>
 		</div>
 		<dialog class="cmp-dialog rme-dialog" id="rme-step-dlg" aria-labelledby="rme-step-h" aria-describedby="rme-step-d">
@@ -265,4 +253,21 @@ templ RoadmapDelete(p Page, f RoadmapForm) {
 			</div>
 		</div>
 	}
+}
+
+// roadmapAside is the right column of the roadmap editor; phones leave it out.
+templ roadmapAside() {
+	<aside class="nt-aside d-only">
+		<div class="card nt-tips">
+			<h2>How roadmaps work</h2>
+			<ul>
+				<li>Made a plan with AI or in a doc? Paste each part into its step, as it is.</li>
+				<li>Check a step on the Roadmap tab when it’s done.</li>
+				<li>Pick a step when you post a kuki. It shows under that step.</li>
+				<li>A step checked without a kuki shows faint. Show the real work.</li>
+				<li>Drag a step by its handle to reorder. With a keyboard, focus the handle and use the arrow keys.</li>
+				<li>Deleting a step never deletes its kukis.</li>
+			</ul>
+		</div>
+	</aside>
 }

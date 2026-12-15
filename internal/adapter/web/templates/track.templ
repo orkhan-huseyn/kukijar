@@ -235,6 +235,7 @@ func backHref(f TrackForm, p Page) string { h, _, _ := f.back(p); return h }
 // NewTrack is one page for both widths: the phone hides the aside and moves Create into the header.
 // It also edits a track (f.EditID), with the same fields and the link locked.
 templ NewTrack(p Page, f TrackForm) {
+	{{ p.Aside = trackAside(p, f) }}
 	@Layout(p) {
 		<div class="nt-page">
 			<div class="nt-head">
@@ -285,62 +286,6 @@ templ NewTrack(p Page, f TrackForm) {
 				} else {
 					@trackForm(p, f)
 				}
-				<aside class="nt-aside d-only">
-					<div class="nt-preview-wrap">
-						<h2 class="nt-eyebrow">Preview on your profile</h2>
-						<div class="card nt-preview">
-							<div class="nt-pv-who">
-								<span class={ "avatar", "nt-av", "c-" + p.Viewer.Color } aria-hidden="true">
-									@face(p.Viewer.Name, p.Viewer.Photo)
-								</span>
-								<strong>{ p.Viewer.Name }</strong>
-								<span class="nt-pv-status">
-									@statusIcon(f.status())
-									{ statusLabel(f.status()) }
-								</span>
-							</div>
-							<strong class={ "nt-pv-title", templ.KV("is-empty", f.Title == "") } data-pv-title>
-								if f.Title == "" {
-									Your track’s name
-								} else {
-									{ f.Title }
-								}
-							</strong>
-							<p class="nt-pv-desc" data-pv-desc hidden?={ f.Description == "" }>{ f.Description }</p>
-							<div class="topics topics-line nt-pv-topics" data-pv-topics>
-								for _, t := range f.topicList() {
-									<span class="topic-chip" title={ t }>{ t }</span>
-								}
-							</div>
-							<div class="nt-pv-foot">
-								@ActivityStrip(f.Weeks)
-								if f.editing() {
-									<span class="muted small">{ fmt.Sprintf("%d %s · last 12 weeks", f.RecentPosts, plural(int(f.RecentPosts), "kuki", "kukis")) }</span>
-								} else {
-									<span class="muted small">No kukis yet</span>
-								}
-							</div>
-						</div>
-					</div>
-					<div class="card nt-tips">
-						if f.editing() {
-							<h2>Before you change it</h2>
-							<ul>
-								<li>Keep it about the same subject. If you’re learning something new, start a new track so followers can choose.</li>
-								<li>Renaming doesn’t move kukis or followers, and the link stays the same.</li>
-								<li>Topics only affect Explore, never anyone’s feed.</li>
-							</ul>
-						} else {
-							<h2>What makes a good track</h2>
-							<ul>
-								<li>One thing you’re learning, named so a stranger knows what to expect.</li>
-								<li>Separate tracks for separate subjects. People follow tracks, not you, so they pick only what they care about.</li>
-								<li>Every kuki goes in a track. Show the real work: code, a proof, a source, a mistake.</li>
-							</ul>
-						}
-						<a href="/rules">Read the house rules</a>
-					</div>
-				</aside>
 			</div>
 		</div>
 		if f.CreatedID == "" && !f.Saved {
@@ -703,4 +648,63 @@ func followScope(all, long bool) string {
 		return "Follows only this track"
 	}
 	return "Only this track"
+}
+
+// trackAside is the right column of New track and Edit track; phones leave it out.
+templ trackAside(p Page, f TrackForm) {
+	<aside class="nt-aside d-only">
+		<div class="nt-preview-wrap">
+			<h2 class="nt-eyebrow">Preview on your profile</h2>
+			<div class="card nt-preview">
+				<div class="nt-pv-who">
+					<span class={ "avatar", "nt-av", "c-" + p.Viewer.Color } aria-hidden="true">
+						@face(p.Viewer.Name, p.Viewer.Photo)
+					</span>
+					<strong>{ p.Viewer.Name }</strong>
+					<span class="nt-pv-status">
+						@statusIcon(f.status())
+						{ statusLabel(f.status()) }
+					</span>
+				</div>
+				<strong class={ "nt-pv-title", templ.KV("is-empty", f.Title == "") } data-pv-title>
+					if f.Title == "" {
+						Your track’s name
+					} else {
+						{ f.Title }
+					}
+				</strong>
+				<p class="nt-pv-desc" data-pv-desc hidden?={ f.Description == "" }>{ f.Description }</p>
+				<div class="topics topics-line nt-pv-topics" data-pv-topics>
+					for _, t := range f.topicList() {
+						<span class="topic-chip" title={ t }>{ t }</span>
+					}
+				</div>
+				<div class="nt-pv-foot">
+					@ActivityStrip(f.Weeks)
+					if f.editing() {
+						<span class="muted small">{ fmt.Sprintf("%d %s · last 12 weeks", f.RecentPosts, plural(int(f.RecentPosts), "kuki", "kukis")) }</span>
+					} else {
+						<span class="muted small">No kukis yet</span>
+					}
+				</div>
+			</div>
+		</div>
+		<div class="card nt-tips">
+			if f.editing() {
+				<h2>Before you change it</h2>
+				<ul>
+					<li>Keep it about the same subject. If you’re learning something new, start a new track so followers can choose.</li>
+					<li>Renaming doesn’t move kukis or followers, and the link stays the same.</li>
+					<li>Topics only affect Explore, never anyone’s feed.</li>
+				</ul>
+			} else {
+				<h2>What makes a good track</h2>
+				<ul>
+					<li>One thing you’re learning, named so a stranger knows what to expect.</li>
+					<li>Separate tracks for separate subjects. People follow tracks, not you, so they pick only what they care about.</li>
+					<li>Every kuki goes in a track. Show the real work: code, a proof, a source, a mistake.</li>
+				</ul>
+			}
+		</div>
+	</aside>
 }
