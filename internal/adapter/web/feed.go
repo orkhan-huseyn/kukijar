@@ -11,12 +11,10 @@ import (
 // feedPage is the signed-in home: posts from followed tracks, newest first.
 func (s *Server) feedPage(w http.ResponseWriter, r *http.Request) {
 	ctx, actor := r.Context(), auth.ActorFrom(r.Context())
-	f := templates.FeedPage{Active: r.URL.Query().Get("track")}
+	p := s.page(r, "Feed · kukijar", "feed")
+	p.Content = true
+	f := templates.FeedPage{Active: r.URL.Query().Get("track"), Followed: p.Followed}
 	var err error
-	if f.Followed, err = s.follows.Followed(ctx, actor); err != nil {
-		s.fail(w, r, err)
-		return
-	}
 	if f.Prompts, err = s.follows.Prompts(ctx, actor); err != nil {
 		s.fail(w, r, err)
 		return
@@ -31,8 +29,6 @@ func (s *Server) feedPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	p := s.page(r, "Feed · kukijar", "feed")
-	p.Content = true
 	s.render(w, r, http.StatusOK, templates.Feed(p, f))
 }
 

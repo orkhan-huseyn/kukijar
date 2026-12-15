@@ -1,7 +1,6 @@
 package templates
 
 import (
-	"fmt"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/follows"
 )
 
@@ -11,14 +10,6 @@ type FeedPage struct {
 	Active    string // track filter, "" = all
 	Cards     []Card
 	Next      string
-}
-
-func (f FeedPage) people() int {
-	seen := map[string]bool{}
-	for _, t := range f.Followed {
-		seen[t.Handle] = true
-	}
-	return len(seen)
 }
 
 func (f FeedPage) activeTrack() (follows.FollowedTracksRow, bool) {
@@ -53,27 +44,9 @@ templ Feed(p Page, f FeedPage) {
 			}
 		</nav>
 		<div class="feed-layout">
-			<aside class="feed-side" aria-label="Tracks you follow">
-				<h2 class="section-label">Tracks you follow</h2>
-				<a class="side-track" href="/" aria-current={ ariaCurrent(f.Active == "") }>
-					<span class="dot dot-all" aria-hidden="true"></span>
-					<span><strong>All followed tracks</strong><span class="muted small">{ fmt.Sprintf("%d people · %d tracks", f.people(), len(f.Followed)) }</span></span>
-				</a>
-				for _, t := range f.Followed {
-					<a class="side-track" href={ templ.SafeURL(filterURL(t.ID)) } aria-current={ ariaCurrent(f.Active == t.ID) }>
-						<span class={ "dot", "c-" + t.Color } aria-hidden="true"></span>
-						<span><strong>{ t.Title }</strong><span class="muted small">{ t.DisplayName + " · " + statusLower(t.Status) }</span></span>
-					</a>
-				}
-				<a class="manage" href="/following">Manage what you follow →</a>
-				<a class="manage manage-rules" href="/rules">House rules</a>
-				for _, pr := range f.Prompts {
-					@prompt(p, pr, false)
-				}
-			</aside>
 			<div id="feed" class="feed-main">
 				for _, pr := range f.Prompts {
-					@prompt(p, pr, true)
+					@prompt(p, pr)
 				}
 				if len(f.Cards) == 0 {
 					@emptyFeed(f)
@@ -122,11 +95,9 @@ templ chip(on bool, href, label, color string) {
 	</a>
 }
 
-templ prompt(p Page, pr follows.PendingPromptsRow, compact bool) {
-	<div class={ "prompt", templ.KV("prompt-compact", compact) }>
-		if !compact {
-			<span class="section-label">New track</span>
-		}
+templ prompt(p Page, pr follows.PendingPromptsRow) {
+	<div class="prompt">
+		<span class="section-label">New track</span>
 		<p><strong>{ pr.DisplayName }</strong> started <a href={ templ.SafeURL("/@" + pr.Handle + "/" + pr.Slug) }><strong>{ pr.Title }</strong></a>{ ". Add it to your feed?" }</p>
 		<div class="prompt-actions">
 			<form method="post" action={ templ.SafeURL("/follow-prompts/" + pr.ID + "/accept") }>

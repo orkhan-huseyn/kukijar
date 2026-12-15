@@ -190,12 +190,8 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 // homeOut is the signed-out home: everyone's newest kukis, optionally one topic.
 func (s *Server) homeOut(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	h := templates.HomePage{Active: r.URL.Query().Get("topic")}
-	var err error
-	if h.Topics, err = s.discover.TopTopics(ctx, 5); err != nil {
-		s.fail(w, r, err)
-		return
-	}
+	p := s.page(r, "kukijar · Learn and build in public", "feed")
+	h := templates.HomePage{Active: r.URL.Query().Get("topic"), Topics: p.Topics}
 	items, next, err := s.feed.Public(ctx, h.Active, r.URL.Query().Get("cursor"))
 	if err != nil {
 		s.fail(w, r, err)
@@ -206,7 +202,6 @@ func (s *Server) homeOut(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	p := s.page(r, "kukijar · Learn and build in public", "feed")
 	p.Canonical = s.cfg.AppURL + "/"
 	p.Description = "Short notes from people doing the work: what they learned, built and got wrong. Follow the tracks you care about, not everything they post."
 	p.OGImage = s.cfg.AppURL + "/static/img/og-home.png"
@@ -218,7 +213,6 @@ func (s *Server) rules(w http.ResponseWriter, r *http.Request) {
 	p := s.page(r, "House rules · kukijar", "rules")
 	p.Description = "How kukijar works: tracks, probation, reactions, folding, trust and invites."
 	p.Canonical = s.cfg.AppURL + "/rules"
-	p.Footer = true
 	s.render(w, r, http.StatusOK, templates.Rules(p))
 }
 
@@ -226,7 +220,6 @@ func (s *Server) privacy(w http.ResponseWriter, r *http.Request) {
 	p := s.page(r, "Privacy · kukijar", "privacy")
 	p.Description = "What kukijar collects, what is public, and your choices."
 	p.Canonical = s.cfg.AppURL + "/privacy"
-	p.Footer = true
 	s.render(w, r, http.StatusOK, templates.Privacy(p))
 }
 
@@ -253,6 +246,21 @@ func (s *Server) page(r *http.Request, title, active string) templates.Page {
 			if p.Viewer.Unread, err = s.notes.HasUnseen(r.Context(), u.ID); err != nil {
 				logErr(r, "unread dot", err) // the page still renders, without the dot
 			}
+		}
+		if s.follows != nil {
+			var err error
+			if p.Followed, err = s.follows.Followed(r.Context(), auth.ActorFrom(r.Context())); err != nil {
+				logErr(r, "right column", err) // the page still renders, without the list
+			}
+		}
+		switch r.URL.Path {
+		case "/", "/explore", "/reads", "/notifications", "/saved", "/drafts", "/@" + u.Handle:
+			p.Root = true
+		}
+	} else if s.discover != nil {
+		var err error
+		if p.Topics, err = s.discover.TopTopics(r.Context(), 5); err != nil {
+			logErr(r, "right column", err)
 		}
 	}
 	return p
