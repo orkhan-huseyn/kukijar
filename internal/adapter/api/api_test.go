@@ -210,6 +210,14 @@ func TestAPI(t *testing.T) {
 		t.Fatalf("cancelled invite not returned: %v", mi)
 	}
 
+	// Only the author deletes a kuki, and Undo brings it back.
+	c.want(404, "DELETE", "/api/v1/posts/"+postID, tomas, nil)
+	c.want(204, "DELETE", "/api/v1/posts/"+postID, amira, nil)
+	c.want(404, "GET", "/api/v1/posts/"+postID, "", nil)
+	c.want(404, "POST", "/api/v1/posts/"+postID+"/restore", tomas, nil)
+	c.want(204, "POST", "/api/v1/posts/"+postID+"/restore", amira, nil)
+	c.want(200, "GET", "/api/v1/posts/"+postID, "", nil)
+
 	c.want(200, "GET", "/api/v1/explore", "", nil)
 	c.want(404, "GET", "/api/v1/explore?sort=nope", "", nil)
 	c.want(200, "GET", "/api/v1/explore?topic=history", tomas, nil)
