@@ -360,6 +360,27 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Kukis]
+      summary: Delete an own kuki
+      description: The kuki is hidden everywhere. It still counts toward the day's posts. Undo it with POST /api/v1/posts/{id}/restore.
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/posts/{id}/restore:
+    post:
+      tags: [Kukis]
+      summary: Undo the delete of an own kuki
+      description: Its reactions and saves come back with it.
+      parameters: [{ $ref: "#/components/parameters/postId" }]
+      responses:
+        "204": { description: Restored }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
 
   /api/v1/posts/{id}/reaction:
     parameters: [{ $ref: "#/components/parameters/postId" }]

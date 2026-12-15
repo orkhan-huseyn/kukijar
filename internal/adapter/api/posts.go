@@ -1,17 +1,21 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"time"
 
 	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/reactions"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
 )
 
 func (s *Server) postRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/posts/{id}", s.getPost)
 	mux.HandleFunc("POST /api/v1/posts", s.createPost)
 	mux.HandleFunc("PUT /api/v1/posts/{id}", s.updatePost)
+	mux.HandleFunc("DELETE /api/v1/posts/{id}", s.ownPost(s.Posts.Delete))
+	mux.HandleFunc("POST /api/v1/posts/{id}/restore", s.ownPost(s.Posts.Restore))
 	mux.HandleFunc("PUT /api/v1/posts/{id}/reaction", s.react)
 	mux.HandleFunc("DELETE /api/v1/posts/{id}/reaction", s.unreact)
 	mux.HandleFunc("PUT /api/v1/posts/{id}/save", s.save(true))
@@ -203,6 +207,20 @@ func (s *Server) updatePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": r.PathValue("id"), "reopened": reopened})
+}
+
+// ownPost runs delete or restore (the Undo) on an own kuki; anyone else's is a 404.
+func (s *Server) ownPost(do func(context.Context, *auth.Actor, string) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.me(w, r) == nil {
+			return
+		}
+		if err := do(r.Context(), actor(r), r.PathValue("id")); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // react sets the viewer's one reaction; Slop needs a reason.
