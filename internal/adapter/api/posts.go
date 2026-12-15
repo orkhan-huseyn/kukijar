@@ -14,8 +14,8 @@ func (s *Server) postRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/posts/{id}", s.getPost)
 	mux.HandleFunc("POST /api/v1/posts", s.createPost)
 	mux.HandleFunc("PUT /api/v1/posts/{id}", s.updatePost)
-	mux.HandleFunc("DELETE /api/v1/posts/{id}", s.ownPost(s.Posts.Delete))
-	mux.HandleFunc("POST /api/v1/posts/{id}/restore", s.ownPost(s.Posts.Restore))
+	mux.HandleFunc("DELETE /api/v1/posts/{id}", s.noContent(s.Posts.Delete))
+	mux.HandleFunc("POST /api/v1/posts/{id}/restore", s.noContent(s.Posts.Restore))
 	mux.HandleFunc("PUT /api/v1/posts/{id}/reaction", s.react)
 	mux.HandleFunc("DELETE /api/v1/posts/{id}/reaction", s.unreact)
 	mux.HandleFunc("PUT /api/v1/posts/{id}/save", s.save(true))
@@ -209,8 +209,8 @@ func (s *Server) updatePost(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"id": r.PathValue("id"), "reopened": reopened})
 }
 
-// ownPost runs delete or restore (the Undo) on an own kuki; anyone else's is a 404.
-func (s *Server) ownPost(do func(context.Context, *auth.Actor, string) error) http.HandlerFunc {
+// noContent runs one change on the path's {id} for the signed-in person and answers 204.
+func (s *Server) noContent(do func(context.Context, *auth.Actor, string) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.me(w, r) == nil {
 			return
