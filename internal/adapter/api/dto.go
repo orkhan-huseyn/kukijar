@@ -65,23 +65,26 @@ func reactionsOf(sum reactions.Summary) Reactions {
 
 // Card is a kuki in a list: its first chunk only.
 type Card struct {
-	ID        string     `json:"id"`
-	Author    Person     `json:"author"`
-	Track     TrackRef   `json:"track"`
-	CreatedAt time.Time  `json:"created_at"`
-	HTML      string     `json:"html"`
-	Folded    bool       `json:"folded"`
-	SavedAt   *time.Time `json:"saved_at,omitempty"`
-	Reactions Reactions  `json:"reactions"`
-	Saved     bool       `json:"saved"`
-	Own       bool       `json:"own"`
-	ShareURL  string     `json:"share_url"`
+	ID        string      `json:"id"`
+	Title     string      `json:"title"` // "" when untitled
+	Author    Person      `json:"author"`
+	Track     TrackRef    `json:"track"`
+	Chapter   *ChapterRef `json:"chapter,omitempty"` // a club track's kukis, on its track page
+	CreatedAt time.Time   `json:"created_at"`
+	HTML      string      `json:"html"`
+	Folded    bool        `json:"folded"`
+	SavedAt   *time.Time  `json:"saved_at,omitempty"`
+	Reactions Reactions   `json:"reactions"`
+	Saved     bool        `json:"saved"`
+	Own       bool        `json:"own"`
+	ShareURL  string      `json:"share_url"`
+	stepID    *string     // for Chapter
 }
 
 func (s *Server) feedCards(items []feed.Item) []Card {
 	cards := []Card{}
 	for _, it := range items {
-		c := Card{ID: it.Post.ID, Author: s.person(it.Author.Handle, it.Author.DisplayName, it.Author.Color, it.Author.AvatarPath),
+		c := Card{ID: it.Post.ID, Title: it.Post.Title, Author: s.person(it.Author.Handle, it.Author.DisplayName, it.Author.Color, it.Author.AvatarPath),
 			Track: TrackRef{ID: it.Post.TrackID, Slug: it.TrackSlug, Title: it.TrackTitle}, CreatedAt: it.Post.CreatedAt,
 			HTML: it.FirstHTML, Folded: it.Post.Folded, ShareURL: s.Cfg.AppURL + "/p/" + it.Post.Slug}
 		if !it.SavedAt.IsZero() {
@@ -90,6 +93,11 @@ func (s *Server) feedCards(items []feed.Item) []Card {
 		cards = append(cards, c)
 	}
 	return cards
+}
+
+type ChapterRef struct {
+	N     int    `json:"n"`
+	Title string `json:"title"`
 }
 
 // decorate fills each card's reactions, saved state and ownership in two queries.

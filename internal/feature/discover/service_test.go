@@ -67,6 +67,9 @@ func TestExploreAndSearch(t *testing.T) {
 	if got := fmt.Sprint(ids("network", "", &auth.Actor{UserID: id(5)})); got != "[tb ta]" {
 		t.Errorf("network = %s", got)
 	}
+	if rows, _ := s.Explore(ctx, &auth.Actor{UserID: id(5)}, "network", ""); rows[0].NetworkName != "Person dia" {
+		t.Errorf("network name = %q", rows[0].NetworkName)
+	}
 	if got := ids("network", "", nil); got != nil {
 		t.Errorf("signed-out network = %v", got)
 	}

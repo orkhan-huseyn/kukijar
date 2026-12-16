@@ -117,9 +117,10 @@ func (s *Server) checkStep(on bool) http.HandlerFunc {
 }
 
 type StepChoice struct {
-	ID       string `json:"id"`
-	Position int    `json:"position"`
-	Title    string `json:"title"`
+	ID        string     `json:"id"`
+	Position  int        `json:"position"`
+	Title     string     `json:"title"`
+	CheckedAt *time.Time `json:"checked_at"`
 }
 
 // composerSteps is the step picker for a kuki on one of the viewer's tracks. On a book club track it
@@ -158,7 +159,7 @@ func (s *Server) composerSteps(w http.ResponseWriter, r *http.Request) {
 		Steps    []StepChoice `json:"steps"`
 	}{club, selected, []StepChoice{}}
 	for _, st := range steps {
-		out.Steps = append(out.Steps, StepChoice{st.ID, st.Position, st.Title})
+		out.Steps = append(out.Steps, StepChoice{st.ID, st.Position, st.Title, st.CheckedAt})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

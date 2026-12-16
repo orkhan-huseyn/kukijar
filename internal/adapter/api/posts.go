@@ -3,18 +3,20 @@ package api
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/orkhan-huseyn/kukijar/internal/feature/posts"
 	"github.com/orkhan-huseyn/kukijar/internal/feature/reactions"
 	"github.com/orkhan-huseyn/kukijar/internal/platform/auth"
+	"github.com/orkhan-huseyn/kukijar/internal/platform/markdown"
 )
 
 func (s *Server) postRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/posts/{id}", s.getPost)
 	mux.HandleFunc("POST /api/v1/posts", s.createPost)
 	mux.HandleFunc("PUT /api/v1/posts/{id}", s.updatePost)
-	mux.HandleFunc("DELETE /api/v1/posts/{id}", s.noContent(s.Posts.Delete))
+	mux.HandleFunc("DELETE /api/v1/posts/{id}", s.deletePost)
 	mux.HandleFunc("POST /api/v1/posts/{id}/restore", s.noContent(s.Posts.Restore))
 	mux.HandleFunc("PUT /api/v1/posts/{id}/reaction", s.react)
 	mux.HandleFunc("DELETE /api/v1/posts/{id}/reaction", s.unreact)
@@ -32,31 +34,37 @@ func (s *Server) postRoutes(mux *http.ServeMux) {
 
 // Thread is one kuki with every chunk: the cookie thread screen.
 type Thread struct {
-	ID        string    `json:"id"`
-	Author    Person    `json:"author"`
-	Track     TrackFull `json:"track"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	Folded    bool      `json:"folded"`
-	Number    int       `json:"number"` // "cookie 12 on this track"
-	Total     int       `json:"total"`
-	Topic     *TopicRef `json:"topic"`
-	Chunks    []Chunk   `json:"chunks"`
-	Prev      *PostLink `json:"prev"`
-	Next      *PostLink `json:"next"`
-	Following bool      `json:"following"` // the viewer follows this track
-	Reactions Reactions `json:"reactions"`
-	Saved     bool      `json:"saved"`
-	Own       bool      `json:"own"`
-	ShareURL  string    `json:"share_url"`
+	ID          string    `json:"id"`
+	Title       string    `json:"title"` // "" when untitled
+	Author      Person    `json:"author"`
+	Track       TrackFull `json:"track"`
+	StepID      *string   `json:"step_id"` // the roadmap step it's on
+	StepTitle   string    `json:"step_title,omitempty"`
+	ReadMinutes int       `json:"read_minutes"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	Folded      bool      `json:"folded"`
+	Number      int       `json:"number"` // "cookie 12 on this track"
+	Total       int       `json:"total"`
+	Topic       *TopicRef `json:"topic"`
+	Chunks      []Chunk   `json:"chunks"`
+	Prev        *PostLink `json:"prev"`
+	Next        *PostLink `json:"next"`
+	Following   bool      `json:"following"` // the viewer follows this track
+	Reactions   Reactions `json:"reactions"`
+	Saved       bool      `json:"saved"`
+	Own         bool      `json:"own"`
+	ShareURL    string    `json:"share_url"`
 	// The author's own view only:
-	Reactors    *Reactors    `json:"reactors,omitempty"`
-	SlopReasons []SlopReason `json:"slop_reasons,omitempty"` // when folded
+	Reactors    *Reactors         `json:"reactors,omitempty"`
+	ImageURLs   map[string]string `json:"image_urls,omitempty"`   // picture id to its /media/ path, for editing
+	SlopReasons []SlopReason      `json:"slop_reasons,omitempty"` // when folded
 }
 
 type TrackFull struct {
 	TrackRef
-	Status string `json:"status"`
+	Status      string `json:"status"`
+	Description string `json:"description"`
 }
 
 type TopicRef struct {
@@ -99,20 +107,30 @@ func (s *Server) getPost(w http.ResponseWriter, r *http.Request) {
 	me := userFrom(ctx)
 	own := me != nil && me.ID == t.Post.AuthorID
 	s.Posts.Opened(ctx, a, t)
-	out := Thread{ID: t.Post.ID, Author: s.person(t.Author.Handle, t.Author.DisplayName, t.Author.Color, t.Author.AvatarPath),
-		Track:     TrackFull{TrackRef{t.Track.ID, t.Track.Slug, t.Track.Title}, t.Track.Status},
+	out := Thread{ID: t.Post.ID, Title: t.Post.Title, Author: s.person(t.Author.Handle, t.Author.DisplayName, t.Author.Color, t.Author.AvatarPath),
+		Track:  TrackFull{TrackRef{t.Track.ID, t.Track.Slug, t.Track.Title}, t.Track.Status, t.Track.Description},
+		StepID: t.Post.StepID, StepTitle: t.Step.Title,
 		CreatedAt: t.Post.CreatedAt, UpdatedAt: t.Post.UpdatedAt, Folded: t.Post.Folded, Number: t.Number, Total: t.Total,
 		Chunks: []Chunk{}, Own: own, ShareURL: s.Cfg.AppURL + "/p/" + t.Post.Slug}
 	if t.Topic.Slug != "" {
 		out.Topic = &TopicRef{t.Topic.Slug, t.Topic.Name, t.Others}
 	}
 	content := posts.ContentOf(t.Chunks)
+	words := 0
 	for i, c := range t.Chunks {
 		ch := Chunk{Position: int(c.Position), HTML: c.BodyHtml}
 		if own {
 			ch.Content = &content.Chunks[i]
 		}
 		out.Chunks = append(out.Chunks, ch)
+		words += len(strings.Fields(markdown.Plain(c.BodyHtml)))
+	}
+	out.ReadMinutes = max(1, (words+199)/200) // 200 words a minute, rounded up
+	if own {
+		if out.ImageURLs, err = s.Posts.ImageURLs(ctx, t.Post.AuthorID, content); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	if t.Prev != nil {
 		out.Prev = &PostLink{t.Prev.ID, t.Prev.Excerpt}
@@ -207,6 +225,30 @@ func (s *Server) updatePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": r.PathValue("id"), "reopened": reopened})
+}
+
+// DeletedPost is the answer to a delete: what the Undo screen names. The kuki can't be opened after.
+type DeletedPost struct {
+	ID    string    `json:"id"`
+	Label string    `json:"label"` // the title, or the start of the first chunk
+	Track NoteTrack `json:"track"`
+	Total int       `json:"total"` // kukis left on the track
+}
+
+func (s *Server) deletePost(w http.ResponseWriter, r *http.Request) {
+	if s.me(w, r) == nil {
+		return
+	}
+	t, err := s.Posts.Get(r.Context(), r.PathValue("id"))
+	if err == nil {
+		err = s.Posts.Delete(r.Context(), actor(r), t.Post.ID) // not the author's: not found
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, DeletedPost{t.Post.ID, posts.Label(t.Post.Title, t.Chunks[0].BodyHtml, 60),
+		NoteTrack{TrackRef{t.Track.ID, t.Track.Slug, t.Track.Title}, t.Author.Handle}, t.Total - 1})
 }
 
 // noContent runs one change on the path's {id} for the signed-in person and answers 204.

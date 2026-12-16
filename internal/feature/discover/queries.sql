@@ -23,6 +23,11 @@ WITH learners AS (
            (SELECT count(DISTINCT f.follower_id) FROM follows f
             WHERE f.author_id = t.owner_id AND (f.track_id IS NULL OR f.track_id = t.id)
               AND f.follower_id IN (SELECT m.author_id FROM follows m WHERE m.follower_id = sqlc.arg(viewer)::uuid))::int AS network,
+           -- the first of those, to name on the row
+           coalesce((SELECT nu.display_name FROM follows f JOIN users nu ON nu.id = f.follower_id
+                     WHERE f.author_id = t.owner_id AND (f.track_id IS NULL OR f.track_id = t.id)
+                       AND f.follower_id IN (SELECT m.author_id FROM follows m WHERE m.follower_id = sqlc.arg(viewer)::uuid)
+                     ORDER BY f.created_at, f.follower_id LIMIT 1), '')::text AS network_name,
            EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = sqlc.arg(viewer)::uuid AND f.author_id = t.owner_id
                    AND (f.track_id IS NULL OR f.track_id = t.id)) AS following,
            -- the topic shown on the row: the page's topic if it has it, else its first by name
@@ -37,7 +42,7 @@ WITH learners AS (
           WHERE tt.track_id = t.id AND tp.slug = sqlc.arg(topic)::text))
 )
 SELECT r.id, r.slug, r.title, r.status, r.created_at, r.owner_id, r.handle, r.display_name, r.color, r.avatar_path,
-       r.weeks, r.saves, r.saved, r.posts, r.latest_html, r.network, r.following,
+       r.weeks, r.saves, r.saved, r.posts, r.latest_html, r.network, r.network_name, r.following,
        coalesce(tp.slug, '')::text AS topic_slug, coalesce(tp.name, '')::text AS topic_name,
        coalesce(l.n - 1, 0)::int AS others
 FROM ranked r

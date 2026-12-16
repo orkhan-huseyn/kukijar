@@ -208,4 +208,11 @@ func TestSummary(t *testing.T) {
 	if title, n := summary(c); title != "Picture" || n != 2 {
 		t.Fatalf("%q %d", title, n)
 	}
+	if p := preview(c, "Picture"); p != "Bold start second" {
+		t.Fatalf("preview %q", p)
+	}
+	c.Chunks = c.Chunks[2:] // the title is the first line now
+	if p := preview(c, "Bold start"); p != "second" {
+		t.Fatalf("preview without the title line %q", p)
+	}
 }

@@ -21,6 +21,7 @@ type Notification struct {
 	HasMore   bool       `json:"has_more"` // "and others"
 	PostID    string     `json:"post_id,omitempty"`
 	PostHTML  string     `json:"post_html,omitempty"` // first chunk, for the excerpt
+	PostTitle string     `json:"post_title,omitempty"`
 	Track     *NoteTrack `json:"track,omitempty"`
 	Reason    string     `json:"reason,omitempty"` // slop
 	Prompt    string     `json:"prompt,omitempty"` // new_track: open, added or dismissed
@@ -86,7 +87,7 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
 	out := NotificationPage{Page: Page[Notification]{Items: []Notification{}, Next: pg.Next},
 		Settings: Prefs{pg.Prefs.Reactions, pg.Prefs.Follows, pg.Prefs.NewTracks}}
 	for _, it := range pg.Items {
-		n := Notification{ID: it.ID, Kind: it.Kind, Actors: []Actor{}, HasMore: it.HasMore, PostID: it.PostID, PostHTML: it.PostHTML,
+		n := Notification{ID: it.ID, Kind: it.Kind, Actors: []Actor{}, HasMore: it.HasMore, PostID: it.PostID, PostHTML: it.PostHTML, PostTitle: it.PostTitle,
 			Reason: it.Reason, Prompt: it.Prompt, Chapter: it.Chapter, New: it.New, At: it.When}
 		if it.Club != nil {
 			n.Read = &ReadRef{it.Club.Slug, it.Club.Title}

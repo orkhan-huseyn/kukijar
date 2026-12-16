@@ -29,6 +29,7 @@ type Profile struct {
 	Bio       string         `json:"bio"`
 	InvitedBy *Person        `json:"invited_by"`
 	JoinedAt  time.Time      `json:"joined_at"`
+	FirstPost *time.Time     `json:"first_post_at"` // null before their first kuki
 	IsMe      bool           `json:"is_me"`
 	Tracks    []TrackSummary `json:"tracks"`
 	Follow    FollowState    `json:"follow"` // what the viewer follows of this person
@@ -43,6 +44,7 @@ type TrackSummary struct {
 	LatestHTML  string    `json:"latest_html"` // first chunk of the newest kuki
 	RecentPosts int       `json:"recent_posts"`
 	Activity    Activity  `json:"activity"`
+	Club        bool      `json:"club"` // a book club track
 }
 
 // FollowState: all of a person's tracks, or the listed ones, or (all false, empty) none.
@@ -77,7 +79,10 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, t := range rows {
 		out.Tracks = append(out.Tracks, TrackSummary{TrackRef{t.ID, t.Slug, t.Title}, t.Description, t.Status, topics(t.Topics),
-			t.CreatedAt, t.LatestHtml, int(t.RecentPosts), activity(t.Weeks)})
+			t.CreatedAt, t.LatestHtml, int(t.RecentPosts), activity(t.Weeks), t.Club})
+		if t.FirstPostAt != nil && (out.FirstPost == nil || t.FirstPostAt.Before(*out.FirstPost)) {
+			out.FirstPost = t.FirstPostAt
+		}
 	}
 	st, err := s.Follows.Of(ctx, actor(r), u.ID)
 	if err != nil {
@@ -127,8 +132,15 @@ type TrackPage struct {
 	Owner     Person      `json:"owner"`
 	IsOwner   bool        `json:"is_owner"`
 	Following bool        `json:"following"`
-	Followers *int        `json:"followers"` // the owner only; nobody else ever sees follower counts
+	Followers *int        `json:"followers"`      // the owner only; nobody else ever sees follower counts
+	Club      *ClubRef    `json:"club,omitempty"` // the read a book club track belongs to
 	Page[Card]
+}
+
+type ClubRef struct {
+	Slug     string  `json:"slug"`
+	Title    string  `json:"title"`
+	CoverURL *string `json:"cover_url"`
 }
 
 type TrackDetail struct {
@@ -175,6 +187,12 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out.Following = st.Follows(t.ID)
+	if t.Club {
+		if err := s.clubTrack(r, t.ID, &out); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	if err := s.decorate(r, out.Items); err != nil {
 		s.fail(w, r, err)
 		return
@@ -182,11 +200,31 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// clubTrack names the read and labels each kuki with its chapter: a club track's steps are its chapters.
+func (s *Server) clubTrack(r *http.Request, trackID string, out *TrackPage) error {
+	c, err := s.Clubs.OfTrack(r.Context(), trackID)
+	if err != nil {
+		return err
+	}
+	out.Club = &ClubRef{c.Slug, c.Title, s.mediaURL(c.CoverPath)}
+	steps, err := s.Roadmaps.Steps(r.Context(), trackID)
+	chapters := map[string]*ChapterRef{}
+	for _, st := range steps {
+		chapters[st.ID] = &ChapterRef{st.Position, st.Title}
+	}
+	for i, c := range out.Items {
+		if c.stepID != nil {
+			out.Items[i].Chapter = chapters[*c.stepID]
+		}
+	}
+	return err
+}
+
 func (s *Server) trackCards(cards []posts.Card, t TrackRef) []Card {
 	out := []Card{}
 	for _, c := range cards {
-		out = append(out, Card{ID: c.Post.ID, Author: s.person(c.Author.Handle, c.Author.DisplayName, c.Author.Color, c.Author.AvatarPath),
-			Track: t, CreatedAt: c.Post.CreatedAt, HTML: c.FirstHTML, Folded: c.Post.Folded, ShareURL: s.Cfg.AppURL + "/p/" + c.Post.Slug})
+		out = append(out, Card{ID: c.Post.ID, Title: c.Post.Title, Author: s.person(c.Author.Handle, c.Author.DisplayName, c.Author.Color, c.Author.AvatarPath),
+			Track: t, CreatedAt: c.Post.CreatedAt, HTML: c.FirstHTML, Folded: c.Post.Folded, ShareURL: s.Cfg.AppURL + "/p/" + c.Post.Slug, stepID: c.Post.StepID})
 	}
 	return out
 }

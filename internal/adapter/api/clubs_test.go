@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"mime/multipart"
 	"net/http/httptest"
 	"testing"
@@ -86,9 +87,10 @@ func TestReads(t *testing.T) {
 	}
 
 	// Tomás posts on the open chapter of his club track.
-	track := c.want(200, "GET", base, tomas, nil)["track"].(map[string]any)["id"].(string)
+	ref := c.want(200, "GET", base, tomas, nil)["track"].(map[string]any)
+	track := ref["id"].(string)
 	steps := c.want(200, "GET", "/api/v1/tracks/"+track+"/steps", tomas, nil)
-	if steps["club"] != true || len(items(steps, "steps")) != 1 {
+	if s, ok := items(steps, "steps")[0].(map[string]any)["checked_at"]; steps["club"] != true || len(items(steps, "steps")) != 1 || !ok || s != nil {
 		t.Fatalf("club steps: %v", steps)
 	}
 	c.want(403, "PUT", "/api/v1/tracks/"+track+"/roadmap", tomas, map[string]any{"version": 1, "steps": []map[string]string{{"title": "Mine"}}})
@@ -99,6 +101,10 @@ func TestReads(t *testing.T) {
 		t.Fatalf("chapter: %v", ch)
 	}
 	c.want(404, "GET", base+"/chapters/9", "", nil)
+	tp := c.want(200, "GET", "/api/v1/users/tomas/tracks/"+ref["slug"].(string), "", nil)
+	if tp["club"].(map[string]any)["slug"] != slug || fmt.Sprint(items(tp, "items")[0].(map[string]any)["chapter"]) != "map[n:1 title:One]" {
+		t.Fatalf("club track page: %v", tp)
+	}
 
 	var edits []map[string]string
 	for _, x := range items(c.want(200, "GET", base, amira, nil), "chapter_list") {

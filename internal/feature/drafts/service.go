@@ -40,7 +40,8 @@ func NewService(pool *pgxpool.Pool, u *users.Service, p *posts.Service) *Service
 // Item is one row of the drafts list.
 type Item struct {
 	ID        string    `json:"id"`
-	Title     string    `json:"title"` // the first line of text, or the first attachment's kind
+	Title     string    `json:"title"`             // the first line of text, or the first attachment's kind
+	Preview   string    `json:"preview,omitempty"` // the text after the title, plain, for list cards
 	Track     string    `json:"track"`
 	Chunks    int       `json:"chunks"`
 	UpdatedAt time.Time `json:"updated_at"`
@@ -65,7 +66,7 @@ func (s *Service) List(ctx context.Context, actor *auth.Actor) ([]Item, error) {
 		if title == "" {
 			continue
 		}
-		out = append(out, Item{ID: r.ID, Title: title, Track: r.TrackTitle, Chunks: n, UpdatedAt: r.UpdatedAt})
+		out = append(out, Item{ID: r.ID, Title: title, Preview: preview(c, title), Track: r.TrackTitle, Chunks: n, UpdatedAt: r.UpdatedAt})
 	}
 	return out, nil
 }
@@ -84,8 +85,7 @@ func summary(c posts.Content) (title string, chunks int) {
 			continue
 		}
 		for _, line := range strings.Split(ch.Text(), "\n") {
-			line = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(line), "-*+ "))
-			if line = mdMarks.Replace(line); line != "" {
+			if line = plainLine(line); line != "" {
 				if r := []rune(line); len(r) > 80 {
 					line = string(r[:79]) + "…"
 				}
@@ -98,6 +98,30 @@ func summary(c posts.Content) (title string, chunks int) {
 		}
 	}
 	return title, chunks
+}
+
+// plainLine is a line of Markdown text without list marks and emphasis.
+func plainLine(line string) string {
+	return mdMarks.Replace(strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(line), "-*+ ")))
+}
+
+// preview is the draft's text as one plain line, cut to 160 characters. A first line that is the title is left out.
+func preview(c posts.Content, title string) string {
+	var words []string
+	for _, ch := range c.Chunks {
+		for _, line := range strings.Split(ch.Text(), "\n") {
+			line = plainLine(line)
+			if len(words) == 0 && strings.HasPrefix(line, strings.TrimSuffix(title, "…")) {
+				continue
+			}
+			words = append(words, strings.Fields(line)...)
+		}
+	}
+	s := strings.Join(words, " ")
+	if r := []rune(s); len(r) > 160 {
+		s = string(r[:159]) + "…"
+	}
+	return s
 }
 
 // View is one draft as the editor opens it.
