@@ -173,24 +173,25 @@ type Person struct {
 
 // Item is one row on the Notifications page: structured, never a sentence.
 type Item struct {
-	ID       string
-	Kind     string
-	Actors   []Person // up to 2 to name; HasMore adds "and others"
-	HasMore  bool
-	PostID   string
-	PostSlug string
-	PostHTML string // first chunk, for the excerpt
-	Track    *Track
-	Reason   string    // Slop
-	Prompt   string    // new_track: "open", "added" or "dismissed"
-	Level    int       // trust_level: the new level, 1 to 3
-	Up       bool      // trust_level
-	Why      string    // trust_level
-	Until    time.Time // trust_level, TrustFold
-	Club     *Club     // club notices: the read
-	Chapter  int       // chapter_open
-	New      bool      // since the last visit
-	When     time.Time
+	ID        string
+	Kind      string
+	Actors    []Person // up to 2 to name; HasMore adds "and others"
+	HasMore   bool
+	PostID    string
+	PostSlug  string
+	PostHTML  string // first chunk, for the excerpt
+	PostTitle string
+	Track     *Track
+	Reason    string    // Slop
+	Prompt    string    // new_track: "open", "added" or "dismissed"
+	Level     int       // trust_level: the new level, 1 to 3
+	Up        bool      // trust_level
+	Why       string    // trust_level
+	Until     time.Time // trust_level, TrustFold
+	Club      *Club     // club notices: the read
+	Chapter   int       // chapter_open
+	New       bool      // since the last visit
+	When      time.Time
 }
 
 type Track struct{ ID, Title, Slug, Handle string }
@@ -255,7 +256,7 @@ func (s *Service) List(ctx context.Context, actor *auth.Actor, cursor string) (*
 		return nil, err
 	}
 	for _, r := range rows {
-		it := Item{ID: r.ID, Kind: r.Kind, HasMore: r.HasMore || len(r.ActorIds) > 2, PostHTML: r.PostHtml,
+		it := Item{ID: r.ID, Kind: r.Kind, HasMore: r.HasMore || len(r.ActorIds) > 2, PostHTML: r.PostHtml, PostTitle: r.PostTitle,
 			New: r.UpdatedAt.After(p.NotificationsSeenAt), When: r.UpdatedAt}
 		for _, a := range r.ActorIds {
 			if pp, ok := people[a]; ok && len(it.Actors) < 2 {

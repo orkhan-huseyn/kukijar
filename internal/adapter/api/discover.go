@@ -28,17 +28,18 @@ type Explore struct {
 
 type ExploreTrack struct {
 	TrackRef
-	Status     string    `json:"status"`
-	CreatedAt  time.Time `json:"created_at"`
-	Owner      Person    `json:"owner"`
-	Activity   Activity  `json:"activity"`
-	Posts      int       `json:"posts"`
-	Saves30d   int       `json:"saves_30d"`
-	SavesTotal int       `json:"saves_total"`
-	Network    int       `json:"network"` // people the viewer follows who follow this track
-	Following  bool      `json:"following"`
-	LatestHTML string    `json:"latest_html"`
-	Topic      *TopicRef `json:"topic"`
+	Status      string    `json:"status"`
+	CreatedAt   time.Time `json:"created_at"`
+	Owner       Person    `json:"owner"`
+	Activity    Activity  `json:"activity"`
+	Posts       int       `json:"posts"`
+	Saves30d    int       `json:"saves_30d"`
+	SavesTotal  int       `json:"saves_total"`
+	Network     int       `json:"network"`                // people the viewer follows who follow this track
+	NetworkName string    `json:"network_name,omitempty"` // the first of them
+	Following   bool      `json:"following"`
+	LatestHTML  string    `json:"latest_html"`
+	Topic       *TopicRef `json:"topic"`
 }
 
 // explore lists tracks by ?sort= (consistent, saved, network or new; the first is the default), optionally one ?topic= slug.
@@ -68,7 +69,7 @@ func (s *Server) explore(w http.ResponseWriter, r *http.Request) {
 	for _, t := range rows {
 		e := ExploreTrack{TrackRef: TrackRef{t.ID, t.Slug, t.Title}, Status: t.Status, CreatedAt: t.CreatedAt,
 			Owner: s.person(t.Handle, t.DisplayName, t.Color, t.AvatarPath), Activity: activity(t.Weeks), Posts: int(t.Posts),
-			Saves30d: int(t.Saves), SavesTotal: int(t.Saved), Network: int(t.Network), Following: t.Following, LatestHTML: t.LatestHtml}
+			Saves30d: int(t.Saves), SavesTotal: int(t.Saved), Network: int(t.Network), NetworkName: t.NetworkName, Following: t.Following, LatestHTML: t.LatestHtml}
 		if t.TopicSlug != "" {
 			e.Topic = &TopicRef{t.TopicSlug, t.TopicName, int(t.Others)}
 		}
@@ -104,6 +105,7 @@ type SearchPerson struct {
 
 type SearchKuki struct {
 	ID        string    `json:"id"`
+	Title     string    `json:"title"` // "" when untitled
 	CreatedAt time.Time `json:"created_at"`
 	Author    Person    `json:"author"`
 	Track     TrackRef  `json:"track"`
@@ -131,7 +133,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 		out.People = append(out.People, SearchPerson{s.person(p.Handle, p.DisplayName, p.Color, p.AvatarPath), p.Bio, int(p.Tracks)})
 	}
 	for _, k := range res.Kukis {
-		out.Kukis = append(out.Kukis, SearchKuki{k.ID, k.CreatedAt, s.person(k.Handle, k.DisplayName, k.Color, k.AvatarPath),
+		out.Kukis = append(out.Kukis, SearchKuki{k.ID, k.Title, k.CreatedAt, s.person(k.Handle, k.DisplayName, k.Color, k.AvatarPath),
 			TrackRef{Slug: k.TrackSlug, Title: k.TrackTitle}, int(k.Position), k.BodyHtml})
 	}
 	writeJSON(w, http.StatusOK, out)

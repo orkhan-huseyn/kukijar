@@ -18,10 +18,12 @@ func TestDrafts(t *testing.T) {
 	rev2 := c.want(200, "PUT", "/api/v1/drafts/"+id, amira, map[string]any{"base_revision": rev, "track_id": trackID, "content": content("second")})["revision"].(float64)
 	c.want(409, "PUT", "/api/v1/drafts/"+id, amira, map[string]any{"base_revision": rev, "content": content("stale")})
 	c.want(404, "GET", "/api/v1/drafts/"+id, tomas, nil)
-	if d := c.want(200, "GET", "/api/v1/drafts/"+id, amira, nil); d["track_id"] != trackID || d["status"] != "editing" || d["revision"] != rev2 {
+	if d := c.want(200, "GET", "/api/v1/drafts/"+id, amira, nil); d["track_id"] != trackID || d["status"] != "editing" || d["revision"] != rev2 ||
+		d["image_urls"] == nil {
 		t.Fatalf("draft: %v", d)
 	}
-	if l := items(c.want(200, "GET", "/api/v1/drafts", amira, nil), "drafts"); len(l) != 1 || l[0].(map[string]any)["title"] != "Dirhams" {
+	if l := items(c.want(200, "GET", "/api/v1/drafts", amira, nil), "drafts"); len(l) != 1 || l[0].(map[string]any)["title"] != "Dirhams" ||
+		l[0].(map[string]any)["preview"] != "second" {
 		t.Fatalf("list: %v", l)
 	}
 

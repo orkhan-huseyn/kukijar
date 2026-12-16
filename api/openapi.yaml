@@ -109,7 +109,17 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
         "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
+        "403":
+          description: onboarding_required, with what the sign-in gives to prefill the profile.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/Error" }
+                  - type: object
+                    properties:
+                      provider: { type: string, enum: [github, google, apple] }
+                      suggested_name: { type: string, description: From the provider; absent when it gave none. }
     post:
       tags: [Me]
       summary: Create the profile after the first sign-in (onboarding)
@@ -145,6 +155,7 @@ paths:
                 display_name: { type: string, maxLength: 50 }
                 bio: { type: string, maxLength: 160 }
                 color: { type: string }
+                theme: { type: string, enum: [light, dark, system] }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
         "401": { $ref: "#/components/responses/Error" }
@@ -366,9 +377,25 @@ paths:
     delete:
       tags: [Kukis]
       summary: Delete an own kuki
-      description: The kuki is hidden everywhere. It still counts toward the day's posts. Undo it with POST /api/v1/posts/{id}/restore.
+      description: >-
+        The kuki is hidden everywhere, and GET answers 404 from now on. It still counts toward the day's posts. Undo it
+        with POST /api/v1/posts/{id}/restore. The answer is all the Undo screen shows.
       responses:
-        "204": { description: Deleted }
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  label: { type: string, description: The title, or the start of the first chunk. }
+                  track:
+                    allOf:
+                      - { $ref: "#/components/schemas/TrackRef" }
+                      - type: object
+                        properties: { handle: { type: string, description: The owner's. } }
+                  total: { type: integer, description: Kukis left on the track. }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -637,6 +664,13 @@ paths:
                       is_owner: { type: boolean }
                       following: { type: boolean }
                       followers: { type: [integer, "null"], description: The owner only. }
+                      club:
+                        type: object
+                        description: A book club track only. Its cards carry chapter.
+                        properties:
+                          slug: { type: string }
+                          title: { type: string }
+                          cover_url: { type: [string, "null"], format: uri }
         "404": { $ref: "#/components/responses/Error" }
 
   /api/v1/notifications:
@@ -816,6 +850,7 @@ paths:
                       type: object
                       properties:
                         id: { type: string }
+                        title: { type: string, description: Empty when untitled. }
                         created_at: { type: string, format: date-time }
                         author: { $ref: "#/components/schemas/Person" }
                         track: { $ref: "#/components/schemas/TrackRef" }
@@ -1054,7 +1089,13 @@ paths:
                   selected: { type: string, description: The step id to start on; empty for none. }
                   steps:
                     type: array
-                    items: { type: object, properties: { id: { type: string }, position: { type: integer }, title: { type: string } } }
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        position: { type: integer }
+                        title: { type: string }
+                        checked_at: { type: [string, "null"], format: date-time }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -1426,6 +1467,8 @@ components:
         - { $ref: "#/components/schemas/Person" }
         - type: object
           properties:
+            id: { type: string, description: Never changes, unlike the handle. }
+            theme: { type: string, enum: [light, dark, system] }
             bio: { type: string }
             invited_by: { oneOf: [{ $ref: "#/components/schemas/Person" }, { type: "null" }] }
             provider: { type: string }
@@ -1519,6 +1562,7 @@ components:
             bio: { type: string }
             invited_by: { oneOf: [{ $ref: "#/components/schemas/Person" }, { type: "null" }] }
             joined_at: { type: string, format: date-time }
+            first_post_at: { type: [string, "null"], format: date-time, description: Their oldest kuki; null before the first. }
             is_me: { type: boolean }
             follow: { $ref: "#/components/schemas/FollowState" }
             tracks:
@@ -1531,6 +1575,7 @@ components:
                       latest_html: { type: string }
                       recent_posts: { type: integer }
                       activity: { $ref: "#/components/schemas/Activity" }
+                      club: { type: boolean, description: A book club track. }
 
     Kind:
       type: object
@@ -1552,8 +1597,13 @@ components:
       description: A kuki in a list, first chunk only.
       properties:
         id: { type: string }
+        title: { type: string, description: Empty when untitled. }
         author: { $ref: "#/components/schemas/Person" }
         track: { $ref: "#/components/schemas/TrackRef" }
+        chapter:
+          type: object
+          description: On a book club track's page only, for kukis on a chapter.
+          properties: { n: { type: integer }, title: { type: string } }
         created_at: { type: string, format: date-time }
         html: { type: string }
         folded: { type: boolean }
@@ -1573,12 +1623,16 @@ components:
       type: object
       properties:
         id: { type: string }
+        title: { type: string, description: Empty when untitled. }
         author: { $ref: "#/components/schemas/Person" }
         track:
           allOf:
             - { $ref: "#/components/schemas/TrackRef" }
             - type: object
-              properties: { status: { type: string } }
+              properties: { status: { type: string }, description: { type: string } }
+        step_id: { type: [string, "null"], description: The roadmap step the kuki is on. }
+        step_title: { type: string, description: Absent without a step. }
+        read_minutes: { type: integer, minimum: 1, description: At 200 words a minute. }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
         folded: { type: boolean }
@@ -1627,6 +1681,10 @@ components:
           type: array
           description: The author only, when folded.
           items: { $ref: "#/components/schemas/SlopReason" }
+        image_urls:
+          type: object
+          additionalProperties: { type: string }
+          description: The author only. Each picture id in the content to its /media/ path, relative to the API host. Absent without pictures.
 
     PostLink:
       type: object
@@ -1670,6 +1728,7 @@ components:
         has_more: { type: boolean, description: '"and others"' }
         post_id: { type: string }
         post_html: { type: string, description: First chunk, for the excerpt. }
+        post_title: { type: string, description: The kuki's title; absent when untitled. }
         track:
           allOf:
             - { $ref: "#/components/schemas/TrackRef" }
@@ -1734,6 +1793,7 @@ components:
             saves_30d: { type: integer }
             saves_total: { type: integer }
             network: { type: integer, description: People the viewer follows who follow this track. }
+            network_name: { type: string, description: The name of the first of them; absent when network is 0. }
             following: { type: boolean }
             latest_html: { type: string }
             topic:
@@ -1747,6 +1807,7 @@ components:
       properties:
         id: { type: string }
         title: { type: string, description: The kuki title, else the first line of text, else the first attachment's kind. }
+        preview: { type: string, maxLength: 160, description: The text after the title as one plain line; absent when there is none. }
         track: { type: string, description: The track's title; empty without a track. }
         chunks: { type: integer, description: Chunks with something in them. }
         updated_at: { type: string, format: date-time }
@@ -1760,6 +1821,7 @@ components:
         revision: { type: integer }
         status: { type: string, enum: [editing, posted] }
         post_id: { type: [string, "null"], description: The kuki, once posted. }
+        image_urls: { type: object, additionalProperties: { type: string }, description: Each picture id in content to its /media/ path, relative to the API host. }
 
     Roadmap:
       type: object

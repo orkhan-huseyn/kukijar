@@ -26,6 +26,8 @@ type DraftView struct {
 	Revision int           `json:"revision"`
 	Status   string        `json:"status"`  // editing or posted
 	PostID   *string       `json:"post_id"` // when posted
+	// ImageURLs maps each picture id in content to its /media/ path, to show it again.
+	ImageURLs map[string]string `json:"image_urls"`
 }
 
 func (s *Server) draftList(w http.ResponseWriter, r *http.Request) {
@@ -41,7 +43,8 @@ func (s *Server) draftList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) draftGet(w http.ResponseWriter, r *http.Request) {
-	if s.me(w, r) == nil {
+	me := s.me(w, r)
+	if me == nil {
 		return
 	}
 	d, err := s.Drafts.Get(r.Context(), actor(r), r.PathValue("id"))
@@ -49,7 +52,12 @@ func (s *Server) draftGet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, DraftView{d.ID, d.TrackID, d.Content, d.Revision, d.Status, d.PostID})
+	images, err := s.Posts.ImageURLs(r.Context(), me.ID, d.Content)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, DraftView{d.ID, d.TrackID, d.Content, d.Revision, d.Status, d.PostID, images})
 }
 
 // draftSave creates (base_revision 0) or updates a draft; the app makes the id, a ULID.

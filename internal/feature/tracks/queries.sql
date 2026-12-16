@@ -23,8 +23,12 @@ SELECT t.*,
                  WHERE p.track_id = t.id AND p.deleted_at IS NULL ORDER BY p.created_at DESC LIMIT 1), '')::text AS latest_html,
        (SELECT count(*) FROM posts p WHERE p.track_id = t.id AND p.created_at > now() - interval '12 weeks' AND p.deleted_at IS NULL)::int AS recent_posts,
        array(SELECT DISTINCT floor(extract(epoch FROM now() - p.created_at) / 604800)::int
-             FROM posts p WHERE p.track_id = t.id AND p.created_at > now() - interval '12 weeks' AND p.deleted_at IS NULL)::int[] AS weeks
+             FROM posts p WHERE p.track_id = t.id AND p.created_at > now() - interval '12 weeks' AND p.deleted_at IS NULL)::int[] AS weeks,
+       fp.created_at AS first_post_at,
+       EXISTS (SELECT 1 FROM club_members m WHERE m.track_id = t.id) AS club
 FROM tracks t
+LEFT JOIN posts fp ON fp.id = (SELECT p.id FROM posts p WHERE p.track_id = t.id AND p.deleted_at IS NULL
+                                ORDER BY p.created_at LIMIT 1) -- the first kuki; none yet gives null
 WHERE t.owner_id = $1
 ORDER BY (t.status = 'active') DESC, t.created_at DESC;
 

@@ -204,7 +204,7 @@ func (s *Server) chapter(w http.ResponseWriter, r *http.Request) {
 		out.Next = &c
 	}
 	for _, k := range rows {
-		out.Items = append(out.Items, Card{ID: k.Post.ID, Author: s.person(k.User.Handle, k.User.DisplayName, k.User.Color, k.User.AvatarPath),
+		out.Items = append(out.Items, Card{ID: k.Post.ID, Title: k.Post.Title, Author: s.person(k.User.Handle, k.User.DisplayName, k.User.Color, k.User.AvatarPath),
 			Track: TrackRef{k.Post.TrackID, k.TrackSlug, k.TrackTitle}, CreatedAt: k.Post.CreatedAt, HTML: k.BodyHtml, Folded: k.Post.Folded,
 			ShareURL: s.Cfg.AppURL + "/p/" + k.Post.Slug})
 	}

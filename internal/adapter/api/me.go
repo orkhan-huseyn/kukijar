@@ -28,7 +28,9 @@ func (s *Server) meRoutes(mux *http.ServeMux) {
 
 // Me is the signed-in person with "Your standing": only they ever see these fields.
 type Me struct {
+	ID string `json:"id"` // never changes, unlike the handle
 	Person
+	Theme       string   `json:"theme"` // light, dark or system
 	Bio         string   `json:"bio"`
 	InvitedBy   *Person  `json:"invited_by"`
 	Provider    string   `json:"provider"`
@@ -61,7 +63,20 @@ type Prefs struct {
 	NewTracks bool `json:"new_tracks"`
 }
 
+// Onboarding is the 403 before the profile exists, with what the sign-in told us to prefill it.
+type Onboarding struct {
+	errBody
+	Provider      string `json:"provider"`
+	SuggestedName string `json:"suggested_name,omitempty"`
+}
+
 func (s *Server) getMe(w http.ResponseWriter, r *http.Request) {
+	if a := actor(r); a != nil && userFrom(r.Context()) == nil {
+		o := Onboarding{Provider: a.Provider, SuggestedName: a.Name}
+		o.Error.Code, o.Error.Message = "onboarding_required", "Pick a handle first."
+		writeJSON(w, http.StatusForbidden, o)
+		return
+	}
 	u := s.me(w, r)
 	if u == nil {
 		return
@@ -72,7 +87,7 @@ func (s *Server) getMe(w http.ResponseWriter, r *http.Request) {
 func (s *Server) writeMe(w http.ResponseWriter, r *http.Request, status int, u *users.User) {
 	ctx := r.Context()
 	_, trust := users.TrustLevel(u.Trust)
-	m := Me{Person: s.person(u.Handle, u.DisplayName, u.Color, u.AvatarPath), Bio: u.Bio, Provider: actor(r).Provider,
+	m := Me{ID: u.ID, Person: s.person(u.Handle, u.DisplayName, u.Color, u.AvatarPath), Theme: u.Theme, Bio: u.Bio, Provider: actor(r).Provider,
 		Standing:    Standing{Trust: trust, InvitesLeft: int(u.InvitesLeft)},
 		NotifyPrefs: Prefs{u.NotifyReactions, u.NotifyFollows, u.NotifyNewTracks}}
 	var err error
@@ -127,7 +142,7 @@ func (s *Server) onboard(w http.ResponseWriter, r *http.Request) {
 	s.writeMe(w, r, http.StatusCreated, u)
 }
 
-// updateMe changes any of display name, bio and color; fields left out keep their value.
+// updateMe changes any of display name, bio, color and theme; fields left out keep their value.
 func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 	u := s.me(w, r)
 	if u == nil {
@@ -137,10 +152,17 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 		DisplayName *string `json:"display_name"`
 		Bio         *string `json:"bio"`
 		Color       *string `json:"color"`
+		Theme       *string `json:"theme"`
 	}
 	if err := decode(w, r, &in); err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if in.Theme != nil {
+		if err := s.Users.SetTheme(r.Context(), actor(r), *in.Theme); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	p := users.ProfileInput{DisplayName: u.DisplayName, Bio: u.Bio, Color: u.Color}
 	for dst, src := range map[*string]*string{&p.DisplayName: in.DisplayName, &p.Bio: in.Bio, &p.Color: in.Color} {

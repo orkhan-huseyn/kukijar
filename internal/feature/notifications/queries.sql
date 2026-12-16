@@ -37,7 +37,7 @@ DELETE FROM notifications WHERE updated_at < $1;
 
 -- name: List :many
 SELECT n.id, n.kind, n.actor_ids, n.has_more, n.post_id, n.data, n.updated_at,
-       COALESCE(c.body_html, '')::text AS post_html, COALESCE(p.slug, '')::text AS post_slug,
+       COALESCE(c.body_html, '')::text AS post_html, COALESCE(p.slug, '')::text AS post_slug, COALESCE(p.title, '')::text AS post_title,
        COALESCE(t.id, '')::text AS track_id, COALESCE(t.title, '')::text AS track_title,
        COALESCE(t.slug, '')::text AS track_slug, COALESCE(o.handle, '')::text AS track_handle,
        fp.dismissed_at AS prompt_dismissed_at,

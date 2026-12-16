@@ -112,8 +112,9 @@ func TestAPI(t *testing.T) {
 
 	c.want(401, "GET", "/api/v1/me", "", nil)
 	c.want(401, "GET", "/api/v1/me", "nonsense", nil)
-	if e := c.want(403, "GET", "/api/v1/me", amira, nil)["error"].(map[string]any); e["code"] != "onboarding_required" {
-		t.Fatalf("before onboarding: %v", e)
+	if o := c.want(403, "GET", "/api/v1/me", amira, nil); o["error"].(map[string]any)["code"] != "onboarding_required" ||
+		o["provider"] != "github" || o["suggested_name"] != "Amira" {
+		t.Fatalf("before onboarding: %v", o)
 	}
 	if e := c.want(422, "POST", "/api/v1/me", amira, map[string]string{"handle": "x", "display_name": "Amira"})["error"].(map[string]any); e["field"] != "handle" {
 		t.Fatalf("bad handle: %v", e)
@@ -141,6 +142,10 @@ func TestAPI(t *testing.T) {
 	if me["bio"] != "Historian." || me["name"] != "Amira Haddad" || me["standing"].(map[string]any)["probation"] != nil {
 		t.Fatalf("me: %v", me)
 	}
+	c.want(422, "PATCH", "/api/v1/me", amira, map[string]string{"theme": "pink"})
+	if me := c.want(200, "PATCH", "/api/v1/me", amira, map[string]string{"theme": "dark"}); me["theme"] != "dark" || me["id"] != "00000000-0000-0000-0000-00000000000a" {
+		t.Fatalf("theme: %v", me)
+	}
 
 	track := c.want(201, "POST", "/api/v1/tracks", amira, map[string]any{"title": "Reading Ottoman court records", "topics": []string{"History"}})
 	trackID := track["id"].(string)
@@ -151,13 +156,16 @@ func TestAPI(t *testing.T) {
 	c.want(404, "PUT", "/api/v1/tracks/"+trackID+"/status", tomas, map[string]string{"status": "paused"}) // not Tomás's
 	c.want(200, "PUT", "/api/v1/tracks/"+trackID+"/status", amira, map[string]string{"status": "active"})
 
-	post := c.want(201, "POST", "/api/v1/posts", amira, map[string]any{"track_id": trackID, "content": map[string]any{"v": 1, "chunks": []map[string]any{
+	post := c.want(201, "POST", "/api/v1/posts", amira, map[string]any{"track_id": trackID, "content": map[string]any{"v": 1, "title": "Kadı registers", "chunks": []map[string]any{
 		{"id": "c1", "blocks": []any{map[string]any{"type": "text", "md": "Kadı registers record **the scribe's** summary."}}},
 		{"id": "c2", "blocks": []any{map[string]any{"type": "text", "md": "more"}, map[string]any{"id": "a1", "type": "quote", "text": "The house is mine.", "source": "Fatma"}, map[string]any{"type": "text", "md": "after the quote"}}}}}})
 	postID := post["id"].(string)
 	th := c.want(200, "GET", "/api/v1/posts/"+postID, amira, nil)
 	if ch := items(th, "chunks"); len(ch) != 2 || ch[0].(map[string]any)["content"] == nil || th["own"] != true || th["reactors"] == nil {
 		t.Fatalf("own thread: %v", th)
+	}
+	if th["title"] != "Kadı registers" || th["read_minutes"] != 1.0 || th["step_id"] != nil {
+		t.Fatalf("thread title, read time or step: %v", th)
 	}
 	th = c.want(200, "GET", "/api/v1/posts/"+postID, "", nil)
 	if ch := items(th, "chunks"); ch[0].(map[string]any)["content"] != nil || th["reactors"] != nil ||
@@ -168,7 +176,7 @@ func TestAPI(t *testing.T) {
 	// Tomás follows the track, reacts and saves.
 	c.want(200, "PUT", "/api/v1/tracks/"+trackID+"/follow", tomas, nil)
 	fd := c.want(200, "GET", "/api/v1/feed", tomas, nil)
-	if len(items(fd, "items")) != 1 || len(items(fd, "following")) != 1 {
+	if len(items(fd, "items")) != 1 || len(items(fd, "following")) != 1 || items(fd, "items")[0].(map[string]any)["title"] != "Kadı registers" {
 		t.Fatalf("feed: %v", fd)
 	}
 	if rx := c.want(200, "PUT", "/api/v1/posts/"+postID+"/reaction", tomas, map[string]string{"kind": "sweet"}); rx["mine"] != "sweet" {
@@ -184,7 +192,11 @@ func TestAPI(t *testing.T) {
 	nt := c.want(200, "GET", "/api/v1/notifications", amira, nil)
 	kinds := map[string]bool{}
 	for _, n := range items(nt, "items") {
-		kinds[n.(map[string]any)["kind"].(string)] = n.(map[string]any)["new"].(bool)
+		n := n.(map[string]any)
+		kinds[n["kind"].(string)] = n["new"].(bool)
+		if n["kind"] == "reaction" && n["post_title"] != "Kadı registers" {
+			t.Fatalf("reaction notice without the kuki's title: %v", n)
+		}
 	}
 	if !kinds["reaction"] || !kinds["follow"] {
 		t.Fatalf("notifications: %v", nt)
@@ -213,7 +225,8 @@ func TestAPI(t *testing.T) {
 	if tp := c.want(200, "GET", "/api/v1/users/amira/tracks/reading-ottoman-court-records", tomas, nil); tp["followers"] != nil || tp["following"] != true {
 		t.Fatalf("reader track page: %v", tp)
 	}
-	if pr := c.want(200, "GET", "/api/v1/users/amira", tomas, nil); len(items(pr, "tracks")) != 1 || pr["is_me"] != false {
+	if pr := c.want(200, "GET", "/api/v1/users/amira", tomas, nil); len(items(pr, "tracks")) != 1 || pr["is_me"] != false ||
+		pr["first_post_at"] == nil || items(pr, "tracks")[0].(map[string]any)["club"] != false {
 		t.Fatalf("profile: %v", pr)
 	}
 
@@ -231,7 +244,10 @@ func TestAPI(t *testing.T) {
 
 	// Only the author deletes a kuki, and Undo brings it back.
 	c.want(404, "DELETE", "/api/v1/posts/"+postID, tomas, nil)
-	c.want(204, "DELETE", "/api/v1/posts/"+postID, amira, nil)
+	if d := c.want(200, "DELETE", "/api/v1/posts/"+postID, amira, nil); d["label"] != "Kadı registers" || d["total"] != 0.0 ||
+		d["track"].(map[string]any)["handle"] != "amira" {
+		t.Fatalf("deleted: %v", d)
+	}
 	c.want(404, "GET", "/api/v1/posts/"+postID, "", nil)
 	c.want(404, "POST", "/api/v1/posts/"+postID+"/restore", tomas, nil)
 	c.want(204, "POST", "/api/v1/posts/"+postID+"/restore", amira, nil)
